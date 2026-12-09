@@ -40,7 +40,7 @@
       root.dataset.scheme = root.dataset.theme || (window.matchMedia && matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light");
     })();
   </script>
-  <link rel="stylesheet" href="styles.css?v=32">
+  <link rel="stylesheet" href="styles.css?v=39">
 </head>
 <body>
   <div class="backdrop" aria-hidden="true">
@@ -72,8 +72,8 @@
   </div>
 
   <header class="nav-wrap">
-    <nav class="nav glass" aria-label="Primary">
-      <a class="brand" href="#top">
+    <nav class="nav frosted-card" data-glass-card aria-label="Primary">
+      <a class="brand" href="#top" aria-label="FoldGit">
         <img class="brand-icon" src="assets/icon.webp" data-app-icon alt="" width="28" height="28">
         <span>FoldGit</span>
       </a>
@@ -82,7 +82,7 @@
         <a href="changelog.html" data-i18n="nav.changelog">日志</a>
       </div>
       <div class="nav-actions">
-        <a class="pill-btn" href="#support" data-i18n="nav.support">支持</a>
+        <a class="pill-btn" href="#support"><span data-i18n="nav.support">支持</span></a>
         <button class="pill-btn" id="lang-toggle" type="button" aria-label="Switch language / 切换语言">
           <span class="show-zh">EN</span><span class="show-en">中</span>
         </button>
@@ -105,7 +105,7 @@
         <div class="hero-icon-wrap" data-reveal>
           <img class="hero-icon" src="assets/icon.webp" data-app-icon alt="FoldGit" width="112" height="112">
         </div>
-        <p class="eyebrow" data-reveal data-i18n="hero.eyebrow">开源 · 原生 Git 客户端 · 代码与文档阅读器</p>
+        <p class="eyebrow" data-reveal><span data-i18n="hero.eyebrow">开源 · 原生 Git 客户端 · 代码与文档阅读器</span></p>
         <h1 data-reveal data-i18n="hero.title">代码千行 AI 写，<br><span class="grad">改动一一由你阅。</span></h1>
         <p class="lede" data-reveal data-i18n="hero.lede">Diff 改动看得清，源码文档读得明。</p>
         <div class="cta-row" data-reveal>
@@ -129,16 +129,22 @@
       <div class="stage" id="stage">
         <div class="stage-sticky" id="stage-sticky" data-view="commit">
           <div class="stage-glow" aria-hidden="true"></div>
+          <div class="glass-options stage-views" data-glass-value="commit" data-label-zh="仓库视角预览" data-label-en="Repository view preview" role="radiogroup" aria-label="仓库视角预览">
+            <button class="glass-option" data-view="commit" type="button" role="radio" aria-checked="true" aria-controls="shot-window">
+              <span class="glass-option-highlight" data-glass-highlight aria-hidden="true"></span>
+              <span class="glass-option-label" data-i18n="shot.commit.view">Git 视角</span>
+            </button>
+            <button class="glass-option" data-view="directory" type="button" role="radio" aria-checked="false" aria-controls="shot-window" tabindex="-1">
+              <span class="glass-option-highlight" aria-hidden="true"></span>
+              <span class="glass-option-label" data-i18n="fold.directory">源码视角</span>
+            </button>
+          </div>
           <figure class="shot-frame screenshot-wallpaper" id="shot-frame">
-            <div class="shot-window">
+            <div class="shot-window" id="shot-window">
               <img class="shot" data-perspective="commit" alt="" width="1920" height="988" fetchpriority="high" decoding="async">
-              <img class="shot" data-perspective="directory" alt="" width="1920" height="988" decoding="async">
+              <img class="shot" data-perspective="directory" alt="" width="1920" height="988" decoding="async" aria-hidden="true">
             </div>
           </figure>
-          <div class="stage-views" aria-hidden="true">
-            <span data-view="commit" data-i18n="shot.commit.view">Git 视角</span>
-            <span data-view="directory" data-i18n="fold.directory">源码视角</span>
-          </div>
         </div>
       </div>
     </section>
@@ -172,7 +178,7 @@
           </ol>
         </div>
 
-        <div class="fold-stage glass" id="fold-stage" data-step="0" aria-hidden="true">
+        <div class="fold-stage" id="fold-stage" data-step="0" aria-hidden="true">
           <div class="fs-toolbar">
             <span class="dot r"></span><span class="dot y"></span><span class="dot g"></span>
             <span class="fs-search" data-i18n="fold.search">搜索仓库</span>
@@ -226,22 +232,22 @@
         <p class="kicker" data-reveal data-i18n="why.kicker">为什么做 FoldGit</p>
         <h2 data-reveal data-i18n="why.title">IDE 渐渐不必打开了，<br>但代码仍需要有人看过。</h2>
       </div>
-      <div class="why-grid">
-        <article class="card glass" data-reveal="fold" style="--d:0">
-          <span class="card-num">01</span>
-          <h3 data-i18n="why.1.title">AI 写代码，人来把关</h3>
-          <p data-i18n="why.1.body">代码越来越多由 Agent 生成，看改动常常不必再打开 IDE。但生产代码仍要有人过一遍：改了哪些文件、哪几行、有没有越界。</p>
-        </article>
-        <article class="card glass" data-reveal="fold" style="--d:1">
-          <span class="card-num">02</span>
-          <h3 data-i18n="why.2.title">一个顺眼又轻快的窗口</h3>
-          <p data-i18n="why.2.body">在原生 macOS 窗口里，从提交图和文件树定位改动，展开差异并标记已阅。需要自己整理提交时，可在设置中开启提交操作。</p>
-        </article>
-        <article class="card glass" data-reveal="fold" style="--d:2">
-          <span class="card-num">03</span>
-          <h3 data-i18n="why.3.title">为什么另起炉灶</h3>
-          <p data-i18n="why.3.body">现有 Git 客户端很难同时做到美观、简洁、轻量。方向相近的项目也有，本想参与，但交互和底层都已偏离太远，不适合在原项目里改，于是重新开始。</p>
-        </article>
+      <div class="why-cards">
+        <div class="why-wash" aria-hidden="true"></div>
+        <div class="why-grid">
+          <article class="card frosted-card" data-glass-card data-reveal="fold" style="--d:0">
+            <h3 data-i18n="why.1.title">AI 写代码，人来把关</h3>
+            <p data-i18n="why.1.body">代码越来越多由 Agent 生成，看改动常常不必再打开 IDE。但生产代码仍要有人过一遍：改了哪些文件、哪几行、有没有越界。</p>
+          </article>
+          <article class="card frosted-card" data-glass-card data-reveal="fold" style="--d:1">
+            <h3 data-i18n="why.2.title">一个顺眼又轻快的窗口</h3>
+            <p data-i18n="why.2.body">在原生 macOS 窗口里，从提交图和文件树定位改动，展开差异并标记已阅。需要自己整理提交时，可在设置中开启提交操作。</p>
+          </article>
+          <article class="card frosted-card" data-glass-card data-reveal="fold" style="--d:2">
+            <h3 data-i18n="why.3.title">为什么另起炉灶</h3>
+            <p data-i18n="why.3.body">现有 Git 客户端很难同时做到美观、简洁、轻量。方向相近的项目也有，本想参与，但交互和底层都已偏离太远，不适合在原项目里改，于是重新开始。</p>
+          </article>
+        </div>
       </div>
     </section>
 
@@ -253,7 +259,7 @@
         <p class="section-lede" data-reveal data-i18n="rv.lede">FoldGit 默认从「Git 视角」开始。可从差异跳到完整源文件，也可在「源码视角」按目录浏览。同一仓库可以同时打开两个视角，源码文件默认在新标签页打开。</p>
       </div>
       <div class="feature-grid">
-        <article class="feature document-feature glass" data-reveal="fold">
+        <article class="feature document-feature frosted-card" data-reveal="fold">
           <div class="document-copy">
             <h3 data-i18n="rv.docs.title">直接读 README 里的图和文</h3>
             <p data-i18n="rv.docs.body">打开 Markdown 文件即可阅读预览。用大纲跳到指定标题，双击 Mermaid 图表可放大查看，也可切换到源码核对原文。</p>
@@ -271,7 +277,7 @@
             <img class="manual-shot-dark" src="assets/screenshots/markdown-en-dark.webp?v=20261209-1" width="760" height="550" loading="lazy" alt="Markdown preview with a Mermaid diagram and task list">
           </figure>
         </article>
-        <article class="feature glass" data-reveal="fold" style="--d:0">
+        <article class="feature frosted-card" data-reveal="fold" style="--d:0">
           <h3 data-i18n="rv.files.title">打开完整代码，追溯它的改动</h3>
           <p data-i18n="rv.files.body">在文件树中选中文件即可预览。用 Git Blame 查看每行来自哪次提交，再打开文件的提交记录核对当时的差异。</p>
           <ul class="feature-list">
@@ -279,9 +285,9 @@
             <li data-i18n="rv.files.l3">按名称快速打开文件，可直接跳到指定行，也可搜索整个仓库的已跟踪文件。</li>
             <li data-i18n="rv.files.l4">复制文件路径和行号引用。图片和 SVG 可直接预览和缩放，大文本可按需加载。</li>
           </ul>
-          <a class="tile-link" href="manual.html#browse" data-i18n="rv.files.guide">查看源码视角说明 ↗</a>
+          <a class="tile-link" href="manual.html#browse"><span data-i18n="rv.files.guide">查看源码视角说明 ↗</span></a>
         </article>
-        <article class="feature glass" data-reveal="fold" style="--d:1">
+        <article class="feature frosted-card" data-reveal="fold" style="--d:1">
           <div class="feature-mock wt-mock" aria-hidden="true">
             <div class="wt-row"><span class="wt-ic main"></span><b>foldgit</b><em>main</em><span class="wt-note" data-i18n="rv.wt.mockClean">无更改</span></div>
             <div class="wt-row"><span class="wt-ic is-modified"></span><b>foldgit-status</b><em>feat/status</em><span class="wt-note" data-i18n="rv.wt.mockModified">7 个文件有改动</span></div>
@@ -297,7 +303,7 @@
             <li data-i18n="rv.wt.l3">「清理已合并的工作树」识别普通合并与 squash、rebase 合并，删除前再核对一次，从不强制</li>
             <li data-i18n="rv.wt.l4">被忽略的文件（如 node_modules、.env）会提前列出，需你确认才随目录删除</li>
           </ul>
-          <a class="tile-link" href="manual.html#worktrees" data-i18n="rv.wt.guide">查看工作树说明 ↗</a>
+          <a class="tile-link" href="manual.html#worktrees"><span data-i18n="rv.wt.guide">查看工作树说明 ↗</span></a>
         </article>
       </div>
     </section>
@@ -308,52 +314,53 @@
         <h2 data-reveal data-i18n="cmp.title">工作区与 Git 操作</h2>
       </div>
       <div class="bento">
-        <article class="tile glass tile-wide" data-reveal="fold" style="--d:0">
+        <article class="tile frosted-card tile-wide" data-reveal="fold" style="--d:0">
           <div class="tile-icon"><svg viewBox="0 0 24 24"><path d="M3 7.5A2.5 2.5 0 0 1 5.5 5H9l2 2h7.5A2.5 2.5 0 0 1 21 9.5v8a2.5 2.5 0 0 1-2.5 2.5h-13A2.5 2.5 0 0 1 3 17.5Z"/><path d="M7 12h10M7 15.5h6"/></svg></div>
-          <h3 data-i18n="d.multi.title">为多项目而生</h3>
-          <p data-i18n="d.multi.body">按目录导入仓库，或拖拽仓库到分组。支持排序、过滤和分支显示，也可重新定位失效仓库或撤销侧栏移除。</p>
+          <h3 data-i18n="d.multi.title">整理多个仓库</h3>
+          <p data-i18n="d.multi.body">按目录导入仓库，也可将不同目录下的仓库归到同一组。在 macOS 上，使用「手动排序」可右键调整仓库和分组的顺序。</p>
+          <a class="tile-link" href="manual.html#sidebar-order"><span data-i18n="d.multi.guide">查看手动排序说明 ↗</span></a>
         </article>
-        <article class="tile glass" data-reveal="fold" style="--d:1">
+        <article class="tile frosted-card" data-reveal="fold" style="--d:1">
           <div class="tile-icon"><svg viewBox="0 0 24 24"><circle cx="6" cy="5" r="2"/><circle cx="6" cy="19" r="2"/><circle cx="18" cy="9" r="2"/><path d="M6 7v10M18 11c0 4-6 3-12 6"/></svg></div>
           <h3 data-i18n="d.wt.title">工作树是一等公民</h3>
           <p data-i18n="d.wt.body">在一个窗口里创建、合并和清理工作树。处理合并冲突时，可在内联视图按块接受目标版本、传入版本或两者。</p>
         </article>
-        <article class="tile glass" data-reveal="fold" style="--d:2">
+        <article class="tile frosted-card" data-reveal="fold" style="--d:2">
           <div class="tile-icon"><svg viewBox="0 0 24 24"><path d="M12 3 4 7v10l8 4 8-4V7Z"/><path d="M4 7l8 4 8-4M12 11v10"/></svg></div>
           <h3 data-i18n="d.size.title">小巧的原生安装包</h3>
           <p data-i18n="d.size.body">Apple Silicon 版采用 SwiftUI 和 AppKit 构建。Git 审查、代码高亮和 Markdown 预览都随应用安装。</p>
         </article>
-        <article class="tile glass" data-reveal="fold" style="--d:0">
+        <article class="tile frosted-card" data-reveal="fold" style="--d:0">
           <div class="tile-icon"><svg viewBox="0 0 24 24"><path d="M13 3 5 13.5h6L10 21l8-10.5h-6Z"/></svg></div>
           <h3 data-i18n="d.perf.title">搜索仓库与命令</h3>
           <p data-i18n="d.perf.body">用命令面板打开常用操作，按文件名快速打开源码，或用文本与正则表达式搜索已跟踪文件。</p>
         </article>
-        <article class="tile glass" data-reveal="fold" style="--d:1">
+        <article class="tile frosted-card" data-reveal="fold" style="--d:1">
           <div class="tile-icon"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="M12 4v16M6.5 9h3M14.5 9h3M6.5 13h3M14.5 13h3"/></svg></div>
           <h3 data-i18n="d.flow.title">按改动组织提交</h3>
           <p data-i18n="d.flow.body">开启提交操作后，可按目录、文件、代码块或选中的行暂存和取消暂存，也可丢弃选中的未暂存行。提交草稿会留在当前会话。</p>
-          <a class="tile-link" href="manual.html#review" data-i18n="d.flow.guide">查看审查与暂存说明 ↗</a>
+          <a class="tile-link" href="manual.html#review"><span data-i18n="d.flow.guide">查看审查与暂存说明 ↗</span></a>
         </article>
-        <article class="tile glass tile-wide" data-reveal="fold" style="--d:0">
+        <article class="tile frosted-card tile-wide" data-reveal="fold" style="--d:0">
           <div class="tile-icon"><svg viewBox="0 0 24 24"><circle cx="6" cy="5" r="2"/><circle cx="18" cy="5" r="2"/><circle cx="12" cy="19" r="2"/><path d="M6 7v3c0 3 6 2 6 7M18 7v3c0 3-6 2-6 7"/></svg></div>
           <h3 data-i18n="d.history.title">整理提交历史</h3>
           <p data-i18n="d.history.body">通过 Reflog 找回提交。开启提交操作后，可拣选、重置分支或压缩连续提交。压缩前会检查远程发布状态并备份历史。</p>
-          <a class="tile-link" href="manual.html#squash" data-i18n="d.history.guide">查看提交压缩说明 ↗</a>
+          <a class="tile-link" href="manual.html#squash"><span data-i18n="d.history.guide">查看提交压缩说明 ↗</span></a>
         </article>
-        <article class="tile glass" data-reveal="fold" style="--d:1">
+        <article class="tile frosted-card" data-reveal="fold" style="--d:1">
           <div class="tile-icon"><svg viewBox="0 0 24 24"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/></svg></div>
           <h3 data-i18n="d.reviewOnly.title">只看代码，也可以</h3>
           <p data-i18n="d.reviewOnly.body">全新安装默认关闭提交操作。你仍可浏览已暂存和未暂存的改动、筛选差异、忽略空白或按文件标记已阅。此时拉取仅允许快进。</p>
-          <a class="tile-link" href="manual.html#commit-operations" data-i18n="d.reviewOnly.guide">查看提交操作设置 ↗</a>
+          <a class="tile-link" href="manual.html#commit-operations"><span data-i18n="d.reviewOnly.guide">查看提交操作设置 ↗</span></a>
         </article>
-        <article class="tile glass tile-full" data-reveal="fold" style="--d:2">
+        <article class="tile frosted-card tile-full" data-reveal="fold" style="--d:2">
           <div class="tile-icon"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M12 3.5a8.5 8.5 0 0 1 0 17Z" class="fillish"/></svg></div>
           <h3 data-i18n="d.look.title">像 macOS 本身</h3>
           <p data-i18n="d.look.body">采用 macOS 26 液态玻璃与系统控件，常用操作都在原生菜单栏中并配有快捷键，支持亮暗色和八种界面语言。</p>
         </article>
       </div>
 
-      <div class="compare glass" id="comparison-table" data-reveal>
+      <div class="compare frosted-card" id="comparison-table" data-reveal>
         <h3 class="cmp-summary" data-i18n="cmp.summary">macOS 功能速查</h3>
         <dl class="cmp-list">
           <div class="cmp-row"><dt data-i18n="cmp.diff">审查改动</dt><dd data-i18n="cmp.diff.detail">随窗口宽度切换单栏与并排，可筛选差异和标记已阅。</dd></div>
@@ -366,22 +373,22 @@
 
     <!-- Windows -->
     <section class="section" id="windows">
-      <div class="windows-card glass" data-reveal>
+      <div class="windows-card frosted-card" data-reveal>
         <div class="win-mark" aria-hidden="true"><span></span><span></span><span></span><span></span></div>
         <div>
           <h2 data-i18n="win.title">Windows 版，现已可下载。</h2>
           <p data-i18n="win.body">基于 C#、WinUI 3 和 .NET 10。支持仓库分组、工作树、提交压缩和 SVG 差异预览。全新安装默认关闭提交操作，可在设置中开启。</p>
           <div class="cta-row">
             <div class="download-option">
-              <a class="btn btn-primary" href="https://github.com/dufu1991/foldgit/releases/latest/download/FoldGit-Windows-x64.exe" data-i18n="win.x64">下载 Windows x64 版</a>
+              <a class="btn btn-primary" href="https://github.com/dufu1991/foldgit/releases/latest/download/FoldGit-Windows-x64.exe"><span data-i18n="win.x64">下载 Windows x64 版</span></a>
             </div>
             <div class="download-option">
-              <a class="btn btn-glass" href="https://github.com/dufu1991/foldgit/releases/latest/download/FoldGit-Windows-ARM64.exe" data-i18n="win.arm64">下载 Windows ARM64 版</a>
+              <a class="btn btn-glass" href="https://github.com/dufu1991/foldgit/releases/latest/download/FoldGit-Windows-ARM64.exe"><span data-i18n="win.arm64">下载 Windows ARM64 版</span></a>
             </div>
           </div>
           <p class="download-note"><span data-i18n="win.requirements">Windows 11 24H2 及以上。选择设备架构，双击 EXE 即可安装，无需另行下载运行时。</span> <a href="manual.html#install-windows" data-i18n="win.installGuide">安装说明</a></p>
           <div class="cta-row">
-            <a class="btn btn-glass" href="https://github.com/dufu1991/foldgit/tree/main/Platforms/Windows" data-i18n="win.readme">Windows 开发说明</a>
+            <a class="btn btn-glass" href="https://github.com/dufu1991/foldgit/tree/main/Platforms/Windows"><span data-i18n="win.readme">Windows 开发说明</span></a>
           </div>
         </div>
       </div>
@@ -389,13 +396,13 @@
 
     <!-- Support -->
     <section class="section support" id="support" aria-labelledby="support-title">
-      <div class="support-card glass">
+      <div class="support-card frosted-card">
         <div class="support-copy">
           <p class="kicker" data-i18n="support.kicker">支持开源</p>
           <h2 id="support-title" data-i18n="support.title">请作者喝杯咖啡。</h2>
           <p data-i18n="support.body">FoldGit 由 dufu 独立开发和维护。如果它让你查看代码、管理仓库更轻松，欢迎通过赞助支持后续开发与维护。</p>
           <div class="support-links">
-            <a class="btn btn-primary" href="https://www.buymeacoffee.com/dufu1991" target="_blank" rel="noopener noreferrer">Buy Me a Coffee <span aria-hidden="true">↗</span></a>
+            <a class="btn btn-glass" href="https://www.buymeacoffee.com/dufu1991" target="_blank" rel="noopener noreferrer">Buy Me a Coffee <span aria-hidden="true">↗</span></a>
             <a class="btn btn-glass" href="https://paypal.me/dufu1991" target="_blank" rel="noopener noreferrer">PayPal <span aria-hidden="true">↗</span></a>
           </div>
           <p class="support-note" data-i18n="support.note">海外用户可使用 Buy Me a Coffee 或 PayPal，国内用户可扫描二维码。感谢每一份支持。</p>
@@ -423,20 +430,26 @@
       <img class="final-icon" data-reveal src="assets/icon.webp" data-app-icon alt="" width="96" height="96">
       <h2 data-reveal data-i18n="final.title">看一眼改动，再按下提交。</h2>
       <div class="cta-row center" data-reveal>
-        <a class="btn btn-primary" href="https://github.com/dufu1991/foldgit/releases/latest/download/FoldGit-macOS-arm64.dmg" data-i18n="cta.download">下载 macOS 版</a>
-        <a class="btn btn-glass" href="#windows" data-i18n="cta.windows">下载 Windows 版</a>
-        <a class="btn btn-glass" href="https://github.com/dufu1991/foldgit" data-i18n="cta.star">在 GitHub 上关注</a>
-        <a class="btn btn-glass" href="manual.html" data-i18n="cta.manual">使用手册</a>
+        <a class="btn btn-primary" href="https://github.com/dufu1991/foldgit/releases/latest/download/FoldGit-macOS-arm64.dmg"><span data-i18n="cta.download">下载 macOS 版</span></a>
+        <a class="btn btn-glass" href="#windows"><span data-i18n="cta.windows">下载 Windows 版</span></a>
+        <a class="btn btn-glass" href="https://github.com/dufu1991/foldgit"><span data-i18n="cta.star">在 GitHub 上关注</span></a>
+        <a class="btn btn-glass" href="manual.html"><span data-i18n="cta.manual">使用手册</span></a>
       </div>
     </section>
   </main>
 
   <footer class="footer">
+    <nav class="footer-links" aria-label="Footer">
+      <a href="manual.html"><span data-i18n="cta.manual">使用手册</span></a>
+      <a href="changelog.html"><span class="show-zh">更新日志</span><span class="show-en">Changelog</span></a>
+      <a href="#support"><span data-i18n="nav.support">支持</span></a>
+    </nav>
     <p data-i18n="footer.text">FoldGit 由 dufu 独立维护，采用 MIT 许可证开源。</p>
     <p class="footer-note" data-i18n="footer.note">截图来自真实 macOS 界面，展示演示仓库。</p>
   </footer>
 
-  <script src="i18n.js?v=39"></script>
-  <script src="main.js?v=21"></script>
+  <script src="i18n.js?v=40"></script>
+  <script src="main.js?v=25"></script>
+  <script type="module" src="site-glass.js?v=6"></script>
 </body>
 </html>

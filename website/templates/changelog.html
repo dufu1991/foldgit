@@ -48,7 +48,7 @@
       }
     };
   </script>
-  <link rel="stylesheet" href="styles.css?v=32">
+  <link rel="stylesheet" href="styles.css?v=39">
 </head>
 <body class="manual-page">
   <div class="backdrop" aria-hidden="true">
@@ -75,8 +75,8 @@
   </div>
 
   <header class="nav-wrap">
-    <nav class="nav glass" aria-label="Primary">
-      <a class="brand" href="index.html">
+    <nav class="nav frosted-card" data-glass-card aria-label="Primary">
+      <a class="brand" href="index.html" aria-label="FoldGit">
         <img class="brand-icon" src="assets/icon.webp" data-app-icon alt="" width="28" height="28">
         <span>FoldGit</span>
       </a>
@@ -106,9 +106,19 @@
       <p class="kicker">FoldGit</p>
       <h1 class="manual-title"><span class="show-zh">更新日志</span><span class="show-en">Changelog</span></h1>
       <p class="lede"><span class="show-zh">每个版本，都让日常操作更顺手。</span><span class="show-en">Small updates for a smoother everyday workflow.</span></p>
+      <div class="glass-options release-filter" data-glass-value="latest" data-label-zh="版本范围" data-label-en="Release range" role="radiogroup" aria-label="版本范围" hidden>
+        <button class="glass-option" data-view="latest" type="button" role="radio" aria-checked="true" aria-controls="release-list">
+          <span class="glass-option-highlight" data-glass-highlight aria-hidden="true"></span>
+          <span class="glass-option-label"><span class="show-zh">最新版本</span><span class="show-en">Latest only</span></span>
+        </button>
+        <button class="glass-option" data-view="all" type="button" role="radio" aria-checked="false" aria-controls="release-list" tabindex="-1">
+          <span class="glass-option-highlight" aria-hidden="true"></span>
+          <span class="glass-option-label"><span class="show-zh">全部版本</span><span class="show-en">All releases</span></span>
+        </button>
+      </div>
     </header>
 
-    <div class="release-list">
+    <div class="release-list" id="release-list">
     <!-- changelog:start -->
     <!-- changelog:end -->
     </div>
@@ -118,11 +128,13 @@
     <nav class="footer-links" aria-label="Footer">
       <a href="index.html"><span class="show-zh">首页</span><span class="show-en">Home</span></a>
       <a href="manual.html"><span class="show-zh">使用手册</span><span class="show-en">Guide</span></a>
+      <a href="index.html#support"><span class="show-zh">支持</span><span class="show-en">Support</span></a>
       <a href="https://github.com/dufu1991/foldgit/releases">GitHub Releases</a>
     </nav>
     <p><span class="show-zh">FoldGit 由 dufu 独立维护，采用 MIT 许可证开源。</span><span class="show-en">FoldGit is independently maintained by dufu and released under the MIT License.</span></p>
   </footer>
 
-  <script src="main.js?v=21"></script>
+  <script src="main.js?v=25"></script>
+  <script type="module" src="site-glass.js?v=6"></script>
 </body>
 </html>

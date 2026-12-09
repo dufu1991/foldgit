@@ -9,6 +9,7 @@ templates/changelog.html  更新日志页面模板，源码不保存版本条目
 i18n.js           英文文案
 styles.css        设计变量、液态玻璃样式、亮暗色与动效
 main.js           语言与外观切换、截图同步、滚动动效、Fold 演示
+site-glass.js     全站玻璃组件挂载、命令复制与降级
 assets/           赞助二维码、高分辨率原始截图、亮暗壁纸与 README 展示图
 ```
 
@@ -57,6 +58,27 @@ GitHub 的 `Website build` 工作流会独立验证构建结果和页面资源�
 - 导航栏按钮可手动切换并保存在当前浏览器中；切回与浏览器一致的选项时，会清除保存的选择，重新跟随浏览器。
 
 修改 `styles.css`、`main.js` 或 `i18n.js` 后，把所有页面中引用它们的 `?v=` 版本号加一，避免浏览器使用旧缓存。
+
+## 全站玻璃效果
+
+首页、手册和更新日志共用一套玻璃导航。`GlassLayer` 用于交互按钮、卡片链接、发布链接和折叠提示；`GlassLens` 用于首页仓库视角及更新日志版本范围的切换，支持点击、拖动和键盘。带有 `data-glass-card` 的悬浮导航和首页 `#why` 三张亮点卡片使用原库的 `GlassCard`，浅色外观采用白色磨砂和柔和外投影；其余内容卡片、目录、手册正文与更新日志条目统一使用纯 CSS 的 `.frosted-card` 磨砂底板，兼顾长文阅读清晰度与滚动性能。首页及手册的命令块用一个图标按钮复制命令，成功时显示对勾。
+
+组件包在浏览器空闲时从站内加载，接近视口的玻璃区域按需懒挂载一次并共用一个 WebGL2 上下文。缺少 WebGL2、不支持 `:has()`、开启减少动态效果或强制色彩时使用 CSS 样式，链接、版本筛选和命令复制照常可用。开启减少动态效果时，首页两张截图纵向显示。
+
+组件包固定到 [Liquid Glass UI 的上游提交 `54339a3`](https://github.com/bilalgursen/liquid-glass/tree/54339a38f2c8df4fd52243ece1e813cc4eeeaa86)。升级时将下列上游文件原样复制到临时项目的 `src` 目录。入口文件从组件源文件导出 `GlassCard`、`GlassLayer` 和 `GlassLens`，从 `react` 导出 `createElement`，从 `react-dom` 导出 `createPortal`，从 `react-dom/client` 导出 `createRoot`。当前包使用 React 和 React DOM 19.3.0、Scheduler 0.28.0。
+
+```text
+engine.ts, dom-snapshot.ts
+glass-card.tsx, glass-layer.tsx, glass-lens.tsx
+```
+
+```sh
+npx esbuild@0.28.2 entry.js --bundle --format=esm --target=es2022 --jsx=automatic \
+  --minify --legal-comments=eof '--define:process.env.NODE_ENV="production"' \
+  --outfile=liquid-glass.js
+```
+
+更新 `assets/vendor/` 中的组件包、版权声明和许可证，并同步 `site-glass.js` 的导入版本以及各页面的脚本缓存参数。日常网站构建继续使用 Python。
 
 ## 手册与首页文案
 

@@ -75,7 +75,7 @@ def render_entries(entries):
         latest = ('<span class="release-latest"><span class="show-zh">最新版本</span>'
                   '<span class="show-en">Latest</span></span>') if index == 0 else ""
         lines = [
-            f'    <article class="release glass" id="v{number}" aria-labelledby="title-{number}">',
+            f'    <article class="release frosted-card" id="v{number}" aria-labelledby="title-{number}">',
             '      <header class="release-head">',
             f'        <h2 id="title-{number}"><a href="#v{number}">{number}</a></h2>',
             f'        {latest}' if latest else None,

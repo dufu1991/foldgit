@@ -44,8 +44,10 @@ class WebsiteBuildTests(unittest.TestCase):
             output.mkdir()
             (output / "stale-asset.txt").write_text("old deployment", encoding="utf-8")
             builder.build(output)
-            for name in ("index.html", "manual.html", "changelog.html", "styles.css", "main.js", "i18n.js"):
+            for name in ("index.html", "manual.html", "changelog.html", "styles.css", "main.js", "i18n.js", "site-glass.js"):
                 self.assertTrue((output / name).is_file(), name)
+            for name in ("liquid-glass.js", "liquid-glass.LICENSE.txt"):
+                self.assertTrue((output / "assets/vendor" / name).is_file(), name)
             self.assertFalse((output / "stale-asset.txt").exists())
             self.assertFalse((output / "scripts").exists())
             self.assertFalse((output / "README.md").exists())
@@ -56,6 +58,7 @@ class WebsiteBuildTests(unittest.TestCase):
             for page in output.glob("*.html"):
                 parser = PageResources()
                 parser.feed(page.read_text(encoding="utf-8"))
+                self.assertIn("site-glass.js", [urlsplit(url).path for url in parser.urls], page.name)
                 for url in parser.urls:
                     with self.subTest(page=page.name, url=url):
                         parsed = urlsplit(url)

@@ -6,6 +6,8 @@
   var darkQuery = window.matchMedia("(prefers-color-scheme: dark)");
   const motionQuery = window.matchMedia("(prefers-reduced-motion: reduce)");
   var reduceMotion = motionQuery.matches;
+  const glassGroups = document.querySelectorAll("[data-glass-value]");
+  const shotViews = document.querySelector(".stage-views");
 
   function store(key, value) {
     try { localStorage.setItem(key, value); } catch (e) {}
@@ -31,11 +33,63 @@
       el.innerHTML = l === "zh" ? el.__zh : (table[key] || el.__zh);
     });
     root.lang = l === "zh" ? "zh-CN" : "en";
+    glassGroups.forEach((group) => group.setAttribute("aria-label", l === "zh" ? group.dataset.labelZh : group.dataset.labelEn));
+    if (tocClose) tocClose.setAttribute("aria-label", l === "zh" ? tocClose.dataset.labelZh : tocClose.dataset.labelEn);
     labelThemeButton();
     if (table["meta.title"]) document.title = table["meta.title"];
     if (table["meta.description"] && metaDescription) metaDescription.setAttribute("content", table["meta.description"]);
     updateShot();
     scheduleMeasure();
+  }
+
+  // ---------------------------------------------------------------- glass segmented controls
+  const selectGlassOption = (group, value) => {
+    group.querySelectorAll(".glass-option").forEach((button) => {
+      const selected = button.dataset.view === value;
+      button.setAttribute("aria-checked", String(selected));
+      button.tabIndex = selected ? 0 : -1;
+      button.querySelector(".glass-option-highlight").toggleAttribute("data-glass-highlight", selected);
+    });
+    group.dataset.glassValue = value;
+  };
+
+  const bindGlassGroup = (group, select) => {
+    const buttons = [...group.querySelectorAll(".glass-option")];
+    buttons.forEach((button) => button.addEventListener("click", () => select(button.dataset.view)));
+    group.addEventListener("keydown", (event) => {
+      const directions = { ArrowLeft: -1, ArrowUp: -1, ArrowRight: 1, ArrowDown: 1 };
+      const direction = directions[event.key];
+      if (!direction || event.altKey || event.ctrlKey || event.metaKey) return;
+      const option = event.target instanceof Element ? event.target.closest(".glass-option") : null;
+      const current = option ? buttons.indexOf(option) : -1;
+      if (current === -1) return;
+      const next = buttons[(current + direction + buttons.length) % buttons.length];
+      event.preventDefault();
+      next.focus({ preventScroll: true });
+      select(next.dataset.view);
+    });
+  };
+
+  const releaseFilter = document.querySelector(".release-filter");
+  if (releaseFilter) {
+    const releases = [...document.querySelectorAll(".release-list .release")];
+    const findLinkedRelease = () => releases.find((release) => location.hash === "#" + release.id);
+    const filterReleases = (range) => {
+      selectGlassOption(releaseFilter, range);
+      releases.forEach((release, index) => { release.hidden = range === "latest" && index > 0; });
+    };
+    if (releases.length > 1) {
+      const linked = findLinkedRelease();
+      filterReleases(linked && linked !== releases[0] ? "all" : releaseFilter.dataset.glassValue);
+      releaseFilter.hidden = false;
+      bindGlassGroup(releaseFilter, filterReleases);
+      window.addEventListener("hashchange", () => {
+        const linked = findLinkedRelease();
+        if (!linked?.hidden) return;
+        filterReleases("all");
+        linked.scrollIntoView();
+      });
+    }
   }
 
   // Chinese for any zh-* browser language, English for everything else.
@@ -126,25 +180,6 @@
     revealTargets.forEach(function (el) { el.classList.add("is-in"); });
   }
 
-  // ---------------------------------------------------------------- glass highlight
-  const hoverQuery = window.matchMedia("(hover: hover) and (pointer: fine)");
-  let highlightFrame = 0;
-  let pointer = null;
-  const updateHighlight = () => {
-    highlightFrame = 0;
-    if (!pointer || reduceMotion || document.hidden || !hoverQuery.matches) return;
-    const { element, x, y } = pointer;
-    const rect = element.getBoundingClientRect();
-    setStyle(element, "--mx", Math.round(x - rect.left) + "px");
-    setStyle(element, "--my", Math.round(y - rect.top) + "px");
-  };
-  document.addEventListener("pointermove", (event) => {
-    if (reduceMotion || !hoverQuery.matches || document.hidden) return;
-    const element = event.target.closest && event.target.closest(".glass");
-    pointer = element ? { element, x: event.clientX, y: event.clientY } : null;
-    if (pointer && !highlightFrame) highlightFrame = requestAnimationFrame(updateHighlight);
-  }, { passive: true });
-
   // ---------------------------------------------------------------- fold story
   var foldSection = document.getElementById("fold");
   var foldStage = document.getElementById("fold-stage");
@@ -222,6 +257,14 @@
   const shotSticky = document.getElementById("stage-sticky");
   const bands = document.querySelector(".bands");
   const nav = document.querySelector(".nav");
+  const toc = document.querySelector(".toc-links");
+  const tocAside = document.getElementById("manual-toc");
+  const tocToggle = document.getElementById("toc-toggle");
+  const tocClose = document.getElementById("toc-close");
+  const tocBackdrop = document.getElementById("toc-backdrop");
+  const tocAnchors = [...(toc?.querySelectorAll("a") ?? [])]
+    .map((link) => ({ link, target: document.getElementById(link.hash.slice(1)) }))
+    .filter(({ target }) => target);
   const desktopQuery = window.matchMedia("(min-width: 861px)");
   let geometry = null;
   let measureFrame = 0;
@@ -229,6 +272,83 @@
   let smoothY = window.scrollY;
   let stageWasVisible = false;
   let foldLayoutDirty = true;
+  let activeTocLink = null;
+  let tocOpen = false;
+
+  const setTocOpen = (open, { restoreFocus = false } = {}) => {
+    if (!tocAside || !tocToggle || !tocBackdrop) return;
+    tocOpen = !desktopQuery.matches && Boolean(open);
+    tocAside.classList.toggle("is-open", tocOpen);
+    tocBackdrop.classList.toggle("is-open", tocOpen);
+    document.body.classList.toggle("is-toc-open", tocOpen);
+    tocAside.inert = !desktopQuery.matches && !tocOpen;
+    tocToggle.setAttribute("aria-expanded", String(tocOpen));
+    if (tocOpen) {
+      activeTocLink?.scrollIntoView({ block: "nearest" });
+      tocClose?.focus({ preventScroll: true });
+    } else if (restoreFocus) {
+      tocToggle.focus({ preventScroll: true });
+    }
+  };
+
+  if (tocAside && tocToggle && tocBackdrop) {
+    tocToggle.addEventListener("click", () => setTocOpen(!tocOpen));
+    tocClose?.addEventListener("click", () => setTocOpen(false, { restoreFocus: true }));
+    tocBackdrop.addEventListener("click", () => setTocOpen(false));
+    toc?.addEventListener("click", (event) => {
+      if (!desktopQuery.matches && event.target instanceof Element && event.target.closest("a")) {
+        setTocOpen(false);
+      }
+    });
+    document.addEventListener("keydown", (event) => {
+      if (event.key === "Escape" && tocOpen) setTocOpen(false, { restoreFocus: true });
+    });
+  }
+
+  const updateToc = (scrollY) => {
+    const positions = geometry.tocPositions;
+    if (!positions.length) return;
+    const threshold = scrollY + Math.max(120, geometry.viewportHeight * 0.3);
+    let current = positions[0].link;
+    for (const { link, top } of positions) {
+      if (top > threshold) break;
+      current = link;
+    }
+    if (current === activeTocLink) return;
+    let scrollDelta = 0;
+    if ((desktopQuery.matches || tocOpen) && toc.scrollHeight > toc.clientHeight) {
+      const box = toc.getBoundingClientRect();
+      const row = current.getBoundingClientRect();
+      if (row.top < box.top) scrollDelta = row.top - box.top;
+      else if (row.bottom > box.bottom) scrollDelta = row.bottom - box.bottom;
+    }
+    activeTocLink?.removeAttribute("aria-current");
+    activeTocLink = current;
+    current.setAttribute("aria-current", "location");
+
+    // Keep the active chapter in the sidebar without moving the document.
+    if (scrollDelta) toc.scrollTop += scrollDelta;
+  };
+
+  const applyShotView = (view) => {
+    selectGlassOption(shotViews, view);
+    shots.forEach((image) => {
+      image.setAttribute("aria-hidden", String(!reduceMotion && image.dataset.perspective !== view));
+    });
+    shotSticky.dataset.view = view;
+  };
+
+  const seekShotView = (view) => {
+    if (!geometry || reduceMotion) return;
+    const progress = view === "commit" ? 0.36 : 0.82;
+    const top = geometry.stageTop - geometry.stickyTop + geometry.stageDistance * progress;
+    // Both views live inside the sticky scene. Let the existing screenshot animation settle at the new position.
+    applyShotView(view);
+    window.scrollTo({ top, behavior: "instant" });
+    kick();
+  };
+
+  if (shotViews) bindGlassGroup(shotViews, seekShotView);
 
   // Read layout only after size or content changes, before any per-frame writes.
   const measureGeometry = () => {
@@ -253,7 +373,8 @@
       shotHeight: shotFrame ? shotFrame.clientHeight : 0,
       foldTop: foldRect ? foldRect.top + scrollY : 0,
       foldHeight: foldRect ? foldRect.height : 0,
-      foldDistance: foldRect ? Math.max(1, foldRect.height - viewportHeight) : 1
+      foldDistance: foldRect ? Math.max(1, foldRect.height - viewportHeight) : 1,
+      tocPositions: tocAnchors.map(({ link, target }) => ({ link, top: target.getBoundingClientRect().top + scrollY }))
     };
     foldLayoutDirty = true;
     kick();
@@ -272,6 +393,7 @@
     if (stageVisible && stageWasVisible && !reduceMotion) smoothY += (target - smoothY) * 0.22;
     else smoothY = target;
     if (Math.abs(target - smoothY) < 0.3) smoothY = target;
+    updateToc(target);
 
     if (bands) {
       const parallax = !reduceMotion && desktopQuery.matches;
@@ -287,8 +409,9 @@
       } else if (stageVisible) {
         const unfold = easeInOut(clamp(progress / 0.28, 0, 1));
         const swipe = easeInOut(clamp((progress - 0.48) / 0.24, 0, 1));
-        const view = swipe < 0.5 ? "commit" : "directory";
-        if (shotSticky.dataset.view !== view) shotSticky.dataset.view = view;
+        const targetProgress = clamp((target + geometry.stickyTop - geometry.stageTop) / geometry.stageDistance, 0, 1);
+        const view = targetProgress < 0.6 ? "commit" : "directory";
+        if (shotSticky.dataset.view !== view) applyShotView(view);
         setStyle(shotSticky, "--shot-swipe", swipe.toFixed(4));
         setStyle(shotSticky, "--shot-emphasis", Math.sin(Math.PI * swipe).toFixed(4));
         setStyle(shotWindow, "opacity", clamp(progress / 0.09, 0, 1).toFixed(4));
@@ -316,19 +439,21 @@
   };
   window.addEventListener("scroll", kick, { passive: true });
   window.addEventListener("resize", scheduleMeasure, { passive: true });
-  desktopQuery.addEventListener("change", kick);
+  desktopQuery.addEventListener("change", () => {
+    setTocOpen(false);
+    kick();
+  });
   motionQuery.addEventListener("change", () => {
     reduceMotion = motionQuery.matches;
     if (reduceMotion) revealTargets.forEach((element) => element.classList.add("is-in"));
+    if (shotSticky) applyShotView(shotSticky.dataset.view);
     scheduleMeasure();
   });
   document.addEventListener("visibilitychange", () => {
     if (document.hidden) {
       cancelAnimationFrame(animationFrame);
       cancelAnimationFrame(measureFrame);
-      cancelAnimationFrame(highlightFrame);
-      animationFrame = measureFrame = highlightFrame = 0;
-      pointer = null;
+      animationFrame = measureFrame = 0;
       if (shotFrame) shotFrame.classList.remove("is-animating");
     } else {
       smoothY = window.scrollY;
@@ -343,21 +468,11 @@
   }
   if (document.fonts) document.fonts.ready.then(scheduleMeasure);
 
-  // ---------------------------------------------------------------- manual contents
-  var tocLinks = Array.prototype.slice.call(document.querySelectorAll(".toc a"));
-  if (tocLinks.length && "IntersectionObserver" in window) {
-    var spy = new IntersectionObserver(function (entries) {
-      entries.forEach(function (entry) {
-        if (!entry.isIntersecting) return;
-        tocLinks.forEach(function (link) { link.classList.toggle("is-current", link.hash === "#" + entry.target.id); });
-      });
-    }, { rootMargin: "-30% 0px -60% 0px" });
-    document.querySelectorAll(".m-section").forEach(function (section) { spy.observe(section); });
-  }
-
   // ---------------------------------------------------------------- start
   applyScheme();
   applyLanguage();
+  setTocOpen(false);
+  if (shotSticky) applyShotView(shotSticky.dataset.view);
   setFoldStep(0);
   scheduleMeasure();
   // Hero copy reveals on load rather than waiting for the observer.

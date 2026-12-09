@@ -75,8 +75,9 @@ window.FOLDGIT_I18N = {
     "rv.wt.guide": "Read the worktree guide ↗",
 
     "cmp.title": "Workspaces and Git operations",
-    "d.multi.title": "Built for many projects",
-    "d.multi.body": "Import folders or drag repositories into groups. Sort, filter, and show branch names. Locate missing repositories or undo removal from the sidebar.",
+    "d.multi.title": "Organize multiple repositories",
+    "d.multi.body": "Import folders as groups or bring repositories from different locations into one group. On macOS, choose Manual Order to rearrange repositories and groups from their context menus.",
+    "d.multi.guide": "See how to reorder the sidebar ↗",
     "d.wt.title": "Worktrees, first-class",
     "d.wt.body": "Create, merge, and clean up worktrees in one window. In the inline conflict resolver, accept the target, the incoming change, or both for each block.",
     "d.size.title": "A small native download",

@@ -105,7 +105,7 @@ struct AutoFetchEvent: Sendable {
                                          intervals: updated, defaultInterval: updatedDefault)
         guard settings != scheduledSettings else { return }
         scheduledSettings = settings
-        let folders = settings.folders.flatMap { try? JSONDecoder().decode([WorkspaceEntry].self, from: $0) } ?? []
+        let folders = WorkspaceEntry.decodeList(settings.folders)
         var desired: [String: (WorkspaceEntry, AutoFetchInterval)] = [:]
         for folder in folders.flatMap(\.repositories) {
             let interval = interval(for: folder)

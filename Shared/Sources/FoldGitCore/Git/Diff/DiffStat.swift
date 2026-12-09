@@ -9,9 +9,13 @@ public struct DiffStat: Sendable {
 
     /// Counts the parsed hunks, so a snapshot needs no separate `--numstat` processes. Binary files count as zero.
     public init(diff: Diff) {
+        self.init(fileDiffs: diff.fileDiffs)
+    }
+
+    public init(fileDiffs: [FileDiff]) {
         var insertions: [Int] = []
         var deletions: [Int] = []
-        for fileDiff in diff.fileDiffs {
+        for fileDiff in fileDiffs {
             // Combined diffs prefix each line with one marker column per parent.
             let markers = fileDiff.header.hasPrefix("diff --cc ") || fileDiff.header.hasPrefix("diff --combined ") ? 2 : 1
             var added = 0
@@ -23,7 +27,7 @@ public struct DiffStat: Sendable {
             insertions.append(added)
             deletions.append(removed)
         }
-        self.init(files: diff.fileDiffs.map(\.toFilePath), insertions: insertions, deletions: deletions)
+        self.init(files: fileDiffs.map(\.toFilePath), insertions: insertions, deletions: deletions)
     }
 
     public var files: [String]

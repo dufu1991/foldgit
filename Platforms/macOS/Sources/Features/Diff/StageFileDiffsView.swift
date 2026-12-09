@@ -34,7 +34,9 @@ struct StageFileDiffsView: View {
             }
         }
         .environment(\.diffViewportWidth, viewportWidth)
-        .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { viewportWidth = $0 }
+        .onGeometryChange(for: CGFloat.self) { floor($0.size.width) } action: { newWidth in
+            if abs(newWidth - viewportWidth) >= 1 { viewportWidth = newWidth }
+        }
         .font(Font.system(.body, design: .monospaced))
         .frame(maxWidth: .infinity, alignment: .leading)
     }

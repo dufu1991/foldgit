@@ -11,9 +11,16 @@ public actor RepositoryActivity {
         cache[RepositoryLocation.canonical(directory)] = nil
     }
 
+    /// Updates cached activity from a live file-system event without re-statting the entire worktree.
+    public func recordEvent(at directory: URL, date: Date = .now) {
+        let key = RepositoryLocation.canonical(directory)
+        let latest = max(cache[key]?.modified ?? date, date)
+        cache[key] = (date, latest)
+    }
+
     public func modificationDate(at directory: URL) async throws -> Date? {
         let directory = RepositoryLocation.canonical(directory)
-        if let cached = cache[directory], Date.now.timeIntervalSince(cached.scanned) < 20 {
+        if let cached = cache[directory], Date.now.timeIntervalSince(cached.scanned) < 60 {
             return cached.modified
         }
         let output = try await GitRuntime.run(

@@ -7,6 +7,7 @@ public protocol RepositoryCommand: Sendable {
     var directory: URL { get set }
     /// Read-only commands may run alongside each other; anything else has exclusive access to the repository.
     var isReadOnly: Bool { get }
+    var acceptedExitCodes: Set<Int> { get }
     func parse(for standardOutput: String) throws -> OutputModel
 }
 
@@ -23,6 +24,7 @@ public protocol GitTextQuery: RepositoryCommand where OutputModel == String {}
 public extension RepositoryCommand {
     var environment: [String: String] { [:] }
     var isReadOnly: Bool { false }
+    var acceptedExitCodes: Set<Int> { [0] }
 }
 
 public extension GitAction {

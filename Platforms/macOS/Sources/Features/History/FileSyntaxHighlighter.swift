@@ -1,4 +1,5 @@
 import AppKit
+import CryptoKit
 import Shiki
 
 struct SyntaxColorSpan: Equatable, Sendable {
@@ -76,13 +77,27 @@ actor FileSyntaxHighlighter {
     }
 
     private struct CacheKey: Hashable {
-        let source: String
+        let digest: Data
+        let byteCount: Int
         let language: String
         let isDark: Bool
+
+        init(source: String, language: String, isDark: Bool) {
+            let utf8 = Data(source.utf8)
+            self.digest = Data(SHA256.hash(data: utf8))
+            self.byteCount = utf8.count
+            self.language = language
+            self.isDark = isDark
+        }
+    }
+
+    private struct CacheEntry {
+        let lines: [TokenizedLine]
+        let bytes: Int
     }
 
     /// Refreshes and re-expanded diffs usually tokenize unchanged sources again.
-    private var cache: [CacheKey: [TokenizedLine]] = [:]
+    private var cache: [CacheKey: CacheEntry] = [:]
     private var cacheOrder: [CacheKey] = []
     private var cacheBytes = 0
     private static let cacheByteLimit = 16 * 1024 * 1024
@@ -90,10 +105,10 @@ actor FileSyntaxHighlighter {
     private func lines(in source: String, language: String, isDark: Bool) throws -> [TokenizedLine] {
         try Task.checkCancellation()
         let key = CacheKey(source: source, language: language, isDark: isDark)
-        if let lines = cache[key] {
+        if let entry = cache[key] {
             cacheOrder.removeAll { $0 == key }
             cacheOrder.append(key)
-            return lines
+            return entry.lines
         }
         // Release packaging (Scripts/trim-shiki-themes.py) ships only these two themes.
         let theme = isDark ? "github-dark" : "github-light"
@@ -114,15 +129,15 @@ actor FileSyntaxHighlighter {
     }
 
     private func store(_ lines: [TokenizedLine], for key: CacheKey) {
-        // The key and the line texts each hold a copy of the source.
-        let bytes = key.source.utf8.count * 2
+        let spanBytes = lines.reduce(0) { $0 + $1.text.utf8.count + $1.spans.count * MemoryLayout<SyntaxColorSpan>.stride }
+        let bytes = key.byteCount + spanBytes
         guard bytes <= Self.cacheByteLimit else { return }
         while cacheBytes + bytes > Self.cacheByteLimit, !cacheOrder.isEmpty {
             let evicted = cacheOrder.removeFirst()
-            cacheBytes -= evicted.source.utf8.count * 2
+            cacheBytes -= cache[evicted]?.bytes ?? 0
             cache[evicted] = nil
         }
-        cache[key] = lines
+        cache[key] = CacheEntry(lines: lines, bytes: bytes)
         cacheOrder.append(key)
         cacheBytes += bytes
     }

@@ -15,6 +15,11 @@ struct StageFileDiffView: View {
     var onSelectFileDiff: ((FileDiff) -> Void)?
     var onSelectChunk: ((FileDiff, Chunk) -> Void)?
     var treeDepth: Int?
+    @State private var showsSVGPreview = false
+
+    private var isSVG: Bool {
+        DiffImage.isSVG(path: fileDiff.fromFilePath) || DiffImage.isSVG(path: fileDiff.toFilePath)
+    }
 
     var body: some View {
         DiffFileSection {
@@ -22,6 +27,10 @@ struct StageFileDiffView: View {
                 if let diffFileContext,
                    DiffImage.supports(path: fileDiff.fromFilePath) || DiffImage.supports(path: fileDiff.toFilePath) {
                     ImageDiffView(fileDiff: fileDiff, context: diffFileContext)
+                } else if let diffFileContext, isSVG, showsSVGPreview {
+                    ImageDiffView(fileDiff: fileDiff, context: diffFileContext) {
+                        showsSVGPreview = false
+                    }
                 } else {
                     DiffSyntaxContent(file: fileDiff) { colors in
                         VStack(alignment: .leading, spacing: 8) {
@@ -39,7 +48,20 @@ struct StageFileDiffView: View {
                                 }
                                 .frame(maxWidth: .infinity, alignment: .leading)
                                 .contextMenu {
+                                    ChunkReferenceMenuItems(filePath: fileDiff.changeTreePath, chunk: chunk)
+                                    if let selectLines = changeRowContext?.selectLines,
+                                       !fileDiff.header.hasPrefix("diff --cc "),
+                                       !fileDiff.header.hasPrefix("diff --combined ") {
+                                        Divider()
+                                        Button(changeRowContext?.isStaged == true
+                                               ? String(localized: "Unstage Lines…")
+                                               : String(localized: "Stage Lines…"),
+                                               systemImage: "checklist") {
+                                            selectLines(fileDiff, chunk, changeRowContext?.isStaged == true)
+                                        }
+                                    }
                                     if let discardChunk = changeRowContext?.discardChunk {
+                                        Divider()
                                         Button("Discard This Hunk", systemImage: "arrow.uturn.backward") {
                                             discardChunk(fileDiff, chunk)
                                         }
@@ -75,6 +97,7 @@ struct StageFileDiffView: View {
                 leadingActionImageSystemName: onSelectFileDiff == nil ? nil : selectButtonImageSystemName,
                 leadingActionHelp: selectFileButtonHelp,
                 treeDepth: treeDepth,
+                showsPreview: (diffFileContext != nil && isSVG) ? $showsSVGPreview : nil,
                 onLeadingAction: onSelectFileDiff.map { action in { action(fileDiff) } }
             )
             .changeFileRow(path: fileDiff.changeTreePath)

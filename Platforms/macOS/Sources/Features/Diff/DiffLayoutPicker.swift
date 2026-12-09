@@ -40,6 +40,7 @@ struct DiffLayoutPicker: View {
 struct DiffDisplayControls: View {
     var showsFileControls = true
     var changeFileLayout: Binding<ChangeFileLayout>? = nil
+    var ignoreWhitespace: Binding<Bool>? = nil
     var onExpandDirectories: (() -> Void)? = nil
     var onCollapseDirectories: (() -> Void)? = nil
     var onExpandAll: () -> Void
@@ -52,6 +53,7 @@ struct DiffDisplayControls: View {
                     ChangeFileLayoutPicker(layout: changeFileLayout)
                 }
                 DiffLayoutPicker()
+                whitespaceToggle
                 fileControls
             }
             .fixedSize(horizontal: true, vertical: false)
@@ -60,12 +62,27 @@ struct DiffDisplayControls: View {
                     ChangeFileLayoutPicker(layout: changeFileLayout)
                 }
                 DiffLayoutPicker()
+                whitespaceToggle
                 fileControls
             }
         }
         .font(.callout)
         .buttonStyle(.bordered)
         .controlSize(.small)
+    }
+
+    @ViewBuilder
+    private var whitespaceToggle: some View {
+        if let ignoreWhitespace {
+            Toggle(isOn: ignoreWhitespace) {
+                Label("Ignore Whitespace", systemImage: "text.alignleft")
+                    .labelStyle(.iconOnly)
+            }
+            .toggleStyle(.button)
+            .help("Ignore Whitespace Changes")
+            .accessibilityLabel(Text("Ignore Whitespace Changes"))
+            .accessibilityIdentifier("ignoreWhitespaceToggle")
+        }
     }
 
     @ViewBuilder

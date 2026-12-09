@@ -17,12 +17,21 @@ struct DiffSyntaxColors: Sendable {
     }
 
     static func load(file: FileDiff, directory: URL, context: DiffFileContext, isDark: Bool) async -> Self {
+        let key = DiffSyntaxCache.Key(folderKey: RepositoryLocation.key(for: directory),
+                                      context: context, fileID: file.id, isDark: isDark)
+        if let cached = await DiffSyntaxCache.cached(for: key, patch: file.raw) {
+            return cached
+        }
         let (oldLines, newLines) = lines(in: file.chunks)
         async let before = loadSide(directory: directory, path: file.fromFilePath,
                                     version: context.version(for: file, oldSide: true), isDark: isDark, matching: oldLines)
         async let after = loadSide(directory: directory, path: file.toFilePath,
                                    version: context.version(for: file, oldSide: false), isDark: isDark, matching: newLines)
-        return await Self(before: before, after: after)
+        let colors = await Self(before: before, after: after)
+        if !Task.isCancelled {
+            await DiffSyntaxCache.store(colors, patch: file.raw, for: key)
+        }
+        return colors
     }
 
     /// Colors a self-contained hunk, such as the Settings preview, from its own lines.
@@ -78,6 +87,41 @@ struct DiffSyntaxColors: Sendable {
     }
 }
 
+@MainActor
+private enum DiffSyntaxCache {
+    struct Key: Hashable {
+        let folderKey: String
+        let context: DiffFileContext
+        let fileID: String
+        let isDark: Bool
+    }
+
+    private struct Entry {
+        let patch: String
+        let colors: DiffSyntaxColors
+    }
+
+    private static let capacity = 64
+    private static var entries: [Key: Entry] = [:]
+    private static var order: [Key] = []
+
+    static func cached(for key: Key, patch: String) -> DiffSyntaxColors? {
+        guard let entry = entries[key], entry.patch == patch else { return nil }
+        order.removeAll { $0 == key }
+        order.append(key)
+        return entry.colors
+    }
+
+    static func store(_ colors: DiffSyntaxColors, patch: String, for key: Key) {
+        entries[key] = Entry(patch: patch, colors: colors)
+        order.removeAll { $0 == key }
+        order.append(key)
+        if order.count > capacity {
+            entries[order.removeFirst()] = nil
+        }
+    }
+}
+
 struct DiffSyntaxContent<Content: View>: View {
     @Environment(\.folder) private var folder
     @Environment(\.diffFileContext) private var context
@@ -90,13 +134,15 @@ struct DiffSyntaxContent<Content: View>: View {
     private struct Request: Hashable {
         let folder: URL?
         let context: DiffFileContext?
-        let patch: String
+        let fileID: String
+        let patchByteCount: Int
         let refreshID: Int
         let isDark: Bool
     }
 
     var body: some View {
-        let request = Request(folder: folder, context: context, patch: file.raw, refreshID: refreshID,
+        let request = Request(folder: folder, context: context, fileID: file.id,
+                              patchByteCount: file.raw.utf8.count, refreshID: refreshID,
                               isDark: colorScheme == .dark)
         // Keep the previous colors during a refresh; rows whose text changed are skipped until the new colors arrive.
         content(result?.request.isDark == request.isDark ? result?.colors : nil)

@@ -620,6 +620,50 @@ final class SideBySideDiffTests: XCTestCase {
             }
         }
     }
+
+    @MainActor
+    func testUntrackedTextPreviewUsesDiffCodeColumnAtFullWidth() throws {
+        let source = "let value = \"hello world\"\nreturn value + \"!\"\n"
+        let spans = [
+            SyntaxColorSpan(range: NSRange(location: 0, length: 3), rgb: 0xAA1122),
+            SyntaxColorSpan(range: NSRange(location: 26, length: 6), rgb: 0x114488),
+        ]
+        let preview = UntrackedTextPreviewView.buildPreview(from: source, spans: spans)
+        XCTAssertEqual(preview.cells.count, 2)
+        XCTAssertEqual(preview.cells.map(\.lineNumber), [1, 2])
+        XCTAssertTrue(preview.cells.allSatisfy { $0.kind == .added })
+        XCTAssertEqual(preview.cells[0].text, "+let value = \"hello world\"")
+        XCTAssertEqual(preview.cells[1].text, "+return value + \"!\"")
+        XCTAssertEqual(preview.syntax.count, 2)
+        XCTAssertEqual(preview.syntax[0], [SyntaxColorSpan(range: NSRange(location: 0, length: 3), rgb: 0xAA1122)])
+        XCTAssertEqual(preview.syntax[1], [SyntaxColorSpan(range: NSRange(location: 0, length: 6), rgb: 0x114488)])
+
+        let rows = preview.cells.map { SideBySideDiff.Row(old: nil, new: $0) }
+        let layout = DiffCodeLayout(rows: rows, columnWidth: 800, fontSize: 12, wraps: false)
+        XCTAssertEqual(layout.newLineCounts, [1, 1])
+
+        let host = NSHostingView(rootView: DiffCodeColumn(
+            cells: preview.cells.map(Optional.some),
+            layout: layout,
+            lineCounts: layout.newLineCounts,
+            syntax: preview.syntax,
+            syntaxPrefixLength: 1
+        ).frame(width: 800, height: layout.height + 24))
+        host.frame = NSRect(x: 0, y: 0, width: 800, height: layout.height + 24)
+        host.layoutSubtreeIfNeeded()
+
+        var pending: [NSView] = [host]
+        var column: DiffColumnTextView?
+        while let next = pending.popLast() {
+            if let found = next as? DiffColumnTextView {
+                column = found
+                break
+            }
+            pending.append(contentsOf: next.subviews)
+        }
+        let textView = try XCTUnwrap(column)
+        XCTAssertGreaterThanOrEqual(textView.bounds.width, 780)
+    }
 }
 
 @MainActor

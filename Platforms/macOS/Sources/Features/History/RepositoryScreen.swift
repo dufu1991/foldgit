@@ -8,6 +8,7 @@ struct RepositoryScreen: View {
     @Environment(\.openWorktree) private var openWorktree
     @Environment(\.worktreeVisibility) private var worktreeVisibility
     @Environment(\.toggleCommandLog) private var toggleCommandLog
+    @Environment(\.appearsActive) private var appearsActive
     var folder: WorkspaceEntry
     @Binding var selectionLog: Log?
     @Binding var subSelectionLogID: String?
@@ -15,6 +16,7 @@ struct RepositoryScreen: View {
     @Binding var browseMode: RepositoryBrowseMode
     var fileHistory: FileHistoryStore
     var openedFilePath: String? = nil
+    var pendingCommitHash: Binding<String?> = .constant(nil)
     var onBranchChange: (Branch) -> Void = { _ in }
     /// Owned by the repository tab, so its loaded history survives switching tabs.
     let session: RepositorySession
@@ -54,9 +56,17 @@ struct RepositoryScreen: View {
                 fileHistory.deactivate()
                 Task {
                     await logStore.refresh()
-                    logStore.scroll(to: selectionLogID)
+                    if let hash = pendingCommitHash.wrappedValue {
+                        await revealPendingCommit(hash)
+                    } else {
+                        logStore.scroll(to: selectionLogID)
+                    }
                 }
             }
+        }
+        .task(id: pendingCommitHash.wrappedValue) {
+            guard browseMode == .commits, let hash = pendingCommitHash.wrappedValue else { return }
+            await revealPendingCommit(hash)
         }
         .onChange(of: showing.isPresented) { _, presented in
             if presented { fileHistory.suspendQueries() }
@@ -295,6 +305,7 @@ struct RepositoryScreen: View {
             }
         }
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.willBecomeActiveNotification)) { _ in
+            guard appearsActive else { return }
             Task {
                 await refreshModels()
             }
@@ -769,6 +780,18 @@ struct RepositoryScreen: View {
             Label("Compare", systemImage: "arrow.left.arrow.right")
         }
         .help("Compare Branches or Tags")
+    }
+
+    private func revealPendingCommit(_ hash: String) async {
+        pendingCommitHash.wrappedValue = nil
+        if !logStore.logs().contains(where: { $0.id == hash }) {
+            await logStore.refresh()
+        }
+        guard logStore.logs().contains(where: { $0.id == hash }) else { return }
+        subSelectionLogID = nil
+        selectionLogID = hash
+        logStore.selectedHashes = [hash]
+        logStore.scroll(to: hash)
     }
 
     private func fetchButton() -> some View {

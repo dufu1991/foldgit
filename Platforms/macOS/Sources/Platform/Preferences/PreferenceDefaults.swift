@@ -9,7 +9,6 @@ struct PreferenceDefaults {
     static let repositoryWorktreeVisibility = try! JSONEncoder().encode(RepositoryWorktreePreferences())
     static let repositoryDisplayNames = try! JSONEncoder().encode(RepositoryDisplayNames())
     static let sidebarDates = try! JSONEncoder().encode(SidebarDates())
-    static let showCommitMessageArea = true
     static let disableCommitOperations = true
 
     static func commitOperationsDisabled(in defaults: UserDefaults) -> Bool {
@@ -33,10 +32,11 @@ struct PreferenceDefaults {
 
     static func migrateWorkspaceGroups(in defaults: UserDefaults = .standard) {
         let key = PreferenceKey.folder.rawValue
-        guard let original = defaults.data(forKey: key),
-              let folders = try? JSONDecoder().decode([WorkspaceEntry].self, from: original),
+        let original = defaults.data(forKey: key)
+        let folders = WorkspaceEntry.decodeList(original)
+        guard let original,
               folders.contains(where: { !$0.isRepository && !$0.isLogicalGroup }),
-              let migrated = try? JSONEncoder().encode(WorkspaceGroups.migratingDirectoryGroups(folders)) else { return }
+              let migrated = try? WorkspaceEntry.encodeList(WorkspaceGroups.migratingDirectoryGroups(folders)) else { return }
         let backup = PreferenceKey.folderBeforeLogicalGroups.rawValue
         if defaults.data(forKey: backup) == nil { defaults.set(original, forKey: backup) }
         defaults.set(migrated, forKey: key)

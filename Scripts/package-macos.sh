@@ -30,6 +30,7 @@ if ! xcodebuild archive \
   ENABLE_HARDENED_RUNTIME=NO \
   ONLY_ACTIVE_ARCH=NO \
   ARCHS=arm64 \
+  SWIFT_OPTIMIZATION_LEVEL=-Osize \
   "$@" \
   > "$foldgit_output/build.log" 2>&1; then
   tail -n 100 "$foldgit_output/build.log"

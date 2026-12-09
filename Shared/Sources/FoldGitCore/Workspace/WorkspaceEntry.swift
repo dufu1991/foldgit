@@ -60,4 +60,12 @@ public struct WorkspaceEntry: Hashable, Codable, Sendable {
         group.groupName = name.trimmingCharacters(in: .whitespacesAndNewlines)
         return group
     }
+
+    public static func decodeList(_ data: Data?) -> [WorkspaceEntry] {
+        data.flatMap { try? JSONDecoder().decode([WorkspaceEntry].self, from: $0) } ?? []
+    }
+
+    public static func encodeList(_ entries: [WorkspaceEntry]) throws -> Data {
+        try JSONEncoder().encode(entries)
+    }
 }

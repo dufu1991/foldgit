@@ -3,6 +3,7 @@ import SwiftUI
 
 struct MergeCommitContentView: View {
     @AppStorage(PreferenceKey.diffFileExpansion.rawValue) private var fileExpansion = AppPreferences.defaultDiffFileExpansion
+    @AppStorage(PreferenceKey.diffIgnoreWhitespace.rawValue) private var ignoreWhitespace = false
     var mergeCommit: Commit
     var directoryURL: URL
     @Binding var tab: Int
@@ -10,8 +11,14 @@ struct MergeCommitContentView: View {
     var layout = ChangeFileLayout.list
     var tree = ChangeFileTree()
     var collapsedDirectories: Binding<Set<String>> = .constant([])
+    var filterQuery = ""
     @State private var commits: [Commit] = []
     @State private var error: Error?
+
+    private struct LoadKey: Hashable {
+        let commit: Commit
+        let ignoreWhitespace: Bool
+    }
 
     var body: some View {
         DiffView(
@@ -20,18 +27,22 @@ struct MergeCommitContentView: View {
             tab: $tab,
             layout: layout,
             tree: tree,
-            collapsedDirectories: collapsedDirectories
+            collapsedDirectories: collapsedDirectories,
+            filterQuery: filterQuery
         )
             .environment(\.folder, directoryURL)
             .environment(\.diffFileContext, DiffFileContext(
                 old: .revision(mergeCommit.parentHashes[0]), new: .revision(mergeCommit.hash)))
-            .task(id: mergeCommit) {
+            .task(id: LoadKey(commit: mergeCommit, ignoreWhitespace: ignoreWhitespace)) {
                 do {
-                    let updatedCommits = try await Array(GitRuntime.run(GitLog(directory: directoryURL, revisionRange: ["\(mergeCommit.parentHashes[0])..\(mergeCommit.hash)"])).dropFirst())
-                    let diffRaw = try await GitRuntime.run(
-                        GitDiff(directory: directoryURL, noRenames: false, commitRange: mergeCommit.parentHashes[0] + ".." + mergeCommit.hash)
+                    async let logTask = GitRuntime.run(GitLog(directory: directoryURL, revisionRange: ["\(mergeCommit.parentHashes[0])..\(mergeCommit.hash)"]))
+                    async let diffTask = GitRuntime.run(
+                        GitDiff(directory: directoryURL, noRenames: false, ignoreWhitespace: ignoreWhitespace,
+                                commitRange: mergeCommit.parentHashes[0] + ".." + mergeCommit.hash)
                     )
-                    let changes = try Diff(raw: diffRaw).fileDiffs.map { ExpandableModel(isExpanded: fileExpansion.isExpanded, model: $0) }
+                    let (logCommits, diffRaw) = try await (logTask, diffTask)
+                    let updatedCommits = Array(logCommits.dropFirst())
+                    let changes = try await DiffLoading.expandableFileDiffs(raw: diffRaw, preference: fileExpansion)
                     try Task.checkCancellation()
                     commits = updatedCommits
                     filesChanged = changes

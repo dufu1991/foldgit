@@ -8,6 +8,8 @@ struct CommitGraphView: View {
     @Binding var showing: RepositoryPresentation
     @Binding var isRefresh: Bool
     @State private var positionedCommits: [PositionedCommit] = []
+    @State private var maximumTextLeading: CGFloat = CommitGraphStyle.x(column: 0) + CommitGraphStyle.textGap
+    @State private var graphTask: Task<Void, Never>?
     /// The moving end of a keyboard selection; Shift extends from the history store's anchor to it.
     @State private var cursorID: String?
     @State private var viewportHeight: CGFloat = 0
@@ -25,6 +27,7 @@ struct CommitGraphView: View {
                             showing: $showing,
                             isRefresh: $isRefresh,
                             commits: positionedCommits,
+                            maximumTextLeading: maximumTextLeading,
                             viewportWidth: geometry.size.width
                         )
                         if logStore.canLoadMore {
@@ -78,8 +81,8 @@ struct CommitGraphView: View {
         .background(Color(nsColor: .textBackgroundColor))
         .focusable()
         .focusEffectDisabled()
-        .onChange(of: logStore.logs(), initial: true) { rebuildGraph() }
-        .onChange(of: logStore.snapshot?.headHash) { rebuildGraph() }
+        .onChange(of: logStore.graphRevision, initial: true) { rebuildGraph() }
+        .onDisappear { graphTask?.cancel(); graphTask = nil }
         .onChange(of: selectionLogID) { _, id in
             // A click or another view moved the selection, so keyboard movement continues from there.
             if subSelectionLogID == nil { cursorID = id }
@@ -112,8 +115,28 @@ struct CommitGraphView: View {
     }
 
     private func rebuildGraph() {
-        positionedCommits = CommitGraph().positionedHistory(logStore.commits, headHash: logStore.snapshot?.headHash,
-            showsWorkingTree: logStore.searchText.isEmpty && logStore.notCommitted?.isEmpty == false)
+        graphTask?.cancel()
+        graphTask = nil
+        let commits = logStore.commits
+        let headHash = logStore.snapshot?.headHash
+        let showsWorkingTree = logStore.searchText.isEmpty && logStore.notCommitted?.isEmpty == false
+        if commits.count <= 200 {
+            let positioned = CommitGraph().positionedHistory(commits, headHash: headHash, showsWorkingTree: showsWorkingTree)
+            let maxColumns = positioned.lazy.map(\.columnCount).max() ?? 1
+            positionedCommits = positioned
+            maximumTextLeading = CommitGraphStyle.x(column: maxColumns - 1) + CommitGraphStyle.textGap
+            return
+        }
+        graphTask = Task {
+            let result = await Task.detached(priority: .userInitiated) { () -> ([PositionedCommit], Int) in
+                let positioned = CommitGraph().positionedHistory(commits, headHash: headHash, showsWorkingTree: showsWorkingTree)
+                let maxColumns = positioned.lazy.map(\.columnCount).max() ?? 1
+                return (positioned, maxColumns)
+            }.value
+            guard !Task.isCancelled else { return }
+            positionedCommits = result.0
+            maximumTextLeading = CommitGraphStyle.x(column: result.1 - 1) + CommitGraphStyle.textGap
+        }
     }
 }
 
@@ -128,23 +151,24 @@ struct CommitGraphContentView: View {
     @Binding var isRefresh: Bool
     @State private var error: Error?
     var commits: [PositionedCommit]
+    var maximumTextLeading: CGFloat? = nil
     var viewportWidth: CGFloat = 380
 
     var body: some View {
-        let rowWidth = CommitGraphStyle.contentWidth(for: commits, viewportWidth: viewportWidth)
+        let rowWidth = (maximumTextLeading.map { CommitGraphStyle.contentWidth(maximumTextLeading: $0, viewportWidth: viewportWidth) }
+            ?? CommitGraphStyle.contentWidth(for: commits, viewportWidth: viewportWidth))
             - CommitGraphStyle.horizontalPadding * 2
         return LazyVStack(alignment: .leading, spacing: 0) {
             ForEach(commits) { positioned in
                 if positioned.id == Log.notCommitted.id {
                     workingTreeRow(positioned, rowWidth: rowWidth)
                         .id(positioned.id)
-                } else if let folder {
+                } else if folder != nil {
                     row(positioned, rowWidth: rowWidth)
                         .id(positioned.id)
                         .task { await logStore.logViewTask(.committed(positioned.commit)) }
                         .commitContextMenu(
-                            folder: folder, commit: positioned.commit, logStore: logStore,
-                            isRefresh: $isRefresh, showing: $showing, bindingError: $error
+                            commit: positioned.commit, logStore: logStore, showing: $showing
                         )
                 } else {
                     row(positioned, rowWidth: rowWidth)
@@ -259,8 +283,12 @@ enum CommitGraphStyle {
 
     static func contentWidth(for commits: [PositionedCommit], viewportWidth: CGFloat) -> CGFloat {
         let maximumTextLeading = commits.lazy.map { textLeading(for: $0) }.max() ?? x(column: 0) + textGap
+        return contentWidth(maximumTextLeading: maximumTextLeading, viewportWidth: viewportWidth)
+    }
+
+    static func contentWidth(maximumTextLeading: CGFloat, viewportWidth: CGFloat) -> CGFloat {
         // Let titles wrap and metadata truncate before a wide graph requires horizontal scrolling.
-        return max(viewportWidth, maximumTextLeading + minimumTextWidth + trailingInset + horizontalPadding * 2)
+        max(viewportWidth, maximumTextLeading + minimumTextWidth + trailingInset + horizontalPadding * 2)
     }
 
     static func x(column: Int) -> CGFloat {

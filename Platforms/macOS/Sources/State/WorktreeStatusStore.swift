@@ -53,13 +53,33 @@ final class WorktreeStatusStore {
     func refresh(_ families: [[GitWorktree]], onlyPaths: Set<String>? = nil) async {
         generation += 1
         let token = generation
-        var jobs: [(GitWorktree, TrunkReference?)] = []
+        var familyTargets: [(anchor: URL, mainBranch: String?, targets: [GitWorktree])] = []
         for trees in families {
             let usable = trees.filter { !$0.isBare && !$0.isPrunable && FileManager.default.fileExists(atPath: $0.url.path) }
             let targets = onlyPaths.map { paths in usable.filter { paths.contains($0.id.path) } } ?? usable
             guard let anchor = usable.first, !targets.isEmpty else { continue }
-            let trunk = try? await TrunkReference.resolve(in: anchor.url, mainWorktreeBranch: trees.first(where: \.isMain)?.branch)
-            jobs += targets.map { ($0, trunk) }
+            familyTargets.append((anchor.url, trees.first(where: \.isMain)?.branch, targets))
+        }
+        var jobs: [(GitWorktree, TrunkReference?)] = []
+        var familyStart = familyTargets.startIndex
+        while familyStart < familyTargets.endIndex {
+            guard !Task.isCancelled else { return }
+            let batch = familyTargets[familyStart..<min(familyStart + Self.concurrentReads, familyTargets.endIndex)]
+            familyStart = batch.endIndex
+            let resolved = await withTaskGroup(of: (Int, TrunkReference?).self) { group in
+                for (offset, item) in batch.enumerated() {
+                    group.addTask {
+                        let trunk = try? await TrunkReference.resolve(in: item.anchor, mainWorktreeBranch: item.mainBranch)
+                        return (offset, trunk)
+                    }
+                }
+                var result: [(Int, TrunkReference?)] = []
+                for await pair in group { result.append(pair) }
+                return result
+            }
+            for (offset, trunk) in resolved {
+                jobs += batch[batch.startIndex + offset].targets.map { ($0, trunk) }
+            }
         }
         let cache = cache
         var start = jobs.startIndex
@@ -86,10 +106,9 @@ final class WorktreeStatusStore {
 
     /// Other windows may show other repositories, so only worktrees that no longer exist on disk are forgotten.
     private func pruneRemovedWorktrees() {
-        for (id, entry) in entries where !FileManager.default.fileExists(atPath: id.path) {
+        for id in Array(entries.keys) where !FileManager.default.fileExists(atPath: id.path) {
             appliedGeneration[id] = nil
-            entry.apply(status: nil, trunk: nil)
-            entry.failed = false
+            entries[id] = nil
         }
     }
 }

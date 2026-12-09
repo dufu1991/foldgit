@@ -1,5 +1,6 @@
 import AppKit
 import FoldGitCore
+import FoldGitTestSupport
 import ImageIO
 import Testing
 import UniformTypeIdentifiers
@@ -138,6 +139,77 @@ struct ImageDiffTests {
         #expect(renamed.fromFilePath == "old.png")
         #expect(renamed.toFilePath == "new.png")
         #expect(context.version(for: added, oldSide: false) == .blob("abcdef0"))
+    }
+
+    @Test func svgHelpersAndDecodingSupportVectorSizesAndRejectInvalidData() throws {
+        #expect(DiffImage.isSVG(path: "icons/logo.SVG"))
+        #expect(!DiffImage.isSVG(path: "icons/logo.png"))
+        #expect(DiffImage.supportsPreview(path: "icons/logo.svg"))
+        #expect(DiffImage.supportsPreview(path: "icons/logo.png"))
+        #expect(!DiffImage.supports(path: "icons/logo.svg"))
+
+        let fixed = Data(#"<svg xmlns="http://www.w3.org/2000/svg" width="100" height="50"><rect width="100" height="50" fill="red"/></svg>"#.utf8)
+        let fixedImage = try DiffImage.decodeSVG(fixed)
+        #expect(fixedImage.pixelWidth == 100)
+        #expect(fixedImage.pixelHeight == 50)
+        #expect(fixedImage.byteCount == fixed.count)
+        #expect(fixedImage.format == "SVG")
+        #expect(fixedImage.isVector)
+
+        let viewBoxOnly = Data(#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10" fill="blue"/></svg>"#.utf8)
+        let viewBoxImage = try DiffImage.decodeSVG(viewBoxOnly)
+        #expect(viewBoxImage.pixelWidth == 24)
+        #expect(viewBoxImage.pixelHeight == 24)
+        let zoomed = try #require(viewBoxImage.rasterize(pixelSize: CGSize(width: 192, height: 192)))
+        #expect(zoomed.width == 192)
+        #expect(zoomed.height == 192)
+        let clampedZoom = try #require(viewBoxImage.rasterize(pixelSize: CGSize(width: 12_000, height: 12_000)))
+        #expect(clampedZoom.width <= DiffImage.maxSVGRasterDimension)
+        #expect(clampedZoom.height <= DiffImage.maxSVGRasterDimension)
+
+        let percentage = Data(#"<?xml version="1.0" encoding="UTF-8"?><svg xmlns="http://www.w3.org/2000/svg" width="100%" height="100%" viewBox="0 0 200 100"><rect width="200" height="100" fill="green"/></svg>"#.utf8)
+        let bomPercentage = Data([0xEF, 0xBB, 0xBF]) + percentage
+        let percentageImage = try DiffImage.decodeSVG(bomPercentage)
+        #expect(percentageImage.pixelWidth == 200)
+        #expect(percentageImage.pixelHeight == 100)
+
+        let huge = Data(#"<svg xmlns="http://www.w3.org/2000/svg" width="20000" height="20000"><rect width="20000" height="20000" fill="black"/></svg>"#.utf8)
+        let hugeImage = try DiffImage.decodeSVG(huge)
+        #expect(hugeImage.image.width <= DiffImage.maxInitialSVGRasterDimension)
+        #expect(hugeImage.image.height <= DiffImage.maxInitialSVGRasterDimension)
+
+        for invalid in [
+            Data(),
+            Data(#"<svg xmlns="http://www.w3.org/2000/svg"><rect"#.utf8),
+            Data("<html><body>hello</body></html>".utf8),
+            try imageData(width: 16, height: 16),
+            Data(repeating: 65, count: DiffImage.maxSVGBytes + 1),
+        ] {
+            #expect(throws: (any Error).self) { try DiffImage.decodeSVG(invalid) }
+        }
+    }
+
+    @Test func svgDiffImageStateLoadsCommittedAndWorkingTreeVersions() async throws {
+        let repository = try await TestRepository.create()
+        defer { repository.remove() }
+        try repository.write("icon.svg", #"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16"><rect width="16" height="16" fill="red"/></svg>"#)
+        try await repository.commit("Add SVG")
+        try repository.write("icon.svg", #"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><circle cx="16" cy="16" r="14" fill="blue"/></svg>"#)
+
+        let committed = await DiffImageState.load(directory: repository.url, path: "icon.svg", version: .revision("HEAD"))
+        guard case .loaded(let oldSVG) = committed else {
+            Issue.record("Committed SVG failed to load")
+            return
+        }
+        #expect(oldSVG.pixelWidth == 16)
+        #expect(oldSVG.format == "SVG")
+
+        let working = await DiffImageState.load(directory: repository.url, path: "icon.svg", version: .workingTree)
+        guard case .loaded(let newSVG) = working else {
+            Issue.record("Working tree SVG failed to load")
+            return
+        }
+        #expect(newSVG.pixelWidth == 32)
     }
 
     private func imageData(width: Int, height: Int, orientation: Int = 1) throws -> Data {

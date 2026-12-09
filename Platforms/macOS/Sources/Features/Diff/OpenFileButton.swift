@@ -9,11 +9,12 @@ struct ViewWorkingTreeFileButton: View {
     @Environment(\.openWorkspaceFile) private var openWorkspaceFile
     @State private var isMissing = false
     var filePath: String
+    var line: Int? = nil
 
     var body: some View {
         if let openWorkspaceFile {
             Button("View Working Tree File", systemImage: "doc.text.magnifyingglass") {
-                isMissing = !openWorkspaceFile(filePath)
+                isMissing = !openWorkspaceFile(filePath, line: line)
             }
             .labelStyle(.iconOnly)
             .buttonStyle(.plain)

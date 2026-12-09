@@ -86,3 +86,19 @@ public struct GitWorktreeCommand: GitAction {
         }
     }
 }
+
+public struct GitMetadataDirectories: RepositoryCommand {
+    public var directory: URL
+    public init(directory: URL) { self.directory = directory }
+    public var isReadOnly: Bool { true }
+    public var arguments: [String] { ["git", "rev-parse", "--path-format=absolute", "--git-dir", "--git-common-dir"] }
+    public func parse(for standardOutput: String) throws -> (git: String, common: String) {
+        let paths = standardOutput.split(whereSeparator: \.isNewline).map {
+            RepositoryLocation.canonical(URL(fileURLWithPath: String($0))).path
+        }
+        guard paths.count == 2 else {
+            throw GitExecutionError(description: NSLocalizedString("Git returned invalid worktree information.", comment: ""))
+        }
+        return (paths[0], paths[1])
+    }
+}

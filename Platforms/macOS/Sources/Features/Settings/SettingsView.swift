@@ -397,7 +397,7 @@ struct RepositorySettingsPane: View {
     @AppStorage(PreferenceKey.folder.rawValue) private var data: Data?
     @State private var autoFetch = AutoFetchScheduler.shared
     @State private var error: Error?
-    private var folders: [WorkspaceEntry] { data.flatMap { try? JSONDecoder().decode([WorkspaceEntry].self, from: $0) } ?? [] }
+    private var folders: [WorkspaceEntry] { WorkspaceEntry.decodeList(data) }
     private var entries: [WorkspaceEntry] { folders.filter { !$0.repositories.isEmpty } }
 
     var body: some View {

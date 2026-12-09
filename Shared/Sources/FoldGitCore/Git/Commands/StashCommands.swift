@@ -21,18 +21,6 @@ public struct GitStashDrop: GitAction {
     public var arguments: [String] { ["git", "stash", "drop", "\(index)"] }
 }
 
-public struct GitStashList: RepositoryCommand {
-    public var directory: URL
-    public init(directory: URL) { self.directory = directory }
-
-    public var isReadOnly: Bool { true }
-    public var arguments: [String] { ["git", "stash", "list"] }
-
-    public func parse(for stdOut: String) throws -> [Stash] {
-        stdOut.components(separatedBy: .newlines).filter { !$0.isEmpty }.enumerated().map { Stash(index: $0, raw: $1) }
-    }
-}
-
 public struct GitStashShowDiff: GitTextQuery {
     public var directory: URL
     public var index: Int

@@ -33,6 +33,29 @@ actor MermaidPreview {
     }
 }
 
+struct MermaidDiagramInspection: Identifiable {
+    let id = UUID()
+    let source: String
+    let diagram: DiagramArtifact
+    let dark: Bool
+}
+
+enum MermaidExportHelper {
+    @MainActor
+    static func save(_ diagram: DiagramArtifact, dark: Bool, format: DiagramExportFormat) throws {
+        let panel = NSSavePanel()
+        panel.allowedContentTypes = [format.contentType]
+        panel.nameFieldStringValue = "diagram." + format.fileExtension
+        guard panel.runModal() == .OK, let url = panel.url else { return }
+        let data = try DiagramExporter.data(
+            for: diagram.scene,
+            theme: dark ? .appleDark : .appleLight,
+            options: .init(format: format)
+        )
+        try data.write(to: url, options: .atomic)
+    }
+}
+
 final class DiagramAttachment: NSTextAttachment {
     var diagram: DiagramArtifact?
     var source = ""
@@ -44,9 +67,12 @@ final class DiagramAttachment: NSTextAttachment {
 }
 
 @MainActor final class MarkdownTextView: NSTextView {
+    var hasPendingDiagrams = true
+    var onInspectDiagram: ((MermaidDiagramInspection) -> Void)?
+
     override func draw(_ dirtyRect: NSRect) {
         super.draw(dirtyRect)
-        guard let storage = textStorage, let layoutManager, let textContainer else { return }
+        guard hasPendingDiagrams, let storage = textStorage, let layoutManager, let textContainer else { return }
         let visible = visibleRect.offsetBy(dx: -textContainerOrigin.x, dy: -textContainerOrigin.y)
         let glyphs = layoutManager.glyphRange(forBoundingRect: visible, in: textContainer)
         let range = layoutManager.characterRange(forGlyphRange: glyphs, actualGlyphRange: nil)
@@ -57,6 +83,14 @@ final class DiagramAttachment: NSTextAttachment {
                 await self?.load(attachment, near: range.location)
             }
         }
+        var remaining = false
+        storage.enumerateAttribute(.attachment, in: NSRange(location: 0, length: storage.length)) { value, _, stop in
+            if let attachment = value as? DiagramAttachment, attachment.diagram == nil {
+                remaining = true
+                stop.pointee = true
+            }
+        }
+        if !remaining { hasPendingDiagrams = false }
     }
 
     private func load(_ attachment: DiagramAttachment, near index: Int) async {
@@ -99,17 +133,25 @@ final class DiagramAttachment: NSTextAttachment {
         }
     }
 
+    override func mouseDown(with event: NSEvent) {
+        if event.clickCount == 2,
+           let attachment = diagramAttachment(at: event.locationInWindow),
+           let diagram = attachment.diagram {
+            onInspectDiagram?(MermaidDiagramInspection(source: attachment.source, diagram: diagram, dark: attachment.dark))
+            return
+        }
+        super.mouseDown(with: event)
+    }
+
     override func menu(for event: NSEvent) -> NSMenu? {
         let menu = super.menu(for: event) ?? NSMenu()
-        let point = convert(event.locationInWindow, from: nil)
-        guard let layoutManager, let textContainer else { return menu }
-        let glyph = layoutManager.glyphIndex(for: NSPoint(x: point.x - textContainerOrigin.x, y: point.y - textContainerOrigin.y),
-                                            in: textContainer)
-        guard glyph < layoutManager.numberOfGlyphs else { return menu }
-        let index = layoutManager.characterIndexForGlyph(at: glyph)
-        guard let storage = textStorage, index < storage.length,
-              let attachment = storage.attribute(.attachment, at: index, effectiveRange: nil) as? DiagramAttachment else { return menu }
+        guard let attachment = diagramAttachment(at: event.locationInWindow) else { return menu }
         menu.addItem(.separator())
+        if attachment.diagram != nil {
+            let inspectItem = menu.addItem(withTitle: String(localized: "Inspect Diagram"), action: #selector(inspectDiagram), keyEquivalent: "")
+            inspectItem.target = self
+            inspectItem.representedObject = attachment
+        }
         for (title, action, tag) in [(String(localized: "Copy Source"), #selector(copyDiagram), 0),
                                      (String(localized: "Export PNG"), #selector(exportDiagram), 0),
                                      (String(localized: "Export SVG"), #selector(exportDiagram), 1)] {
@@ -121,23 +163,35 @@ final class DiagramAttachment: NSTextAttachment {
         return menu
     }
 
+    private func diagramAttachment(at windowPoint: NSPoint) -> DiagramAttachment? {
+        let point = convert(windowPoint, from: nil)
+        guard let layoutManager, let textContainer else { return nil }
+        let glyph = layoutManager.glyphIndex(
+            for: NSPoint(x: point.x - textContainerOrigin.x, y: point.y - textContainerOrigin.y),
+            in: textContainer
+        )
+        guard glyph < layoutManager.numberOfGlyphs else { return nil }
+        let index = layoutManager.characterIndexForGlyph(at: glyph)
+        guard let storage = textStorage, index < storage.length else { return nil }
+        return storage.attribute(.attachment, at: index, effectiveRange: nil) as? DiagramAttachment
+    }
+
+    @objc private func inspectDiagram(_ sender: NSMenuItem) {
+        guard let attachment = sender.representedObject as? DiagramAttachment,
+              let diagram = attachment.diagram else { return }
+        onInspectDiagram?(MermaidDiagramInspection(source: attachment.source, diagram: diagram, dark: attachment.dark))
+    }
+
     @objc private func copyDiagram(_ sender: NSMenuItem) {
         guard let attachment = sender.representedObject as? DiagramAttachment else { return }
-        NSPasteboard.general.clearContents()
-        NSPasteboard.general.setString(attachment.source, forType: .string)
+        SourceReferenceFormatter.copyToPasteboard(attachment.source)
     }
 
     @objc private func exportDiagram(_ sender: NSMenuItem) {
         guard let attachment = sender.representedObject as? DiagramAttachment, let diagram = attachment.diagram else { return }
         let format: DiagramExportFormat = sender.tag == 1 ? .svg : .png
-        let panel = NSSavePanel()
-        panel.allowedContentTypes = [format.contentType]
-        panel.nameFieldStringValue = "diagram." + format.fileExtension
-        guard panel.runModal() == .OK, let url = panel.url else { return }
         do {
-            let data = try DiagramExporter.data(for: diagram.scene, theme: attachment.dark ? .appleDark : .appleLight,
-                                                options: .init(format: format))
-            try data.write(to: url, options: .atomic)
+            try MermaidExportHelper.save(diagram, dark: attachment.dark, format: format)
         } catch { presentError(error) }
     }
 }

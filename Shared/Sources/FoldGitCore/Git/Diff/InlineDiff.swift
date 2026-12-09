@@ -122,13 +122,24 @@ enum InlineDiff {
         return (oldRanges, newRanges)
     }
 
-    private static func signature(_ text: String) -> Set<String> {
-        let characters = Array(text.trimmingCharacters(in: .whitespaces))
-        guard characters.count > 1 else { return Set(characters.map(String.init)) }
-        return Set(characters.map(String.init) + zip(characters, characters.dropFirst()).map { String($0) + String($1) })
+    private static func signature(_ text: String) -> Set<UInt64> {
+        let scalars = Array(text.trimmingCharacters(in: .whitespaces).unicodeScalars)
+        guard !scalars.isEmpty else { return [] }
+        var result: Set<UInt64> = []
+        result.reserveCapacity(scalars.count * 2)
+        for scalar in scalars {
+            result.insert(UInt64(scalar.value))
+        }
+        if scalars.count > 1 {
+            let pairFlag: UInt64 = 1 << 63
+            for index in 0..<(scalars.count - 1) {
+                result.insert(pairFlag | (UInt64(scalars[index].value) << 32) | UInt64(scalars[index + 1].value))
+            }
+        }
+        return result
     }
 
-    private static func similarity(_ old: Set<String>, _ new: Set<String>) -> Double {
+    private static func similarity(_ old: Set<UInt64>, _ new: Set<UInt64>) -> Double {
         guard !old.isEmpty || !new.isEmpty else { return 1 }
         let smaller = old.count < new.count ? old : new
         let larger = old.count < new.count ? new : old

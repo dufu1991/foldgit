@@ -14,20 +14,5 @@
     <true/>
     <key>SURequireSignedFeed</key>
     <true/>
-    <key>UTExportedTypeDeclarations</key>
-    <array>
-        <dict>
-            <key>UTTypeIdentifier</key>
-            <string>com.dufu.foldgit.sidebar-group</string>
-            <key>UTTypeConformsTo</key>
-            <array><string>public.data</string></array>
-        </dict>
-        <dict>
-            <key>UTTypeIdentifier</key>
-            <string>com.dufu.foldgit.sidebar-repository</string>
-            <key>UTTypeConformsTo</key>
-            <array><string>public.data</string></array>
-        </dict>
-    </array>
 </dict>
 </plist>

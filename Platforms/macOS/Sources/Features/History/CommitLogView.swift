@@ -71,17 +71,14 @@ struct CommitLogView: View {
                     }
                     .padding(.vertical, 4)
             case .committed(let commit):
-                if let folder {
+                if folder != nil {
                     CommitRowView(commit: commit, outsideCurrentBranch: logStore.isOutsideCurrentBranch(commit.id),
                                   isSelected: selectionLogIDs.contains(commit.id), incoming: logStore.isIncoming(commit.id),
                                   outgoing: logStore.isOutgoing(commit.id))
                         .commitContextMenu(
-                            folder: folder,
                             commit: commit,
                             logStore: logStore,
-                            isRefresh: $isRefresh,
-                            showing: $showing,
-                            bindingError: $error
+                            showing: $showing
                         )
                 }
             }

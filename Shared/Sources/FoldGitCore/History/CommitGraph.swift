@@ -148,6 +148,11 @@ public struct PositionedCommit: Identifiable, Sendable {
         self.row = row
         self.colorIndex = colorIndex
         self.segments = segments
+        var maxColumn = column
+        for segment in segments {
+            maxColumn = max(maxColumn, segment.fromColumn, segment.toColumn)
+        }
+        self.columnCount = maxColumn + 1
     }
 
     public var id: String { commit.hash }
@@ -156,8 +161,5 @@ public struct PositionedCommit: Identifiable, Sendable {
     public let row: Int
     public let colorIndex: Int
     public let segments: [CommitGraphSegment]
-
-    public var columnCount: Int {
-        max(column, segments.map { max($0.fromColumn, $0.toColumn) }.max() ?? column) + 1
-    }
+    public let columnCount: Int
 }

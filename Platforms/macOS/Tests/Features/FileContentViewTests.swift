@@ -327,6 +327,131 @@ struct FileContentViewTests {
         store.deactivate()
     }
 
+    @Test func svgLoadsAsTextWithPreviewKindAndTogglesBetweenPreviewAndSource() async throws {
+        let repository = try await TestRepository.create(commits: 1)
+        defer { repository.remove() }
+        let svgSource = #"<svg xmlns="http://www.w3.org/2000/svg" width="240" height="240"><rect width="240" height="240" fill="rgb(255, 0, 0)"/></svg>"#
+        try repository.write("icon.svg", svgSource)
+
+        let defaults = try #require(UserDefaults(suiteName: UUID().uuidString))
+        let store = FileHistoryStore()
+        defer { store.deactivate() }
+        store.activate(in: repository.url)
+        await store.refreshTask?.value
+        await store.treeTask?.value
+
+        store.selectFile("icon.svg")
+        await store.content.readTask?.value
+        guard case .text(let document) = store.content.state else {
+            Issue.record("SVG files must load as text so source view and blame stay available")
+            return
+        }
+        #expect(document.text == svgSource)
+        #expect(store.content.previewKind(for: "icon.svg") == .svg)
+
+        let host = NSHostingView(rootView: FileHistoryDetailView(store: store).environment(\.folder, repository.url).defaultAppStorage(defaults))
+        let window = makeWindow(host)
+        defer { window.close() }
+
+        let picker = try #require(await { () -> NSSegmentedControl? in
+            _ = try await waitForLayout(host) {
+                descendants(host).compactMap { $0 as? NSSegmentedControl }.contains {
+                    $0.segmentCount == 2 && $0.label(forSegment: 0) == String(localized: "Preview")
+                }
+            }
+            return descendants(host).compactMap { $0 as? NSSegmentedControl }.first {
+                $0.segmentCount == 2 && $0.label(forSegment: 0) == String(localized: "Preview")
+            }
+        }())
+
+        // Preview mode renders the red SVG without an NSTextView.
+        let bitmap = try #require(NSBitmapImageRep(
+            bitmapDataPlanes: nil, pixelsWide: Int(host.bounds.width),
+            pixelsHigh: Int(host.bounds.height), bitsPerSample: 8, samplesPerPixel: 4,
+            hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0))
+        bitmap.size = host.bounds.size
+        var redPixels = 0
+        let renderedSVG = try await waitForLayout(host) {
+            window.displayIfNeeded()
+            host.cacheDisplay(in: host.bounds, to: bitmap)
+            redPixels = 0
+            for y in stride(from: bitmap.pixelsHigh / 4, to: bitmap.pixelsHigh * 3 / 4, by: 8) {
+                for x in stride(from: bitmap.pixelsWide / 4, to: bitmap.pixelsWide * 3 / 4, by: 8) {
+                    guard let color = bitmap.colorAt(x: x, y: y)?.usingColorSpace(.deviceRGB) else { continue }
+                    if color.redComponent > 0.75 && color.greenComponent < 0.25 && color.blueComponent < 0.25 {
+                        redPixels += 1
+                    }
+                }
+            }
+            return redPixels > 20 && !descendants(host).contains { $0 is NSTextView }
+        }
+        #expect(renderedSVG, "Expected red SVG preview pixels, sampled \(redPixels)")
+
+        // Switch inline to Source Code mode.
+        picker.selectedSegment = 1
+        _ = picker.sendAction(picker.action, to: picker.target)
+        #expect(try await waitForLayout(host) {
+            window.displayIfNeeded()
+            return descendants(host).contains { $0 is NSTextView }
+        })
+    }
+
+    @Test func malformedSVGShowsUnavailableMessageAndSourceFallback() async throws {
+        let brokenSVG = #"<svg xmlns="http://www.w3.org/2000/svg"><rect"#
+        let document = FileContentDocument(text: brokenSVG, plain: false)
+        guard case .failed(let message) = await FileSVGPreviewView.decode(document) else {
+            Issue.record("Malformed SVG must decode as failed")
+            return
+        }
+        #expect(!message.isEmpty)
+
+        let repository = try await TestRepository.create(commits: 1)
+        defer { repository.remove() }
+        try repository.write("broken.svg", brokenSVG)
+
+        let defaults = try #require(UserDefaults(suiteName: UUID().uuidString))
+        let store = FileHistoryStore()
+        defer { store.deactivate() }
+        store.activate(in: repository.url)
+        await store.refreshTask?.value
+        await store.treeTask?.value
+
+        store.selectFile("broken.svg")
+        await store.content.readTask?.value
+        #expect(store.content.previewKind(for: "broken.svg") == .svg)
+
+        let host = NSHostingView(rootView: FileHistoryDetailView(store: store).environment(\.folder, repository.url).defaultAppStorage(defaults))
+        let window = makeWindow(host)
+        defer { window.close() }
+
+        let picker = try #require(await { () -> NSSegmentedControl? in
+            _ = try await waitForLayout(host) {
+                window.displayIfNeeded()
+                return descendants(host).compactMap { $0 as? NSSegmentedControl }.contains {
+                    $0.segmentCount == 2 && $0.label(forSegment: 0) == String(localized: "Preview")
+                }
+            }
+            return descendants(host).compactMap { $0 as? NSSegmentedControl }.first {
+                $0.segmentCount == 2 && $0.label(forSegment: 0) == String(localized: "Preview")
+            }
+        }())
+
+        // The error view renders selectable error description text without falling back to an NSTextView.
+        #expect(try await waitForLayout(host) {
+            window.displayIfNeeded()
+            return !descendants(host).contains { $0 is NSTextView }
+                && descendants(host).contains { String(describing: type(of: $0)) == "AppKitTextInteractionView" }
+        })
+
+        // Switching to Source Code renders the raw malformed SVG text cleanly.
+        picker.selectedSegment = 1
+        _ = picker.sendAction(picker.action, to: picker.target)
+        #expect(try await waitForLayout(host) {
+            window.displayIfNeeded()
+            return descendants(host).compactMap { $0 as? NSTextView }.contains { $0.string == brokenSVG }
+        })
+    }
+
     private func makeWindow(_ content: NSView) -> NSWindow {
         let window = NSWindow(contentRect: NSRect(x: 200, y: 200, width: 900, height: 640),
                               styleMask: [.borderless], backing: .buffered, defer: false)

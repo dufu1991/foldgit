@@ -30,8 +30,24 @@ struct MergeResolutionContent: View {
     @State private var showingAbort = false
     @State private var targetPreview = ""
     @State private var incomingPreview = ""
+    @State private var workingTreeText = ""
+    @State private var isWorkingTreeEditable = false
+    @State private var resolutionMode = ConflictResolutionMode.inline
+    @State private var conflictChoices: [Int: ConflictChoice] = [:]
     @State private var previewError: String?
     @State private var isLoadingPreview = false
+
+    private enum ConflictResolutionMode: String, CaseIterable {
+        case inline, editor, compare
+
+        var title: LocalizedStringKey {
+            switch self {
+            case .inline: "Inline Resolver"
+            case .editor: "Manual Editor"
+            case .compare: "Compare Versions"
+            }
+        }
+    }
 
     init(directory: URL, onFinished: @escaping () -> Void, onAborted: @escaping () -> Void,
          onBusyChanged: @escaping (Bool) -> Void = { _ in }) {
@@ -67,11 +83,34 @@ struct MergeResolutionContent: View {
                     }
                     .listStyle(.inset).frame(height: 110).disabled(model.isBusy)
                     if let conflict {
-                        HStack(alignment: .top, spacing: 12) {
-                            preview(title: "Target Branch Version", text: targetPreview)
-                            preview(title: "Incoming Branch Version", text: incomingPreview)
+                        if isWorkingTreeEditable {
+                            Picker("Resolution View", selection: $resolutionMode) {
+                                ForEach(ConflictResolutionMode.allCases, id: \.self) { mode in
+                                    Text(mode.title).tag(mode)
+                                }
+                            }
+                            .pickerStyle(.segmented)
+                            .labelsHidden()
+                            .fixedSize()
                         }
-                        .frame(height: 180)
+
+                        if isWorkingTreeEditable && resolutionMode == .inline {
+                            inlineConflictResolver(conflict)
+                                .frame(height: 220)
+                        } else if isWorkingTreeEditable && resolutionMode == .editor {
+                            MultilineTextEditor(
+                                text: $workingTreeText,
+                                bordered: true,
+                                accessibilityLabel: String(localized: "Resolved File Content")
+                            )
+                            .frame(height: 220)
+                        } else {
+                            HStack(alignment: .top, spacing: 12) {
+                                preview(title: "Target Branch Version", text: targetPreview)
+                                preview(title: "Incoming Branch Version", text: incomingPreview)
+                            }
+                            .frame(height: 220)
+                        }
                         if isLoadingPreview { ProgressView().controlSize(.small) }
                         if let previewError { Text(previewError).font(.caption).foregroundStyle(.red).lineLimit(3) }
                         ViewThatFits(in: .horizontal) {
@@ -146,14 +185,119 @@ struct MergeResolutionContent: View {
                 model.errorMessage = failure.localizedDescription
             }
         }
-        Button("Mark Resolved", systemImage: "checkmark") {
-            Task { await model.resolve(conflict.path, choosing: .edited) }
+        if isWorkingTreeEditable {
+            let hasMarkers = ConflictMarkerParser.hasConflicts(workingTreeText)
+            Button("Save & Mark Resolved", systemImage: "checkmark.circle.fill") {
+                saveAndResolve(conflict.path)
+            }
+            .buttonStyle(.borderedProminent)
+            .disabled(hasMarkers)
+        } else {
+            Button("Mark Resolved", systemImage: "checkmark") {
+                Task { await model.resolve(conflict.path, choosing: .edited) }
+            }
         }
         Menu("Keep Version") {
             Button("Use Target Version") { pendingResolution = FileResolutionRequest(path: conflict.path, resolution: .target) }
             Button("Use Incoming Version") { pendingResolution = FileResolutionRequest(path: conflict.path, resolution: .incoming) }
             Divider()
             Button("Delete File", role: .destructive) { pendingResolution = FileResolutionRequest(path: conflict.path, resolution: .delete) }
+        }
+    }
+
+    @ViewBuilder
+    private func inlineConflictResolver(_ conflict: GitMergeConflict) -> some View {
+        let segments = ConflictMarkerParser.parse(workingTreeText)
+        let unresolvedCount = segments.filter {
+            if case .conflict = $0 { return true }
+            return false
+        }.count
+        VStack(alignment: .leading, spacing: 6) {
+            if unresolvedCount > 0 {
+                Text("\(unresolvedCount) Unresolved Conflicts")
+                    .font(.caption)
+                    .foregroundStyle(.orange)
+            } else {
+                Label("No conflict markers remain. Save & Mark Resolved to stage.", systemImage: "checkmark.circle")
+                    .font(.caption)
+                    .foregroundStyle(.green)
+            }
+            ScrollView {
+                LazyVStack(alignment: .leading, spacing: 8) {
+                    ForEach(segments) { segment in
+                        switch segment {
+                        case let .common(_, text):
+                            if !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                                Text(verbatim: text)
+                                    .font(.system(.caption, design: .monospaced))
+                                    .foregroundStyle(.secondary)
+                                    .frame(maxWidth: .infinity, alignment: .leading)
+                                    .padding(6)
+                                    .background(Color(nsColor: .textBackgroundColor).opacity(0.6), in: RoundedRectangle(cornerRadius: 4))
+                            }
+                        case let .conflict(id, oursLabel, ours, _, theirsLabel, theirs):
+                            VStack(alignment: .leading, spacing: 6) {
+                                HStack(spacing: 8) {
+                                    Text("Conflict Block")
+                                        .font(.caption)
+                                        .fontWeight(.semibold)
+                                    Spacer()
+                                    Button("Accept Target") { applyChoice(.ours, id: id, in: segments) }
+                                    Button("Accept Incoming") { applyChoice(.theirs, id: id, in: segments) }
+                                    Button("Accept Both") { applyChoice(.both, id: id, in: segments) }
+                                }
+                                .controlSize(.small)
+                                .buttonStyle(.bordered)
+
+                                HStack(alignment: .top, spacing: 8) {
+                                    conflictBlockPreview(
+                                        title: oursLabel.isEmpty ? String(localized: "Target") : oursLabel,
+                                        text: ours,
+                                        tint: Color(nsColor: .systemBlue).opacity(0.1)
+                                    )
+                                    conflictBlockPreview(
+                                        title: theirsLabel.isEmpty ? String(localized: "Incoming") : theirsLabel,
+                                        text: theirs,
+                                        tint: Color(nsColor: .systemGreen).opacity(0.1)
+                                    )
+                                }
+                            }
+                            .padding(8)
+                            .background(Color(nsColor: .controlBackgroundColor), in: RoundedRectangle(cornerRadius: 6))
+                            .overlay { RoundedRectangle(cornerRadius: 6).stroke(Color.orange.opacity(0.4)) }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    private func conflictBlockPreview(title: String, text: String, tint: Color) -> some View {
+        VStack(alignment: .leading, spacing: 3) {
+            Text(verbatim: title)
+                .font(.caption2)
+                .foregroundStyle(.secondary)
+            Text(verbatim: text.isEmpty ? " " : text)
+                .font(.system(.caption, design: .monospaced))
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(6)
+                .background(tint, in: RoundedRectangle(cornerRadius: 4))
+        }
+        .frame(maxWidth: .infinity, alignment: .topLeading)
+    }
+
+    private func applyChoice(_ choice: ConflictChoice, id: Int, in segments: [ConflictSegment]) {
+        conflictChoices[id] = choice
+        workingTreeText = ConflictMarkerParser.resolve(segments, choices: [id: choice])
+    }
+
+    private func saveAndResolve(_ path: String) {
+        let file = directory.appendingPathComponent(path)
+        do {
+            try workingTreeText.write(to: file, atomically: true, encoding: .utf8)
+            Task { await model.resolve(path, choosing: .edited) }
+        } catch {
+            model.errorMessage = error.localizedDescription
         }
     }
 
@@ -173,14 +317,30 @@ struct MergeResolutionContent: View {
         isLoadingPreview = true
         targetPreview = ""
         incomingPreview = ""
+        workingTreeText = ""
+        isWorkingTreeEditable = false
+        conflictChoices = [:]
         previewError = nil
         defer { isLoadingPreview = false }
         do {
             let target = try await readVersion(path: path, exists: conflict.targetExists, stage: 2)
             let incoming = try await readVersion(path: path, exists: conflict.incomingExists, stage: 3)
+            let localFile = directory.appendingPathComponent(path)
+            let localText = (try? Data(contentsOf: localFile)).flatMap { data -> String? in
+                guard !data.contains(0) else { return nil }
+                return String(data: data, encoding: .utf8)
+            }
             guard !Task.isCancelled, selectedPath == path else { return }
             targetPreview = target
             incomingPreview = incoming
+            if let localText {
+                workingTreeText = localText
+                isWorkingTreeEditable = true
+                resolutionMode = ConflictMarkerParser.hasConflicts(localText) ? .inline : .compare
+            } else {
+                isWorkingTreeEditable = false
+                resolutionMode = .compare
+            }
         } catch {
             guard !Task.isCancelled else { return }
             previewError = OperationFailure("Load Conflict Preview", error).localizedDescription

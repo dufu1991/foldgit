@@ -58,6 +58,18 @@ public struct GitCheckoutB: GitAction {
     public var arguments: [String] { ["git", "checkout", "-b", newBranchName, startPoint] }
 }
 
+public struct GitCreateBranchAt: GitAction {
+    public var directory: URL
+    public var branchName: String
+    public var startPoint: String
+    public init(directory: URL, branchName: String, startPoint: String) {
+        self.directory = directory
+        self.branchName = branchName
+        self.startPoint = startPoint
+    }
+    public var arguments: [String] { ["git", "branch", branchName, startPoint] }
+}
+
 public struct GitMerge: GitAction {
     public var directory: URL
     public var branchName: String

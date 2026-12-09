@@ -63,6 +63,10 @@ import Observation
 
     func refresh(_ url: URL) async throws {
         let trees = try await GitRuntime.run(GitWorktreeList(directory: source(for: url)))
+        apply(trees, for: url)
+    }
+
+    private func apply(_ trees: [GitWorktree], for url: URL) {
         // Polling repeats this every few seconds; unchanged results must not invalidate the sidebar.
         var updatedFamilies = families
         var updatedErrors = errors
@@ -75,16 +79,43 @@ import Observation
     }
 
     func refreshRepositories(_ urls: [URL]) async {
-        var visited: Set<URL> = []
+        var uniqueKeys: Set<URL> = []
+        var roots: [URL] = []
         for url in urls {
+            let rootKey = key(url)
+            if uniqueKeys.insert(rootKey).inserted { roots.append(url) }
+        }
+        var start = roots.startIndex
+        while start < roots.endIndex {
             guard !Task.isCancelled else { return }
-            guard !visited.contains(key(url)) else { continue }
-            do {
-                try await refresh(url)
-                visited.formUnion(list(for: url).map(\.id))
-            } catch {
-                guard !Task.isCancelled else { return }
-                if errors[key(url)] != error.localizedDescription { errors[key(url)] = error.localizedDescription }
+            let batch = roots[start..<min(start + 4, roots.endIndex)]
+            start = batch.endIndex
+            let inputs = batch.map { ($0, source(for: $0)) }
+            let results = await withTaskGroup(of: (URL, Result<[GitWorktree], Error>).self) { group in
+                for (url, sourceURL) in inputs {
+                    group.addTask {
+                        do {
+                            return (url, .success(try await GitRuntime.run(GitWorktreeList(directory: sourceURL))))
+                        } catch {
+                            return (url, .failure(error))
+                        }
+                    }
+                }
+                var collected: [(URL, Result<[GitWorktree], Error>)] = []
+                for await entry in group { collected.append(entry) }
+                return collected
+            }
+            guard !Task.isCancelled else { return }
+            for (url, result) in results {
+                switch result {
+                case .success(let trees):
+                    apply(trees, for: url)
+                case .failure(let error):
+                    let rootKey = key(url)
+                    if errors[rootKey] != error.localizedDescription {
+                        errors[rootKey] = error.localizedDescription
+                    }
+                }
             }
         }
     }

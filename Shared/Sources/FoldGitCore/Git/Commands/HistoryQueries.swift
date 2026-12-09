@@ -53,10 +53,20 @@ public struct GitLog: RepositoryCommand {
 public struct GitShow: RepositoryCommand {
     public var directory: URL
     public var object: String
-    public init(directory: URL, object: String) { self.directory = directory; self.object = object }
+    public var ignoreWhitespace = false
+    public init(directory: URL, object: String, ignoreWhitespace: Bool = false) {
+        self.directory = directory
+        self.object = object
+        self.ignoreWhitespace = ignoreWhitespace
+    }
 
     public var isReadOnly: Bool { true }
-    public var arguments: [String] { ["git", "show"] + GitPatchOptions.stable + ["--pretty=format:\(CommitRecord.format)", object] }
+    public var arguments: [String] {
+        var args = ["git", "show"] + GitPatchOptions.stable
+        if ignoreWhitespace { args.append("-w") }
+        args += ["--pretty=format:\(CommitRecord.format)", object]
+        return args
+    }
 
     public func parse(for output: String) throws -> CommitDetail {
         let fields = output.split(separator: "\0", maxSplits: CommitRecord.fieldCount, omittingEmptySubsequences: false).map(String.init)
@@ -113,4 +123,12 @@ public struct GitCurrentBranch: RepositoryCommand {
         let name = stdOut.trimmingCharacters(in: .newlines)
         return name.isEmpty ? nil : name
     }
+}
+
+public struct GitHeadRevision: RepositoryCommand {
+    public var directory: URL
+    public init(directory: URL) { self.directory = directory }
+    public var isReadOnly: Bool { true }
+    public var arguments: [String] { ["git", "rev-parse", "--revs-only", "HEAD"] }
+    public func parse(for output: String) -> String { output.trimmingCharacters(in: .whitespacesAndNewlines) }
 }

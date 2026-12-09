@@ -150,19 +150,6 @@ enum RepositoryChangeMonitor {
     }
 }
 
-private struct GitMetadataDirectories: RepositoryCommand {
-    var directory: URL
-    var isReadOnly: Bool { true }
-    var arguments: [String] { ["git", "rev-parse", "--path-format=absolute", "--git-dir", "--git-common-dir"] }
-    func parse(for standardOutput: String) throws -> (git: String, common: String) {
-        let paths = standardOutput.split(whereSeparator: \.isNewline).map { RepositoryLocation.canonical(URL(fileURLWithPath: String($0))).path }
-        guard paths.count == 2 else {
-            throw GitExecutionError(description: NSLocalizedString("Git returned invalid worktree information.", comment: ""))
-        }
-        return (paths[0], paths[1])
-    }
-}
-
 private final class EventCallback: Sendable {
     let receive: @Sendable ([String]) -> Void
     init(_ receive: @escaping @Sendable ([String]) -> Void) { self.receive = receive }

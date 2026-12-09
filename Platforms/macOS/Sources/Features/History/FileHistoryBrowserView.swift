@@ -128,11 +128,11 @@ struct RepositoryFileTreeView: View {
 
     private var treeSelection: Binding<ChangeFileTree.Row.ID?> {
         Binding {
-            if let focusedRow, store.rows.contains(where: { $0.id == focusedRow }) {
+            if let focusedRow, store.row(for: focusedRow) != nil {
                 return focusedRow
             }
             guard let path = store.selectedPath else { return nil }
-            return store.rows.first { !$0.isDirectory && $0.path == path }?.id
+            return store.rowID(forFilePath: path)
         } set: { id in
             guard let row = row(for: id) else { return }
             if row.isDirectory {
@@ -155,7 +155,7 @@ struct RepositoryFileTreeView: View {
 
     private func row(for id: ChangeFileTree.Row.ID?) -> ChangeFileTree.Row? {
         guard let id else { return nil }
-        return store.rows.first { $0.id == id }
+        return store.row(for: id)
     }
 
     /// Right expands a folder or steps into it; Left collapses a folder or steps out to the parent.
@@ -222,13 +222,23 @@ struct FileHistoryDetailView: View {
     @Bindable var store: FileHistoryStore
     @AppStorage("markdownShowsSource") private var markdownShowsSource = false
     @AppStorage("mermaidShowsSource") private var mermaidShowsSource = false
+    @AppStorage("svgShowsSource") private var svgShowsSource = false
     @State private var findRequest: UUID?
+    @State private var selectionReference: String?
+    @State private var markdownHeadings: [MarkdownHeading] = []
+    @State private var scrollToHeading: HeadingScrollRequest?
+    @State private var isOutlinePresented = false
+    @State private var showBlame = false
 
     var body: some View {
         Group {
             if let path = store.selectedPath {
                 let kind = store.content.previewKind(for: path)
-                let showsSource = kind == .mermaid ? $mermaidShowsSource : $markdownShowsSource
+                let showsSource: Binding<Bool> = switch kind {
+                case .mermaid: $mermaidShowsSource
+                case .svg: $svgShowsSource
+                case .markdown, nil: $markdownShowsSource
+                }
                 VStack(spacing: 0) {
                     HStack {
                         Picker("File View", selection: Binding(get: { store.detailMode }, set: store.selectDetailMode)) {
@@ -250,9 +260,59 @@ struct FileHistoryDetailView: View {
                         }
                         Spacer()
                         if store.detailMode == .content {
+                            if kind == nil || showsSource.wrappedValue {
+                                Button {
+                                    showBlame.toggle()
+                                } label: {
+                                    Label("Blame", systemImage: showBlame ? "person.text.rectangle.fill" : "person.text.rectangle")
+                                        .labelStyle(.iconOnly)
+                                }
+                                .buttonStyle(.borderless)
+                                .foregroundStyle(showBlame ? AnyShapeStyle(Color.accentColor) : AnyShapeStyle(.primary))
+                                .disabled(!hasText)
+                                .help(showBlame ? String(localized: "Hide Git Blame") : String(localized: "Show Git Blame"))
+                                .accessibilityIdentifier("toggleGitBlameButton")
+                            }
+                            if kind == .markdown && !showsSource.wrappedValue && !markdownHeadings.isEmpty {
+                                Button("Outline", systemImage: "list.bullet.indent") {
+                                    isOutlinePresented.toggle()
+                                }
+                                .labelStyle(.iconOnly).buttonStyle(.borderless)
+                                .help("Document Outline")
+                                .accessibilityIdentifier("markdownOutlineButton")
+                                .popover(isPresented: $isOutlinePresented, arrowEdge: .bottom) {
+                                    ScrollView {
+                                        VStack(alignment: .leading, spacing: 2) {
+                                            ForEach(markdownHeadings) { heading in
+                                                Button {
+                                                    scrollToHeading = HeadingScrollRequest(heading: heading)
+                                                    isOutlinePresented = false
+                                                } label: {
+                                                    Text(verbatim: heading.title)
+                                                        .font(heading.level == 1 ? .headline : .body)
+                                                        .frame(maxWidth: .infinity, alignment: .leading)
+                                                        .padding(.leading, CGFloat(max(0, heading.level - 1) * 12))
+                                                        .padding(.horizontal, 8)
+                                                        .padding(.vertical, 4)
+                                                        .contentShape(Rectangle())
+                                                }
+                                                .buttonStyle(.plain)
+                                            }
+                                        }
+                                        .padding(8)
+                                    }
+                                    .frame(minWidth: 240, maxWidth: 360, maxHeight: 360)
+                                }
+                            }
+                            Button("Copy Reference", systemImage: "doc.on.doc") {
+                                SourceReferenceFormatter.copyToPasteboard(selectionReference ?? path)
+                            }
+                            .labelStyle(.iconOnly).buttonStyle(.borderless)
+                            .help(selectionReference ?? String(localized: "Copy Path & Line Reference"))
+                            .accessibilityIdentifier("copySourceReference")
                             Button("Find in File", systemImage: "magnifyingglass") { findRequest = UUID() }
                                 .labelStyle(.iconOnly).buttonStyle(.borderless)
-                                .disabled(!hasText)
+                                .disabled(!isFindSupported)
                                 .help("Find in File")
                             if let metadata = store.content.metadata {
                                 Text(verbatim: ByteCountFormatter.string(fromByteCount: metadata.size, countStyle: .file))
@@ -267,8 +327,20 @@ struct FileHistoryDetailView: View {
                     case .history:
                         FileHistoryRecordsView(store: store)
                     case .content:
-                        FileContentView(store: store.content, path: path, findRequest: findRequest, showsSource: showsSource.wrappedValue)
+                        FileContentView(store: store.content, path: path, findRequest: findRequest,
+                                        showsSource: showsSource.wrappedValue,
+                                        showBlame: showBlame,
+                                        lineJumpRequest: store.pendingLineJump,
+                                        scrollToHeading: scrollToHeading,
+                                        onHeadingsChange: { markdownHeadings = $0 },
+                                        onSelectionReferenceChange: { selectionReference = $0 },
+                                        onShowSource: { showsSource.wrappedValue = true })
                     }
+                }
+                .onChange(of: path) {
+                    selectionReference = nil
+                    markdownHeadings = []
+                    isOutlinePresented = false
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
             } else {
@@ -287,8 +359,16 @@ struct FileHistoryDetailView: View {
         return false
     }
 
+    private var isFindSupported: Bool {
+        guard hasText, let path = store.selectedPath else { return false }
+        if store.content.previewKind(for: path) == .svg {
+            return svgShowsSource
+        }
+        return true
+    }
+
     private var fileMenu: MenuActions? {
-        guard store.detailMode == .content, hasText else { return nil }
+        guard store.detailMode == .content, isFindSupported else { return nil }
         var actions = MenuActions()
         actions[.findInFile] = { findRequest = UUID() }
         return actions

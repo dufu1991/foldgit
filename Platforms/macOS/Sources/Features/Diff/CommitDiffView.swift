@@ -3,6 +3,7 @@ import SwiftUI
 
 struct CommitDiffView: View {
     @AppStorage(PreferenceKey.diffFileExpansion.rawValue) private var fileExpansion = AppPreferences.defaultDiffFileExpansion
+    @AppStorage(PreferenceKey.diffIgnoreWhitespace.rawValue) private var ignoreWhitespace = false
     @Environment(\.folder) private var folder
     var selectionLogID: String
     var subSelectionLogID: String
@@ -25,6 +26,7 @@ struct CommitDiffView: View {
         var first: String
         var second: String
         var isSwapped: Bool
+        var ignoreWhitespace: Bool
         var reloadID: UUID?
     }
 
@@ -88,14 +90,15 @@ struct CommitDiffView: View {
         .onChange(of: [selectionLogID, subSelectionLogID]) { _, _ in
             isSwapped = false
         }
-        .task(id: LoadKey(first: selectionLogID, second: subSelectionLogID, isSwapped: isSwapped, reloadID: reloadID)) {
+        .task(id: LoadKey(first: selectionLogID, second: subSelectionLogID, isSwapped: isSwapped,
+                              ignoreWhitespace: ignoreWhitespace, reloadID: reloadID)) {
             await reload()
         }
         .errorSheet($error, operation: "Load Differences")
     }
 
     private var displayControls: some View {
-        DiffDisplayControls(onExpandAll: {
+        DiffDisplayControls(ignoreWhitespace: $ignoreWhitespace, onExpandAll: {
             filesChanges = filesChanges.settingExpansion(true)
         }, onCollapseAll: {
             filesChanges = filesChanges.settingExpansion(false)
@@ -149,17 +152,16 @@ struct CommitDiffView: View {
                 (older, newer) = try await Self.chronological(selectionLogID, subSelectionLogID, in: folder)
             }
             if isSwapped { swap(&older, &newer) }
-            let arguments = Self.diffArguments(base: older, target: newer)
+            let arguments = Self.diffArguments(base: older, target: newer, ignoreWhitespace: ignoreWhitespace)
             let raw = try await GitRuntime.run(RevisionDiffQuery(directory: folder, arguments: arguments))
             let changes = try await DiffLoading.expandableFileDiffs(raw: raw, preference: fileExpansion)
-            let stat = try await GitRuntime.run(RevisionDiffQuery(directory: folder, arguments: arguments + ["--shortstat"]))
-                .trimmingCharacters(in: .whitespacesAndNewlines)
             try Task.checkCancellation()
             base = older
             target = newer
             filesChanges = changes
             filesChangesIsEmpty = changes.isEmpty
-            shortstat = stat.isEmpty ? String(localized: "No Changes") : GitSummary.shortStat(stat)
+            shortstat = changes.isEmpty ? String(localized: "No Changes")
+                : GitSummary.describe(DiffStat(fileDiffs: changes.map(\.model)))
         } catch {
             guard !Task.isCancelled else { return }
             filesChanges = []
@@ -184,8 +186,9 @@ struct CommitDiffView: View {
     }
 
     /// Base is the old side and target the new side, whichever of them is the working tree.
-    static func diffArguments(base: String, target: String) -> [String] {
+    static func diffArguments(base: String, target: String, ignoreWhitespace: Bool = false) -> [String] {
         var arguments = ["diff"] + GitPatchOptions.stable
+        if ignoreWhitespace { arguments.append("-w") }
         if target == Log.notCommitted.id {
             arguments.append(base)
         } else if base == Log.notCommitted.id {
@@ -194,17 +197,6 @@ struct CommitDiffView: View {
             arguments += [base, target]
         }
         return arguments + ["--"]
-    }
-}
-
-/// A read-only Git invocation used by diff views for argument shapes `GitDiff` does not cover.
-struct RevisionDiffQuery: GitTextQuery {
-    var directory: URL
-    var arguments: [String]
-
-    init(directory: URL, arguments: [String]) {
-        self.directory = directory
-        self.arguments = ["git"] + arguments
     }
 }
 

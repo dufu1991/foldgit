@@ -226,7 +226,7 @@ final class ChangeFileTreePresentationTests: XCTestCase {
                             untrackedTree: ChangeFileTree(untrackedFiles: untracked),
                             collapsedDirectories: .constant([]), collapsedUntrackedDirectories: .constant([]),
                             isExpanded: .constant(true), isUntrackedExpanded: .constant(true),
-                            expandedUntrackedImages: .constant([]), onSelectDirectory: { _ in }
+                            expandedUntrackedFiles: .constant([]), onSelectDirectory: { _ in }
                         )
                     }
                     Divider()

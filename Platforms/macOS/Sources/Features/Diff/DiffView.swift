@@ -8,6 +8,7 @@ struct DiffView: View {
     var layout = ChangeFileLayout.list
     var tree = ChangeFileTree()
     var collapsedDirectories: Binding<Set<String>> = .constant([])
+    var filterQuery = ""
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -19,7 +20,7 @@ struct DiffView: View {
             }
             if tab == 1 {
                 FileDiffsView(expandableFileDiffs: $filesChanged, layout: layout,
-                              tree: tree, collapsedDirectories: collapsedDirectories)
+                              tree: tree, collapsedDirectories: collapsedDirectories, filterQuery: filterQuery)
             }
         }
     }

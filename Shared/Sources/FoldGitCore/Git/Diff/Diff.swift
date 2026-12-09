@@ -73,6 +73,11 @@ public struct IndexSelection: Equatable, Sendable {
     public var paths: [String]
     public var patch: String
     public var isEmpty: Bool { paths.isEmpty && patch.isEmpty }
+
+    public init(paths: [String] = [], patch: String = "") {
+        self.paths = paths
+        self.patch = patch
+    }
 }
 
 public struct FileDiff: Identifiable, Hashable, Sendable {
@@ -216,13 +221,29 @@ public struct Chunk: Identifiable, Hashable, Sendable {
             self.raw = raw
         }
     }
+
+    private final class PresentationBox: @unchecked Sendable {
+        private let lock = NSLock()
+        private var cached: SideBySideDiff?
+
+        func value(raw: String, lines: [Line]) -> SideBySideDiff {
+            lock.lock()
+            defer { lock.unlock() }
+            if let cached { return cached }
+            let built = SideBySideDiff(raw: raw, lines: lines)
+            cached = built
+            return built
+        }
+    }
+
     /// Hunk ranges are unique within a file; content changes keep the same view identity.
     public var id: String { String(raw.prefix { $0 != "\n" }) }
     public let lines: [Line]
     public let raw: String
-    /// Prepare row pairing alongside parsing, before a scrolling view needs its final height.
-    public let presentation: SideBySideDiff
+    /// Computed lazily when first needed so collapsed files in large diffs avoid row pairing and LCS work.
+    public var presentation: SideBySideDiff { presentationBox.value(raw: raw, lines: lines) }
     public var stage: Bool?
+    private let presentationBox: PresentationBox
 
     public init(raw: String) {
         // The new-file start line is the number after "+" in "@@ -a,b +c,d @@".
@@ -239,6 +260,15 @@ public struct Chunk: Identifiable, Hashable, Sendable {
             return line
         }
         self.lines = lines
-        presentation = SideBySideDiff(raw: raw, lines: lines)
+        self.presentationBox = PresentationBox()
+    }
+
+    public static func == (lhs: Chunk, rhs: Chunk) -> Bool {
+        lhs.raw == rhs.raw && lhs.stage == rhs.stage
+    }
+
+    public func hash(into hasher: inout Hasher) {
+        hasher.combine(raw)
+        hasher.combine(stage)
     }
 }

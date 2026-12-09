@@ -351,8 +351,9 @@ struct DiffCodeLayout: Equatable {
         self.wraps = wraps
         self.fontSize = min(18, max(11, fontSize))
         let font = NSFont.monospacedSystemFont(ofSize: self.fontSize, weight: .regular)
+        let charWidth = ("0" as NSString).size(withAttributes: [.font: font]).width
         let digits = rows.flatMap { [$0.old?.lineNumber, $0.new?.lineNumber] }.compactMap { $0 }.map { String($0).count }.max() ?? 1
-        gutterWidth = max(42, CGFloat(digits) * ("0" as NSString).size(withAttributes: [.font: font]).width + 8)
+        gutterWidth = max(42, CGFloat(digits) * charWidth + 8)
         textWidth = wraps ? max(32, floor(columnWidth - gutterWidth - 16)) : .greatestFiniteMagnitude
         let lineHeight = ceil(font.ascender - font.descender + font.leading) + 4
         let width = floor(textWidth)
@@ -365,17 +366,36 @@ struct DiffCodeLayout: Equatable {
         paragraph.baseWritingDirection = .leftToRight
         let attributes: [NSAttributedString.Key: Any] = [.font: font, .paragraphStyle: paragraph]
         let fontSize = self.fontSize
+        var scratch: (storage: NSTextStorage, manager: NSLayoutManager, container: NSTextContainer)?
         let countLines = { (text: String?) -> Int in
             guard wraps, let text, !text.isEmpty else { return 1 }
+            if CGFloat(text.utf8.count) * charWidth <= width - 0.5,
+               text.utf8.allSatisfy({ $0 >= 0x20 && $0 <= 0x7E }) {
+                return 1
+            }
             // Layout runs on every view update; resizing and scrolling reuse measured lines.
             let key = "\(fontSize)|\(width)|\(text)" as NSString
             if let cached = WrappedLineCache.counts.object(forKey: key) { return cached.intValue }
-            let storage = NSTextStorage(string: text, attributes: attributes)
-            let manager = NSLayoutManager()
-            let container = NSTextContainer(size: NSSize(width: width, height: .greatestFiniteMagnitude))
-            container.lineFragmentPadding = 0
-            storage.addLayoutManager(manager)
-            manager.addTextContainer(container)
+            let manager: NSLayoutManager
+            let container: NSTextContainer
+            if let existing = scratch {
+                existing.storage.beginEditing()
+                existing.storage.replaceCharacters(in: NSRange(location: 0, length: existing.storage.length), with: text)
+                existing.storage.setAttributes(attributes, range: NSRange(location: 0, length: existing.storage.length))
+                existing.storage.endEditing()
+                manager = existing.manager
+                container = existing.container
+            } else {
+                let storage = NSTextStorage(string: text, attributes: attributes)
+                let createdManager = NSLayoutManager()
+                let createdContainer = NSTextContainer(size: NSSize(width: width, height: .greatestFiniteMagnitude))
+                createdContainer.lineFragmentPadding = 0
+                storage.addLayoutManager(createdManager)
+                createdManager.addTextContainer(createdContainer)
+                scratch = (storage, createdManager, createdContainer)
+                manager = createdManager
+                container = createdContainer
+            }
             manager.ensureLayout(for: container)
             var count = 0
             manager.enumerateLineFragments(forGlyphRange: NSRange(location: 0, length: manager.numberOfGlyphs)) { _, _, _, _, _ in count += 1 }

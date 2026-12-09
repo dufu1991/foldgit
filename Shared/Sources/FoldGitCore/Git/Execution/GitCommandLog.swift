@@ -43,6 +43,7 @@ public actor GitCommandLog {
 
     private var entries: [GitCommandLogEntry] = []
     private var observers: [UUID: Observer] = [:]
+    private var totalRetainedBytes = 0
     private let maximumEntries: Int
     private let maximumBytes: Int
     private let outputLimit: Int
@@ -73,7 +74,11 @@ public actor GitCommandLog {
 
     public func clear(in directory: URL) {
         let identity = RepositoryLocation.canonical(directory)
-        entries.removeAll { $0.directory == identity && $0.status != .running }
+        entries.removeAll { entry in
+            guard entry.directory == identity && entry.status != .running else { return false }
+            totalRetainedBytes -= entry.retainedBytes
+            return true
+        }
         publish()
     }
 
@@ -83,8 +88,10 @@ public actor GitCommandLog {
         let id = UUID()
         let command = GitLogRedaction.command(arguments)
         let displayedCommand = command.utf8.count > 8 * 1_024 ? limited(command, to: 8 * 1_024) + " …" : command
-        entries.append(GitCommandLogEntry(id: id, directory: RepositoryLocation.canonical(directory),
-            command: displayedCommand, startedAt: Date(), isReadOnly: readOnly))
+        let entry = GitCommandLogEntry(id: id, directory: RepositoryLocation.canonical(directory),
+            command: displayedCommand, startedAt: Date(), isReadOnly: readOnly)
+        entries.append(entry)
+        totalRetainedBytes += entry.retainedBytes
         trim()
         publish()
         return id
@@ -101,17 +108,21 @@ public actor GitCommandLog {
 
     private func record(_ id: UUID, output: GitCommandLogEntry.Output, error: GitCommandLogEntry.Output, exitCode: Int?) {
         guard let index = entries.firstIndex(where: { $0.id == id }) else { return }
+        totalRetainedBytes -= entries[index].retainedBytes
         entries[index].standardOutput = output
         entries[index].standardError = error
         entries[index].exitCode = exitCode
+        totalRetainedBytes += entries[index].retainedBytes
         trim()
     }
 
     func finish(_ id: UUID?, status: GitCommandLogEntry.Status, duration: TimeInterval, failure: String? = nil) {
         guard let index = entries.firstIndex(where: { $0.id == id }) else { return }
+        totalRetainedBytes -= entries[index].retainedBytes
         entries[index].status = status
         entries[index].duration = duration
         entries[index].failure = failure.map { limited(GitLogRedaction.text($0), to: outputLimit) }
+        totalRetainedBytes += entries[index].retainedBytes
         trim()
         publish()
     }
@@ -148,11 +159,10 @@ public actor GitCommandLog {
     }
 
     private func trim() {
-        var bytes = entries.reduce(0) { $0 + $1.retainedBytes }
-        while entries.count > maximumEntries || bytes > maximumBytes {
+        while entries.count > maximumEntries || totalRetainedBytes > maximumBytes {
             guard !entries.isEmpty else { break }
             let index = entries.firstIndex { $0.status != .running } ?? entries.startIndex
-            bytes -= entries.remove(at: index).retainedBytes
+            totalRetainedBytes -= entries.remove(at: index).retainedBytes
         }
     }
 
@@ -164,6 +174,12 @@ public actor GitCommandLog {
 }
 
 enum GitLogRedaction {
+    private static let urlRegex = try! NSRegularExpression(pattern: #"(\b[a-zA-Z][a-zA-Z0-9+.-]*://)[^\s/@]+@"#)
+    private static let authRegex = try! NSRegularExpression(pattern: #"(?i)((?:authorization|proxy-authorization)\s*[:=]\s*)[^\r\n]+"#)
+    private static let tokenRegex = try! NSRegularExpression(pattern: #"(?i)((?:[?&]|--|\b)(?:access[_-]?token|password|token|private[_-]?token)=)[^\s&#]+"#)
+    private static let extraHeaderRegex = try! NSRegularExpression(pattern: #"(?i)((?:http\.[^\s=]*extraheader|http\.extraheader)=).*"#)
+    private static let unsafeQuoteRegex = try! NSRegularExpression(pattern: #"[^a-zA-Z0-9_./:=+@%-]"#)
+
     static func command(_ arguments: [String]) -> String {
         var redactNext = false
         return arguments.map { argument in
@@ -180,15 +196,32 @@ enum GitLogRedaction {
     }
 
     static func text(_ value: String) -> String {
-        value
-            .replacingOccurrences(of: #"(\b[a-zA-Z][a-zA-Z0-9+.-]*://)[^\s/@]+@"#, with: "$1[REDACTED]@", options: .regularExpression)
-            .replacingOccurrences(of: #"(?i)((?:authorization|proxy-authorization)\s*[:=]\s*)[^\r\n]+"#, with: "$1[REDACTED]", options: .regularExpression)
-            .replacingOccurrences(of: #"(?i)((?:[?&]|--|\b)(?:access[_-]?token|password|token|private[_-]?token)=)[^\s&#]+"#, with: "$1[REDACTED]", options: .regularExpression)
-            .replacingOccurrences(of: #"(?i)((?:http\.[^\s=]*extraheader|http\.extraheader)=).*"#, with: "$1[REDACTED]", options: .regularExpression)
+        let hasURL = value.contains("://")
+        let hasEquals = value.contains("=")
+        let hasColon = value.contains(":")
+        guard hasURL || hasEquals || hasColon else { return value }
+        var result = value
+        if hasURL {
+            result = replace(urlRegex, in: result, with: "$1[REDACTED]@")
+        }
+        if hasColon || hasEquals {
+            result = replace(authRegex, in: result, with: "$1[REDACTED]")
+        }
+        if hasEquals {
+            result = replace(tokenRegex, in: result, with: "$1[REDACTED]")
+            result = replace(extraHeaderRegex, in: result, with: "$1[REDACTED]")
+        }
+        return result
+    }
+
+    private static func replace(_ regex: NSRegularExpression, in value: String, with template: String) -> String {
+        let range = NSRange(location: 0, length: value.utf16.count)
+        return regex.stringByReplacingMatches(in: value, range: range, withTemplate: template)
     }
 
     private static func quote(_ value: String) -> String {
-        guard !value.isEmpty, value.range(of: #"[^a-zA-Z0-9_./:=+@%-]"#, options: .regularExpression) == nil else {
+        let range = NSRange(location: 0, length: value.utf16.count)
+        guard !value.isEmpty, unsafeQuoteRegex.firstMatch(in: value, range: range) == nil else {
             return "'" + value.replacingOccurrences(of: "'", with: "'\\''") + "'"
         }
         return value

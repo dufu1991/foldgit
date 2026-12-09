@@ -3,8 +3,27 @@ import SwiftUI
 
 struct FileDiffView: View {
     @Environment(\.diffFileContext) private var diffFileContext
+    @Environment(\.diffReviewScope) private var reviewScope
     @Binding var expandableFileDiff: ExpandableModel<FileDiff>
     var treeDepth: Int? = nil
+    @State private var showsSVGPreview = false
+
+    private var isSVG: Bool {
+        DiffImage.isSVG(path: expandableFileDiff.model.fromFilePath)
+            || DiffImage.isSVG(path: expandableFileDiff.model.toFilePath)
+    }
+
+    private var viewedBinding: Binding<Bool>? {
+        guard let reviewScope else { return nil }
+        let path = expandableFileDiff.model.changeTreePath
+        return Binding(
+            get: { DiffReviewStore.shared.isViewed(path, scope: reviewScope) },
+            set: { viewed in
+                DiffReviewStore.shared.setViewed(viewed, path: path, scope: reviewScope)
+                expandableFileDiff.isExpanded = !viewed
+            }
+        )
+    }
 
     var body: some View {
         DiffFileSection {
@@ -12,11 +31,18 @@ struct FileDiffView: View {
                 if let diffFileContext,
                    DiffImage.supports(path: expandableFileDiff.model.fromFilePath) || DiffImage.supports(path: expandableFileDiff.model.toFilePath) {
                     ImageDiffView(fileDiff: expandableFileDiff.model, context: diffFileContext)
+                } else if let diffFileContext, isSVG, showsSVGPreview {
+                    ImageDiffView(fileDiff: expandableFileDiff.model, context: diffFileContext) {
+                        showsSVGPreview = false
+                    }
                 } else {
                     DiffSyntaxContent(file: expandableFileDiff.model) { colors in
                         VStack(alignment: .leading, spacing: 0) {
                             ForEach(expandableFileDiff.model.chunks) { chunk in
                                 ChunkView(chunk: chunk, syntaxColors: colors)
+                                    .contextMenu {
+                                        ChunkReferenceMenuItems(filePath: expandableFileDiff.model.changeTreePath, chunk: chunk)
+                                    }
                             }
                         }
                         .padding(.top, 8)
@@ -28,7 +54,9 @@ struct FileDiffView: View {
             FileDiffHeaderView(
                 isExpanded: $expandableFileDiff.isExpanded,
                 fileDiff: expandableFileDiff.model,
-                treeDepth: treeDepth
+                treeDepth: treeDepth,
+                isViewed: viewedBinding,
+                showsPreview: (diffFileContext != nil && isSVG) ? $showsSVGPreview : nil
             )
         } footer: {
             if expandableFileDiff.isExpanded { FileDiffDivider() }

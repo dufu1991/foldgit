@@ -56,7 +56,10 @@ public enum WorkspaceGroups {
             guard let group = folders.first(where: { !$0.isRepository && $0.identity == groupID }) else { return folders }
             return savingGroup(id: groupID, name: group.displayName, repositories: group.repositories + members, in: folders)
         }
-        return members + removingRepositories(identities, from: folders)
+        let ungrouped = Set(folders.filter(\.isRepository).map(\.identity))
+        let groupedMembers = members.filter { !ungrouped.contains($0.identity) }
+        guard !groupedMembers.isEmpty else { return folders }
+        return groupedMembers + removingRepositories(Set(groupedMembers.map(\.identity)), from: folders)
     }
 
     public static func renamingGroup(_ identity: URL, to name: String, in folders: [WorkspaceEntry]) -> [WorkspaceEntry] {

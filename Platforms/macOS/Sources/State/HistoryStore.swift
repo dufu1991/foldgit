@@ -13,8 +13,12 @@ import Observation
     private let readWorkingTree: @Sendable (URL) async throws -> WorktreeSnapshot
     private(set) var scope = HistoryScope.currentBranch
     private(set) var snapshot: HistorySnapshot? {
-        didSet { cachedSquashSelectionError = nil }
+        didSet {
+            cachedSquashSelectionError = nil
+            if oldValue?.headHash != snapshot?.headHash { graphRevision &+= 1 }
+        }
     }
+    private(set) var graphRevision = 0
     private(set) var scrollRequest: ScrollRequest?
     private(set) var isRevealingIncoming = false
     var selectedHashes = Set<String>() {
@@ -62,7 +66,7 @@ import Observation
     }
 
     init(defaults: UserDefaults = .standard,
-         readWorkingTree: @escaping @Sendable (URL) async throws -> WorktreeSnapshot = WorktreeSnapshot.read(in:)) {
+         readWorkingTree: @escaping @Sendable (URL) async throws -> WorktreeSnapshot = { try await WorktreeSnapshotCache.sharedRead(in: $0) }) {
         self.defaults = defaults
         self.readWorkingTree = readWorkingTree
     }
@@ -162,7 +166,10 @@ import Observation
         }
     }
     private(set) var searchText = "" {
-        didSet { cachedSquashSelectionError = nil }
+        didSet {
+            cachedSquashSelectionError = nil
+            if oldValue != searchText { graphRevision &+= 1 }
+        }
     }
     private(set) var isSearching = false
     @ObservationIgnored private(set) var searchTask: Task<Void, Never>?
@@ -172,9 +179,16 @@ import Observation
     private var searchIndex: CommitSearchIndex?
     private var matchingHashes: [String] = []
     var commits: [Commit] = [] {
-        didSet { cachedSquashSelectionError = nil }
+        didSet {
+            cachedSquashSelectionError = nil
+            graphRevision &+= 1
+        }
     }
-    var notCommitted: NotCommitted?
+    var notCommitted: NotCommitted? {
+        didSet {
+            if oldValue != notCommitted { graphRevision &+= 1 }
+        }
+    }
     var totalCommitsCount: Int?
     var error: (any Error)?
     private var generation = 0
@@ -275,7 +289,7 @@ import Observation
         do {
             let currentSnapshot: HistorySnapshot
             if let snapshot, !snapshotIsStale { currentSnapshot = snapshot }
-            else { currentSnapshot = try await HistorySnapshot.read(in: directory) }
+            else { currentSnapshot = try await HistorySnapshot.read(in: directory, scope: scope) }
             guard request == generation, !Task.isCancelled else { return }
             let revisions = currentSnapshot.revisions(for: scope)
             // Let the first page appear while Git counts commits and scans working files.
@@ -381,6 +395,28 @@ import Observation
     private static let capacity = 8
     private static var snapshots: [String: WorktreeSnapshot] = [:]
     private static var recentKeys: [String] = []
+    private static var inFlightReads: [String: Task<WorktreeSnapshot, Error>] = [:]
+
+    static func sharedRead(in directory: URL) async throws -> WorktreeSnapshot {
+        try Task.checkCancellation()
+        let key = RepositoryLocation.key(for: directory)
+        let task: Task<WorktreeSnapshot, Error>
+        if let existing = inFlightReads[key] {
+            task = existing
+        } else {
+            let created = Task<WorktreeSnapshot, Error> { @MainActor in
+                defer { inFlightReads[key] = nil }
+                let snapshot = try await WorktreeSnapshot.read(in: directory)
+                store(snapshot, in: directory)
+                return snapshot
+            }
+            inFlightReads[key] = created
+            task = created
+        }
+        let snapshot = try await task.value
+        try Task.checkCancellation()
+        return snapshot
+    }
 
     static func snapshot(in directory: URL) -> WorktreeSnapshot? {
         snapshots[RepositoryLocation.key(for: directory)]

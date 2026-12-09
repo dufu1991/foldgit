@@ -214,6 +214,94 @@ final class MarkdownPreviewTests: XCTestCase {
         XCTAssertGreaterThan(text.bounds.width, 300)
     }
 
+    func testHTMLFragmentEdgeCasesWithoutSwiftSoup() async throws {
+        let source = """
+        <!-- hidden comment with <img src="ignored.png"> -->
+        <p align=center>First&nbsp;line<br/>Second&#x20;line&#39;s &amp; &#128640;</p>
+        <DIV><B>Bold</B> <I>Italic</I> <A HREF='docs/a.md'>Link</A></DIV>
+        <script>const x = "<img src='bad.png'>"; if (a < b) {}</script>
+        <picture>
+          <source media="(prefers-color-scheme: dark)" srcset="dark@2x.png 2x, dark.png 1x">
+          <img src="fallback.png" alt="Logo &quot;X&quot;" width=50%>
+        </picture>
+        """
+        let parts = try await MarkdownDocument.parse(source, kind: .markdown)
+        let texts = parts.compactMap { part -> (String, MarkdownStyle)? in
+            if case let .text(value, style) = part { return (value, style) }
+            return nil
+        }
+        let joined = texts.map(\.0).joined()
+        XCTAssertFalse(joined.contains("ignored.png"))
+        XCTAssertFalse(joined.contains("bad.png"))
+        XCTAssertTrue(joined.contains("First\u{00A0}line\nSecond line's & 🚀"))
+        XCTAssertTrue(texts.contains { $0.0 == "Bold" && $0.1.bold })
+        XCTAssertTrue(texts.contains { $0.0 == "Italic" && $0.1.italic })
+        XCTAssertTrue(texts.contains { $0.0 == "Link" && $0.1.link == "docs/a.md" })
+        let images = parts.compactMap { part -> MarkdownImage? in
+            if case let .image(image, _) = part { return image }
+            return nil
+        }
+        XCTAssertEqual(images.count, 1)
+        XCTAssertEqual(images[0].alt, "Logo \"X\"")
+        XCTAssertEqual(images[0].width, "50%")
+        XCTAssertEqual(images[0].darkSource, "dark@2x.png")
+    }
+
+    func testHeadingsAndRelativeSourceLinksWithLineNumbers() async throws {
+        var seen: [String: Int] = [:]
+        XCTAssertEqual(MarkdownDocument.slug(for: "Getting Started!", seen: &seen), "getting-started")
+        XCTAssertEqual(MarkdownDocument.slug(for: "Getting Started!", seen: &seen), "getting-started-1")
+
+        let source = """
+        # Intro
+
+        <h2>Intro</h2>
+        """
+        let parts = try await MarkdownDocument.parse(source, kind: .markdown)
+        let headings = parts.compactMap { part -> (Int, String)? in
+            if case let .heading(level, title) = part { return (level, title) }
+            return nil
+        }
+        XCTAssertEqual(headings.count, 2)
+        XCTAssertEqual(headings[0].0, 1)
+        XCTAssertEqual(headings[0].1, "Intro")
+        XCTAssertEqual(headings[1].0, 2)
+        XCTAssertEqual(headings[1].1, "Intro")
+
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: root.appendingPathComponent("Sources"), withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+        try Data("line 1\n".utf8).write(to: root.appendingPathComponent("Sources/App.swift"))
+
+        let location = MarkdownLocation(directory: root, path: "docs/README.md")
+        XCTAssertEqual(location.resolveLink("#getting-started"), .anchor("getting-started"))
+        XCTAssertEqual(location.resolveLink("../Sources/App.swift#L42"), .file(path: "Sources/App.swift", line: 42))
+        XCTAssertEqual(location.resolveLink("../Sources/App.swift#L10-L25"), .file(path: "Sources/App.swift", line: 10))
+        XCTAssertEqual(location.resolveLink("../Sources/App.swift"), .file(path: "Sources/App.swift", line: nil))
+        XCTAssertNil(location.resolveLink("../../outside.swift#L1"))
+        XCTAssertNil(location.resolveLink("https://example.com/path#L1"))
+    }
+
+    func testMarkdownEmbeddedSVGLoadsInWorkingTreeAndCommittedHistory() async throws {
+        let repo = try await TestRepository.create()
+        defer { repo.remove() }
+        let svg = #"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><rect width="32" height="32" fill="green"/></svg>"#
+        try repo.write("docs/diagram.svg", svg)
+        try repo.write("docs/guide.md", "![Diagram](diagram.svg)\n")
+        try await repo.commit("Add embedded SVG")
+
+        let workingLocation = MarkdownLocation(directory: repo.url, path: "docs/guide.md", version: .workingTree)
+        let workingImage = await workingLocation.image("diagram.svg")
+        XCTAssertEqual(workingImage?.pixelWidth, 32)
+        XCTAssertEqual(workingImage?.format, "SVG")
+
+        try FileManager.default.removeItem(at: repo.url.appendingPathComponent("docs"))
+        let committedLocation = MarkdownLocation(directory: repo.url, path: "docs/guide.md", version: .revision("HEAD"))
+        let committedImage = await committedLocation.image("diagram.svg")
+        XCTAssertEqual(committedImage?.pixelWidth, 32)
+        XCTAssertEqual(committedImage?.format, "SVG")
+    }
+
     private func reader(in view: NSView) -> MarkdownTextView? {
         if let text = view as? MarkdownTextView { return text }
         for child in view.subviews {

@@ -123,7 +123,9 @@ public enum GitRuntime: Sendable {
         public func run<Command: RepositoryCommand>(_ command: Command) async throws -> Command.OutputModel {
             precondition(command.directory == directory)
             let inputs = (command as? any InteractiveRepositoryCommand)?.inputs ?? []
-            let output = try await GitRuntime.collect(arguments: command.arguments, directory: directory, inputs: inputs, environment: command.environment, readOnly: command.isReadOnly, timeout: .seconds(180))
+            let output = try await GitRuntime.collect(arguments: command.arguments, directory: directory, inputs: inputs,
+                                                      environment: command.environment, readOnly: command.isReadOnly,
+                                                      acceptedExitCodes: command.acceptedExitCodes, timeout: .seconds(180))
             return try command.parse(for: output.textOutput().standardOutput)
         }
     }
@@ -138,20 +140,24 @@ public enum GitRuntime: Sendable {
 
     public static func run<Command: RepositoryCommand>(_ command: Command) async throws -> Command.OutputModel {
         let output = try await run(arguments: command.arguments, currentDirectoryURL: command.directory,
-                                   environment: command.environment, readOnly: command.isReadOnly)
+                                   environment: command.environment, readOnly: command.isReadOnly,
+                                   acceptedExitCodes: command.acceptedExitCodes)
         return try command.parse(for: output.standardOutput)
     }
 
     public static func run<Command: InteractiveRepositoryCommand>(_ command: Command) async throws -> Command.OutputModel {
         let output = try await run(arguments: command.arguments, currentDirectoryURL: command.directory, inputs: command.inputs,
-                                   environment: command.environment, readOnly: command.isReadOnly)
+                                   environment: command.environment, readOnly: command.isReadOnly,
+                                   acceptedExitCodes: command.acceptedExitCodes)
         return try command.parse(for: output.standardOutput)
     }
 
     public static func run(arguments: [String], currentDirectoryURL: URL?, inputs: [String] = [], environment: [String: String] = [:],
-                           readOnly: Bool = false, timeout: Duration = .seconds(180)) async throws -> CommandOutput {
+                           readOnly: Bool = false, acceptedExitCodes: Set<Int> = [0],
+                           timeout: Duration = .seconds(180)) async throws -> CommandOutput {
         try await RepositoryCommandQueue.shared.execute(at: currentDirectoryURL, readOnly: readOnly) {
-            try await collect(arguments: arguments, directory: currentDirectoryURL, inputs: inputs, environment: environment, readOnly: readOnly, timeout: timeout).textOutput()
+            try await collect(arguments: arguments, directory: currentDirectoryURL, inputs: inputs, environment: environment,
+                              readOnly: readOnly, acceptedExitCodes: acceptedExitCodes, timeout: timeout).textOutput()
         }
     }
 
@@ -165,7 +171,8 @@ public enum GitRuntime: Sendable {
     }
 
     private static func collect(arguments: [String], directory: URL?, inputs: [String], environment: [String: String], readOnly: Bool,
-                                timeout: Duration, binaryOutput: Bool = false, maximumBytes: Int = outputLimit) async throws -> BinaryCommandOutput {
+                                acceptedExitCodes: Set<Int> = [0], timeout: Duration, binaryOutput: Bool = false,
+                                maximumBytes: Int = outputLimit) async throws -> BinaryCommandOutput {
         let logID = await GitCommandLog.shared.begin(arguments: preparedArguments(arguments), directory: directory, readOnly: readOnly)
         let clock = ContinuousClock()
         let start = clock.now
@@ -177,7 +184,7 @@ public enum GitRuntime: Sendable {
             let output = try await withThrowingTaskGroup(of: BinaryCommandOutput.self) { group in
                 group.addTask {
                     try await launch(arguments: arguments, directory: directory, inputs: inputs, environment: environment,
-                                     logID: logID, binaryOutput: binaryOutput, maximumBytes: maximumBytes)
+                                     logID: logID, acceptedExitCodes: acceptedExitCodes, binaryOutput: binaryOutput, maximumBytes: maximumBytes)
                 }
                 group.addTask {
                     try await Task.sleep(for: timeout)
@@ -215,7 +222,7 @@ public enum GitRuntime: Sendable {
     }
 
     private static func launch(arguments: [String], directory: URL?, inputs: [String], environment overrides: [String: String],
-                               logID: UUID?, binaryOutput: Bool, maximumBytes: Int) async throws -> BinaryCommandOutput {
+                               logID: UUID?, acceptedExitCodes: Set<Int>, binaryOutput: Bool, maximumBytes: Int) async throws -> BinaryCommandOutput {
         try Task.checkCancellation()
         guard let executable = arguments.first else {
             throw GitExecutionError(description: NSLocalizedString("The Git command is empty.", comment: ""))
@@ -247,7 +254,7 @@ public enum GitRuntime: Sendable {
         guard let stderr = String(bytes: result.standardError, encoding: .utf8) else {
             throw GitExecutionError(description: NSLocalizedString("Git returned invalid UTF-8 output.", comment: ""))
         }
-        guard result.terminationStatus.isSuccess else {
+        guard let code = exitCode, acceptedExitCodes.contains(code) else {
             throw GitExecutionError(description:
                 String(format: NSLocalizedString("An error occurred while executing %@.", comment: "Git command failure"), arguments.joined(separator: " "))
                 + "\n\n" + String(decoding: result.standardOutput, as: UTF8.self) + "\n" + stderr)

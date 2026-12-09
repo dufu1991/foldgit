@@ -31,9 +31,9 @@ import Observation
             let mergeState = try await merge
             guard request == generation, !Task.isCancelled else { return }
             self.mergeState = mergeState
-            await remote.sync(fetchRemote: fetchRemote)
+            let refsChanged = await remote.sync(fetchRemote: fetchRemote)
             guard request == generation, !Task.isCancelled else { return }
-            if fetchRemote && loadHistory { await history.refresh() }
+            if fetchRemote && loadHistory && refsChanged { await history.refresh() }
             guard request == generation, !Task.isCancelled else { return }
             error = loadHistory ? history.error : nil
         } catch {

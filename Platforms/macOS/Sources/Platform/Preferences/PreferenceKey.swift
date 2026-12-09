@@ -8,12 +8,13 @@ enum PreferenceKey: String, CaseIterable {
     case sidebarSort
     case sidebarSortAscending
     case sidebarDates
+    case sidebarWidth
     case disableCommitOperations
     case showCommitMessageArea
     case commitMessageSnippet
     case commitMessageSnippetEntries
-    case searchTokenHisrtory
     case diffLayout
+    case diffIgnoreWhitespace
     case diffFileExpansion
     case changeFileLayout
     case toolbarLabelStyle

@@ -346,4 +346,19 @@ index b438047,41f6d93..0000000
         XCTAssertTrue(newDiff.fileDiffs[1].chunks.allSatisfy { $0.stage == true })
         XCTAssertNil(newDiff.fileDiffs[1].stage)
     }
+
+    func testIgnoreWhitespaceDiffAndShowArguments() {
+        let dir = URL(fileURLWithPath: "/tmp/repo")
+        let defaultDiff = GitDiff(directory: dir, commitRange: "HEAD~1..HEAD")
+        XCTAssertFalse(defaultDiff.arguments.contains("-w"))
+
+        let ignoreDiff = GitDiff(directory: dir, ignoreWhitespace: true, commitRange: "HEAD~1..HEAD")
+        XCTAssertTrue(ignoreDiff.arguments.contains("-w"))
+
+        let defaultShow = GitShow(directory: dir, object: "HEAD")
+        XCTAssertFalse(defaultShow.arguments.contains("-w"))
+
+        let ignoreShow = GitShow(directory: dir, object: "HEAD", ignoreWhitespace: true)
+        XCTAssertTrue(ignoreShow.arguments.contains("-w"))
+    }
 }

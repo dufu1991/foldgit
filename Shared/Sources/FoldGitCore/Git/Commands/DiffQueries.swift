@@ -11,13 +11,16 @@ public struct GitDiff: GitTextQuery {
     public var noRenames = true
     public var shortstat = false
     public var cached = false
+    public var ignoreWhitespace = false
     public var commitRange = ""
 
-    public init(directory: URL, noRenames: Bool = true, shortstat: Bool = false, cached: Bool = false, commitRange: String = "") {
+    public init(directory: URL, noRenames: Bool = true, shortstat: Bool = false, cached: Bool = false,
+                ignoreWhitespace: Bool = false, commitRange: String = "") {
         self.directory = directory
         self.noRenames = noRenames
         self.shortstat = shortstat
         self.cached = cached
+        self.ignoreWhitespace = ignoreWhitespace
         self.commitRange = commitRange
     }
 
@@ -26,7 +29,19 @@ public struct GitDiff: GitTextQuery {
         if noRenames { arguments.append("--no-renames") }
         if shortstat { arguments.append("--shortstat") }
         if cached { arguments.append("--cached") }
+        if ignoreWhitespace { arguments.append("-w") }
         if !commitRange.isEmpty { arguments.append(commitRange) }
         return arguments
+    }
+}
+
+/// A read-only Git invocation used by diff views for argument shapes `GitDiff` does not cover.
+public struct RevisionDiffQuery: GitTextQuery {
+    public var directory: URL
+    public var arguments: [String]
+
+    public init(directory: URL, arguments: [String]) {
+        self.directory = directory
+        self.arguments = ["git"] + arguments
     }
 }

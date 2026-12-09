@@ -21,8 +21,9 @@ struct UnstagedView: View {
     @Binding var collapsedUntrackedDirectories: Set<String>
     @Binding var isExpanded: Bool
     @Binding var isUntrackedExpanded: Bool
-    @Binding var expandedUntrackedImages: Set<String>
+    @Binding var expandedUntrackedFiles: Set<String>
     var onSelectDirectory: ((String) -> Void)? = nil
+    @State private var previewingUntrackedSVGs: Set<String> = []
 
     var body: some View {
         DisclosureGroup(isExpanded: $isExpanded) {
@@ -92,44 +93,60 @@ struct UnstagedView: View {
 
     @ViewBuilder
     private func untrackedFile(_ file: String, treeDepth: Int? = nil) -> some View {
-        if DiffImage.supports(path: file) {
-            let expansion = Binding(
-                get: { expandedUntrackedImages.contains(file) },
-                set: { expanded in
-                    if expanded { expandedUntrackedImages.insert(file) } else { expandedUntrackedImages.remove(file) }
-                }
-            )
-            VStack(alignment: .leading, spacing: 0) {
-                untrackedFileRow(file, treeDepth: treeDepth, imageExpansion: expansion)
-                if expansion.wrappedValue { ImageDiffView(untrackedPath: file) }
+        let expansion = Binding(
+            get: { expandedUntrackedFiles.contains(file) },
+            set: { expanded in
+                if expanded { expandedUntrackedFiles.insert(file) } else { expandedUntrackedFiles.remove(file) }
             }
-        } else {
-            untrackedFileRow(file, treeDepth: treeDepth)
+        )
+        VStack(alignment: .leading, spacing: 0) {
+            untrackedFileRow(file, treeDepth: treeDepth, previewExpansion: expansion)
+            if expansion.wrappedValue {
+                if DiffImage.supports(path: file) {
+                    ImageDiffView(untrackedPath: file)
+                } else if DiffImage.isSVG(path: file), previewingUntrackedSVGs.contains(file) {
+                    ImageDiffView(untrackedPath: file) {
+                        previewingUntrackedSVGs.remove(file)
+                    }
+                } else {
+                    UntrackedTextPreviewView(path: file)
+                }
+                FileDiffDivider()
+            }
         }
     }
 
-    private func untrackedFileRow(_ file: String, treeDepth: Int?, imageExpansion: Binding<Bool>? = nil) -> some View {
+    private func untrackedFileRow(_ file: String, treeDepth: Int?, previewExpansion: Binding<Bool>) -> some View {
         HStack {
             if let onSelectUntrackedFile {
                 StageActionButton(systemImage: "plus", help: String(localized: "Stage This File")) {
                     onSelectUntrackedFile(file)
                 }
             }
-            if let imageExpansion {
-                Button {
-                    imageExpansion.wrappedValue.toggle()
-                } label: {
-                    untrackedFileName(file, treeDepth: treeDepth)
-                        .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-                .textSelection(.disabled)
-                .accessibilityLabel(Text(verbatim: file))
-                .accessibilityValue(imageExpansion.wrappedValue ? Text("Expanded") : Text("Collapsed"))
-                .accessibilityHint(imageExpansion.wrappedValue ? Text("Collapse File") : Text("Expand File"))
-                .accessibilityIdentifier("untrackedFileExpansion-" + file)
-            } else {
+            Button {
+                previewExpansion.wrappedValue.toggle()
+            } label: {
                 untrackedFileName(file, treeDepth: treeDepth)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .textSelection(.disabled)
+            .accessibilityLabel(Text(verbatim: file))
+            .accessibilityValue(previewExpansion.wrappedValue ? Text("Expanded") : Text("Collapsed"))
+            .accessibilityHint(previewExpansion.wrappedValue ? Text("Collapse File") : Text("Expand File"))
+            .accessibilityIdentifier("untrackedFileExpansion-" + file)
+            if DiffImage.isSVG(path: file) {
+                SVGPreviewModePicker(selection: Binding(
+                    get: { previewingUntrackedSVGs.contains(file) },
+                    set: { showPreview in
+                        if showPreview {
+                            previewingUntrackedSVGs.insert(file)
+                            previewExpansion.wrappedValue = true
+                        } else {
+                            previewingUntrackedSVGs.remove(file)
+                        }
+                    }
+                ), identifier: "untrackedSvgModePicker-" + file)
             }
             ViewWorkingTreeFileButton(filePath: file)
             OpenFileButton(filePath: file)
@@ -215,7 +232,7 @@ struct UnstagedView: View {
             collapsedUntrackedDirectories: .constant([]),
             isExpanded: .constant(true),
             isUntrackedExpanded: .constant(false),
-            expandedUntrackedImages: .constant([])
+            expandedUntrackedFiles: .constant([])
         )
     }
 }

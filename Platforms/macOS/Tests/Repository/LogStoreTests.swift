@@ -458,4 +458,23 @@ struct HistoryStoreTests {
         #expect(store.scrollRequest?.target == Log.notCommitted.id)
         #expect(store.notCommitted?.status.untrackedFiles == ["menu-navigation.txt"])
     }
+
+    @Test func switchingScopeFromCurrentBranchToAllCommitsPopulatesOutsideBranchFlags() async throws {
+        let repository = try await TestRepository.create(commits: 2)
+        defer { repository.remove() }
+        try await repository.git(["switch", "-c", "side"])
+        try await repository.commit("feat: side branch commit")
+        let sideHash = try await repository.git(["rev-parse", "HEAD"])
+        try await repository.git(["switch", "main"])
+        let name = "FoldGit.ScopeSwitchTests.\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: name)!
+        defer { defaults.removePersistentDomain(forName: name) }
+        let store = HistoryStore(defaults: defaults)
+        store.directory = repository.url
+        await store.refresh()
+        #expect(store.scope == .currentBranch)
+        #expect(!store.isOutsideCurrentBranch(sideHash))
+        await store.setScope(.allCommits)
+        #expect(store.isOutsideCurrentBranch(sideHash))
+    }
 }

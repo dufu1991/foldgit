@@ -62,6 +62,7 @@ enum SettingsReset {
                 Item(id: "commitTime", title: String(localized: "Commit Time"), value: AppPreferences.defaultCommitTimeDisplayMode.title, keys: [.commitTimeDisplayMode]),
                 Item(id: "historyScope", title: String(localized: "History Scope"), value: String(localized: "Current Branch"), keys: [.repositoryHistoryScopes]),
                 Item(id: "layout", title: String(localized: "Diff Layout"), value: automatic, keys: [.diffLayout]),
+                Item(id: "ignoreWhitespace", title: String(localized: "Ignore Whitespace Changes"), value: off, keys: [.diffIgnoreWhitespace]),
                 Item(id: "expansion", title: String(localized: "Default File Expansion"), value: AppPreferences.defaultDiffFileExpansion.title, keys: [.diffFileExpansion]),
                 Item(id: "changeFiles", title: String(localized: "Changed File Display"), value: AppPreferences.defaultChangeFileLayout.title, keys: [.changeFileLayout]),
             ]),

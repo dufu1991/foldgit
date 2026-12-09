@@ -5,7 +5,7 @@ import SwiftUI
 enum MenuCommand: String {
     case newTab, closeTab, previousTab, nextTab
     case openRepository, cloneRepository, newGroup, newWorktree, manageWorktrees, finishWorktree
-    case toggleSidebar, toggleCommandLog, expandAll, collapseAll, searchCommits, findInFile, revealHead, showChanges
+    case toggleSidebar, toggleCommandLog, expandAll, collapseAll, searchCommits, findInFile, filterDiff, revealHead, showChanges
     case expandDirectories, collapseDirectories
     case commitView, directoryView
     case refresh, fetch, pull, push, stash, showStashes, showBranches, newBranch, renameBranch, mergeBranch, openTerminal
@@ -13,6 +13,7 @@ enum MenuCommand: String {
     case squashCommits
     case stageAll, unstageAll, commit
     case showInFinder
+    case quickOpenFile, searchRepositoryContent, commandPalette, showReflog
 
     /// The single source for key equivalents, shared by the menu bar and the Keyboard Shortcuts window.
     var shortcut: MenuShortcut? {
@@ -24,7 +25,12 @@ enum MenuCommand: String {
         case .openRepository: MenuShortcut("o")
         case .cloneRepository: MenuShortcut("n", [.command, .shift])
         case .copyCommitHash: MenuShortcut("c", [.command, .shift])
-        case .searchCommits, .findInFile: MenuShortcut("f")
+        case .findInFile: MenuShortcut("f")
+        case .searchCommits: MenuShortcut("f")
+        case .filterDiff: MenuShortcut("f", [.command, .option])
+        case .quickOpenFile: MenuShortcut("p")
+        case .searchRepositoryContent: MenuShortcut("f", [.command, .option, .shift])
+        case .commandPalette: MenuShortcut("k")
         case .toggleSidebar: MenuShortcut("s", [.command, .control])
         case .showChanges: MenuShortcut("1")
         case .revealHead: MenuShortcut("0")
@@ -178,6 +184,7 @@ struct AppMenuCommands: Commands {
             command("Open Repository", .openRepository)
             command("Clone Remote Repository", .cloneRepository)
             command("New Group", .newGroup)
+            command("Quick Open File…", .quickOpenFile)
             Menu("Open Recent") {
                 ForEach(workspace?.recentRepositories ?? [], id: \.identity) { entry in
                     Button {
@@ -195,6 +202,9 @@ struct AppMenuCommands: Commands {
             Divider()
             if file != nil { command("Find in File", .findInFile) }
             else { command("Search Commits", .searchCommits) }
+            command("Search in Repository…", .searchRepositoryContent)
+            command("Filter Diff Content", .filterDiff)
+            command("Command Palette…", .commandPalette)
             command("Copy Commit Hash", .copyCommitHash)
         }
         CommandGroup(replacing: .sidebar) {
@@ -248,6 +258,7 @@ struct AppMenuCommands: Commands {
 
     @ViewBuilder private var repositoryCommands: some View {
         command("Refresh", .refresh)
+        command("Reflog Recovery…", .showReflog)
         Divider()
         command("Fetch", .fetch)
         command("Pull", .pull)
@@ -311,7 +322,7 @@ struct AppMenuCommands: Commands {
             return staging?[command]
         case .expandDirectories, .collapseDirectories:
             return staging?[command] ?? diff?[command]
-        case .expandAll, .collapseAll:
+        case .expandAll, .collapseAll, .filterDiff:
             if let diff { return diff[command] }
         case .stash:
             if let staging { return staging[command] }
@@ -388,7 +399,11 @@ struct KeyboardShortcutsView: View {
             Section("View") {
                 shortcut("Git View", .commitView)
                 shortcut("Source View", .directoryView)
+                shortcut("Quick Open File…", .quickOpenFile)
+                shortcut("Search in Repository…", .searchRepositoryContent)
+                shortcut("Command Palette…", .commandPalette)
                 shortcut("Search Commits", .searchCommits)
+                shortcut("Filter Diff Content", .filterDiff)
                 shortcut("Uncommitted Changes", .showChanges)
                 shortcut("Jump to HEAD", .revealHead)
                 shortcut("Sidebar", .toggleSidebar)

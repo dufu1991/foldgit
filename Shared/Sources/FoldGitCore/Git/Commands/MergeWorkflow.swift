@@ -24,9 +24,14 @@ public struct GitMergeState: Equatable, Sendable {
         let url = URL(fileURLWithPath: path, relativeTo: session.directory.appendingPathComponent("", isDirectory: true)).standardizedFileURL
         let heads = FileManager.default.fileExists(atPath: url.path)
             ? try String(contentsOf: url, encoding: .utf8).split(separator: "\n").map(String.init) : []
-        let unmerged = try await session.run(MergeGit(directory: session.directory, args: ["ls-files", "--unmerged", "-z"]))
-        let unstaged = try await session.run(MergeGit(directory: session.directory, args: ["diff", "--name-only", "-z"]))
-        return Self(directory: session.directory, incomingCommits: heads, conflicts: try parseConflicts(unmerged), hasUnstagedChanges: !unstaged.isEmpty)
+        guard !heads.isEmpty else {
+            return Self(directory: session.directory, incomingCommits: [], conflicts: [], hasUnstagedChanges: false)
+        }
+        async let unmerged = session.run(MergeGit(directory: session.directory, args: ["ls-files", "--unmerged", "-z"]))
+        async let unstaged = session.run(MergeGit(directory: session.directory, args: ["diff", "--name-only", "-z"]))
+        return Self(directory: session.directory, incomingCommits: heads,
+                    conflicts: try parseConflicts(try await unmerged),
+                    hasUnstagedChanges: !(try await unstaged).isEmpty)
     }
 
     public static func parseConflicts(_ output: String) throws -> [GitMergeConflict] {

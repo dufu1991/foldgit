@@ -2,15 +2,26 @@ import Foundation
 import Markdown
 
 enum PreviewDocumentKind: String {
-    case markdown, mermaid
+    case markdown, mermaid, svg
 
     init?(path: String) {
         switch (path as NSString).pathExtension.lowercased() {
         case "md", "markdown", "mdx": self = .markdown
         case "mmd", "mermaid": self = .mermaid
+        case "svg": self = .svg
         default: return nil
         }
     }
+
+    var supportsRevisionSheet: Bool { self != .svg }
+}
+
+struct MarkdownHeading: Identifiable, Hashable, Sendable {
+    let id: String
+    let slug: String
+    let title: String
+    let level: Int
+    let utf16Location: Int
 }
 
 struct MarkdownStyle: Sendable {
@@ -26,6 +37,7 @@ struct MarkdownStyle: Sendable {
 
 enum MarkdownPart: Sendable {
     case text(String, MarkdownStyle)
+    case heading(level: Int, title: String)
     case code(String, language: String?, line: Int)
     case image(MarkdownImage, MarkdownStyle)
     case table(columns: Int)
@@ -34,6 +46,24 @@ enum MarkdownPart: Sendable {
 }
 
 enum MarkdownDocument {
+    static func slug(for title: String, seen: inout [String: Int]) -> String {
+        var base = ""
+        var lastWasHyphen = true
+        for scalar in title.lowercased().unicodeScalars {
+            if CharacterSet.letters.contains(scalar) || CharacterSet.decimalDigits.contains(scalar) {
+                base.unicodeScalars.append(scalar)
+                lastWasHyphen = false
+            } else if !lastWasHyphen {
+                base.append("-")
+                lastWasHyphen = true
+            }
+        }
+        while base.hasSuffix("-") { base.removeLast() }
+        if base.isEmpty { base = "section" }
+        let count = seen[base, default: 0]
+        seen[base] = count + 1
+        return count == 0 ? base : "\(base)-\(count)"
+    }
     static func parse(_ source: String, kind: PreviewDocumentKind) async throws -> [MarkdownPart] {
         if kind == .mermaid { return [.code(source, language: "mermaid", line: 1)] }
         let task = Task.detached(priority: .userInitiated) {
@@ -63,7 +93,11 @@ enum MarkdownDocument {
         case is Strong: style.bold = true
         case is Emphasis: style.italic = true
         case is Strikethrough: style.strike = true
-        case let heading as Heading: style.heading = heading.level; suffix = "\n\n"
+        case let heading as Heading:
+            style.heading = heading.level
+            suffix = "\n\n"
+            let title = heading.plainText.trimmingCharacters(in: .whitespacesAndNewlines)
+            if !title.isEmpty { parts.append(.heading(level: heading.level, title: title)) }
         case is Paragraph: suffix = "\n\n"
         case is SoftBreak: parts.append(.text(" ", style)); return
         case is LineBreak: parts.append(.text("\n", style)); return

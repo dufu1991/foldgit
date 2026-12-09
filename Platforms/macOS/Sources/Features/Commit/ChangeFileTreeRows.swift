@@ -156,6 +156,7 @@ struct ChangeRowContext {
     /// Asks to discard the given unstaged paths; `nil` in the staged pane or while unavailable.
     var discard: (([String]) -> Void)?
     var discardChunk: ((FileDiff, Chunk) -> Void)?
+    var selectLines: ((FileDiff, Chunk, Bool) -> Void)? = nil
 
     /// A menu acts on the whole selection when the clicked row is part of it, otherwise on that row alone.
     func targets(for path: String) -> [String] {

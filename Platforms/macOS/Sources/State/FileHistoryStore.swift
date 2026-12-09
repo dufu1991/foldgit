@@ -27,10 +27,25 @@ enum RepositoryFileDetailMode: String {
     private(set) var directory: URL?
     private(set) var isActive = false
     private(set) var selectedPath: String?
+    var pendingLineJump: FileLineJumpRequest?
     private(set) var revealRequest: UUID?
     private(set) var selectedEntry: FileHistoryEntry?
     private(set) var entries: [FileHistoryEntry] = []
-    private(set) var rows: [ChangeFileTree.Row] = []
+    private(set) var rows: [ChangeFileTree.Row] = [] {
+        didSet {
+            rowByID = Dictionary(uniqueKeysWithValues: rows.map { ($0.id, $0) })
+            fileRowIDByPath = Dictionary(
+                rows.lazy.filter { !$0.isDirectory }.map { ($0.path, $0.id) },
+                uniquingKeysWith: { first, _ in first }
+            )
+        }
+    }
+    @ObservationIgnored private var rowByID: [ChangeFileTree.Row.ID: ChangeFileTree.Row] = [:]
+    @ObservationIgnored private var fileRowIDByPath: [String: ChangeFileTree.Row.ID] = [:]
+
+    func row(for id: ChangeFileTree.Row.ID) -> ChangeFileTree.Row? { rowByID[id] }
+    func rowID(forFilePath path: String) -> ChangeFileTree.Row.ID? { fileRowIDByPath[path] }
+    func containsFile(path: String) -> Bool { pathSet.contains(path) }
     private(set) var fileCount = 0
     private(set) var collapsedDirectories: Set<String> = []
     private(set) var searchText = ""
@@ -50,7 +65,10 @@ enum RepositoryFileDetailMode: String {
     @ObservationIgnored private(set) var historyTask: Task<Void, Never>?
     @ObservationIgnored private(set) var diffTask: Task<Void, Never>?
     @ObservationIgnored private(set) var treeTask: Task<Void, Never>?
-    private var paths: [String] = []
+    private var paths: [String] = [] {
+        didSet { pathSet = Set(paths) }
+    }
+    @ObservationIgnored private var pathSet: Set<String> = []
     private var tree = ChangeFileTree()
     private var head: String?
     private var hasSnapshot = false
@@ -190,7 +208,7 @@ enum RepositoryFileDetailMode: String {
                     recentPaths = []
                     hasHistory = false
                 }
-                if let selectedPath, !paths.contains(selectedPath), detailMode == .history { selectFile(nil) }
+                if let selectedPath, !pathSet.contains(selectedPath), detailMode == .history { selectFile(nil) }
                 else if selectedPath != nil && (changedHistory || (!hasHistory && !isLoadingHistory)) { loadHistory() }
                 else if diff == nil && !isLoadingDiff, let selectedEntry { selectCommit(selectedEntry) }
                 isLoadingFiles = false
@@ -203,14 +221,19 @@ enum RepositoryFileDetailMode: String {
         }
     }
 
-    func openFile(_ path: String, revealInTree: Bool = true) {
+    func openFile(_ path: String, line: Int? = nil, revealInTree: Bool = true) {
+        if let line {
+            pendingLineJump = FileLineJumpRequest(path: path, line: max(1, line))
+        } else if pendingLineJump?.path != path {
+            pendingLineJump = nil
+        }
         if detailMode == .history, selectedPath != path { selectFile(nil) }
         selectDetailMode(.content)
         guard revealInTree else {
             selectFile(path)
             return
         }
-        if rows.contains(where: { !$0.isDirectory && $0.path == path }) {
+        if fileRowIDByPath[path] != nil {
             selectFile(path)
             revealRequest = UUID()
         } else {
@@ -238,6 +261,7 @@ enum RepositoryFileDetailMode: String {
 
     func selectFile(_ path: String?) {
         guard selectedPath != path else { return }
+        if pendingLineJump?.path != path { pendingLineJump = nil }
         historyTask?.cancel()
         diffTask?.cancel()
         historyGeneration += 1
@@ -451,11 +475,4 @@ private extension GitRuntime {
         let value = try await session.run(GitHeadRevision(directory: session.directory))
         return value.isEmpty ? nil : value
     }
-}
-
-private struct GitHeadRevision: RepositoryCommand {
-    var directory: URL
-    var isReadOnly: Bool { true }
-    var arguments: [String] { ["git", "rev-parse", "--revs-only", "HEAD"] }
-    func parse(for output: String) -> String { output.trimmingCharacters(in: .whitespacesAndNewlines) }
 }

@@ -25,10 +25,15 @@ struct RevisionDocumentView: View {
             if let failure {
                 ContentUnavailableView { Label("Cannot Preview File", systemImage: "doc") } description: { Text(verbatim: failure) }
             } else if let document, let kind = PreviewDocumentKind(path: path) {
-                MarkdownPreview(document: document, kind: kind, location: .init(directory: directory, path: path, version: version)) {
-                    history.append(path)
-                    path = $0
-                }.id(document.id)
+                if kind == .svg {
+                    FileSVGPreviewView(document: document).id(document.id)
+                } else {
+                    MarkdownPreview(document: document, kind: kind, location: .init(directory: directory, path: path, version: version)) { targetPath, _ in
+                        guard PreviewDocumentKind(path: targetPath) != nil else { return }
+                        history.append(path)
+                        path = targetPath
+                    }.id(document.id)
+                }
             } else { ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity) }
         }
         .frame(minWidth: 480, idealWidth: 760, minHeight: 320, idealHeight: 560)

@@ -1,31 +1,40 @@
 import FoldGitCore
 import SwiftUI
 
+enum ImagePreviewBackground: String, CaseIterable, Identifiable {
+    case checkerboard, light, dark
+    var id: Self { self }
+}
+
 struct ImageDiffView: View {
     private let oldPath: String
     private let newPath: String
     private let oldVersion: GitFileVersion
     private let newVersion: GitFileVersion
     private let contentID: String
+    private let onShowSource: (() -> Void)?
 
-    init(fileDiff: FileDiff, context: DiffFileContext) {
+    init(fileDiff: FileDiff, context: DiffFileContext, onShowSource: (() -> Void)? = nil) {
         oldPath = fileDiff.fromFilePath
         newPath = fileDiff.toFilePath
         oldVersion = context.version(for: fileDiff, oldSide: true)
         newVersion = context.version(for: fileDiff, oldSide: false)
         contentID = fileDiff.raw
+        self.onShowSource = onShowSource
     }
 
-    init(untrackedPath: String) {
+    init(untrackedPath: String, onShowSource: (() -> Void)? = nil) {
         oldPath = untrackedPath
         newPath = untrackedPath
         oldVersion = .absent
         newVersion = .workingTree
         contentID = untrackedPath
+        self.onShowSource = onShowSource
     }
     @Environment(\.folder) private var folder
     @Environment(\.diffFileRefreshID) private var refreshID
     @AppStorage(PreferenceKey.diffLayout.rawValue) private var layout = DiffLayout.automatic
+    @AppStorage("imagePreviewBackground") private var previewBackground = ImagePreviewBackground.checkerboard
     @State private var viewportWidth: CGFloat = 0
     @State private var oldImage = DiffImageState.loading
     @State private var newImage = DiffImageState.loading
@@ -55,9 +64,11 @@ struct ImageDiffView: View {
             controls
             Divider()
             comparisonLayout {
-                ImageDiffColumn(title: "Before", state: oldImage, zoom: currentZoom, fitZoom: $oldFitZoom)
+                ImageDiffColumn(title: "Before", state: oldImage, zoom: currentZoom,
+                                background: previewBackground, fitZoom: $oldFitZoom, onShowSource: onShowSource)
                 Divider()
-                ImageDiffColumn(title: "After", state: newImage, zoom: currentZoom, fitZoom: $newFitZoom)
+                ImageDiffColumn(title: "After", state: newImage, zoom: currentZoom,
+                                background: previewBackground, fitZoom: $newFitZoom, onShowSource: onShowSource)
             }
         }
         .font(.system(.callout))
@@ -86,9 +97,19 @@ struct ImageDiffView: View {
                 Label("Image Comparison", systemImage: "photo.on.rectangle")
                     .foregroundStyle(.secondary)
                 Spacer(minLength: 12)
+                ImagePreviewBackgroundPicker(selection: $previewBackground)
                 zoomControls
             }
-            zoomControls.frame(maxWidth: .infinity, alignment: .trailing)
+            HStack(spacing: 8) {
+                ImagePreviewBackgroundPicker(selection: $previewBackground)
+                Spacer(minLength: 8)
+                zoomControls
+            }
+            VStack(alignment: .trailing, spacing: 8) {
+                ImagePreviewBackgroundPicker(selection: $previewBackground)
+                zoomControls
+            }
+            .frame(maxWidth: .infinity, alignment: .trailing)
         }
         .buttonStyle(.bordered)
         .controlSize(.small)
@@ -102,6 +123,7 @@ struct ImageDiffView: View {
 
 struct FileImagePreviewView: View {
     let image: DiffImage
+    @AppStorage("imagePreviewBackground") private var previewBackground = ImagePreviewBackground.checkerboard
     @State private var zoom: CGFloat?
     @State private var fitZoom: CGFloat = 1
 
@@ -111,21 +133,113 @@ struct FileImagePreviewView: View {
                 HStack {
                     ImagePreviewMetadata(image: image)
                     Spacer(minLength: 12)
+                    ImagePreviewBackgroundPicker(selection: $previewBackground)
                     ImagePreviewZoomControls(zoom: $zoom, fitZoom: fitZoom)
                 }
                 VStack(alignment: .leading, spacing: 8) {
                     ImagePreviewMetadata(image: image)
-                    ImagePreviewZoomControls(zoom: $zoom, fitZoom: fitZoom)
-                        .frame(maxWidth: .infinity, alignment: .trailing)
+                    HStack(spacing: 8) {
+                        Spacer(minLength: 0)
+                        ImagePreviewBackgroundPicker(selection: $previewBackground)
+                        ImagePreviewZoomControls(zoom: $zoom, fitZoom: fitZoom)
+                    }
                 }
             }
             .padding(10)
             Divider()
-            ImagePreviewCanvas(title: "Preview", state: .loaded(image), zoom: zoom, fitZoom: $fitZoom)
+            ImagePreviewCanvas(title: "Preview", state: .loaded(image), zoom: zoom,
+                               background: previewBackground, fitZoom: $fitZoom)
         }
         .font(.callout)
         .textSelection(.disabled)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+}
+
+struct FileSVGPreviewView: View {
+    let document: FileContentDocument
+    var onShowSource: (() -> Void)? = nil
+    @State private var state: DiffImageState = .loading
+
+    var body: some View {
+        VStack(spacing: 0) {
+            switch state {
+            case .loading:
+                ProgressView().controlSize(.small).frame(maxWidth: .infinity, maxHeight: .infinity)
+            case .loaded(let image):
+                FileImagePreviewView(image: image)
+            case .absent:
+                unavailableView(message: String(localized: "The SVG could not be rendered."))
+            case .failed(let message):
+                unavailableView(message: message)
+            }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .task(id: document.id) {
+            state = .loading
+            let result = await Self.decode(document)
+            guard !Task.isCancelled else { return }
+            state = result
+        }
+    }
+
+    static func decode(_ document: FileContentDocument) async -> DiffImageState {
+        let data = Data(document.text.utf8)
+        return await Task.detached(priority: .userInitiated) {
+            do {
+                try Task.checkCancellation()
+                return DiffImageState.loaded(try DiffImage.decodeSVG(data))
+            } catch is CancellationError {
+                return DiffImageState.loading
+            } catch {
+                return DiffImageState.failed(error.localizedDescription)
+            }
+        }.value
+    }
+
+    private func unavailableView(message: String) -> some View {
+        VStack(spacing: 10) {
+            Label("SVG Preview Unavailable", systemImage: "exclamationmark.triangle")
+                .font(.headline)
+            Text(verbatim: message)
+                .font(.callout)
+                .foregroundStyle(.secondary)
+                .multilineTextAlignment(.center)
+                .textSelection(.enabled)
+            if let onShowSource {
+                Button("Source Code", action: onShowSource)
+                    .buttonStyle(.bordered)
+                    .accessibilityIdentifier("svgFallbackSourceButton")
+            }
+        }
+        .padding()
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+}
+
+private struct ImagePreviewBackgroundPicker: View {
+    @Binding var selection: ImagePreviewBackground
+
+    var body: some View {
+        Picker("Preview Background", selection: $selection) {
+            Label("Checkerboard", systemImage: "checkerboard.rectangle")
+                .labelStyle(.iconOnly)
+                .help("Checkerboard")
+                .tag(ImagePreviewBackground.checkerboard)
+            Label("Light", systemImage: "sun.max")
+                .labelStyle(.iconOnly)
+                .help("Light")
+                .tag(ImagePreviewBackground.light)
+            Label("Dark", systemImage: "moon")
+                .labelStyle(.iconOnly)
+                .help("Dark")
+                .tag(ImagePreviewBackground.dark)
+        }
+        .pickerStyle(.segmented)
+        .labelsHidden()
+        .controlSize(.small)
+        .fixedSize()
+        .help("Preview Background")
     }
 }
 
@@ -170,7 +284,9 @@ private struct ImageDiffColumn: View {
     let title: LocalizedStringKey
     let state: DiffImageState
     let zoom: CGFloat?
+    let background: ImagePreviewBackground
     @Binding var fitZoom: CGFloat
+    var onShowSource: (() -> Void)? = nil
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -184,7 +300,8 @@ private struct ImageDiffColumn: View {
             .frame(maxWidth: .infinity, alignment: .topLeading)
             .frame(height: 80, alignment: .topLeading)
             Divider()
-            ImagePreviewCanvas(title: title, state: state, zoom: zoom, fitZoom: $fitZoom)
+            ImagePreviewCanvas(title: title, state: state, zoom: zoom,
+                               background: background, fitZoom: $fitZoom, onShowSource: onShowSource)
                 .frame(height: 300)
         }
         .frame(minWidth: 0, maxWidth: .infinity)
@@ -224,8 +341,17 @@ private struct ImagePreviewCanvas: View {
     let title: LocalizedStringKey
     let state: DiffImageState
     let zoom: CGFloat?
+    let background: ImagePreviewBackground
     @Binding var fitZoom: CGFloat
+    var onShowSource: (() -> Void)? = nil
     @Environment(\.displayScale) private var displayScale
+    @State private var vectorRender: (key: VectorRenderKey, image: CGImage)?
+
+    private struct VectorRenderKey: Hashable {
+        let imageID: ObjectIdentifier
+        let width: Int
+        let height: Int
+    }
 
     private var pixelSize: CGSize {
         if case .loaded(let image) = state {
@@ -237,7 +363,7 @@ private struct ImagePreviewCanvas: View {
     var body: some View {
         GeometryReader { geometry in
             ZStack {
-                ImageCheckerboard()
+                backdrop
                 switch state {
                 case .loaded(let image):
                     let scale = ImageDiffZoom.scale(
@@ -245,16 +371,32 @@ private struct ImagePreviewCanvas: View {
                         viewport: geometry.size, displayScale: displayScale, zoom: zoom)
                     let width = CGFloat(image.pixelWidth) * scale
                     let height = CGFloat(image.pixelHeight) * scale
+                    let targetPixels = image.isVector
+                        ? DiffImage.clampedSVGPixelSize(for: CGSize(width: ceil(width * displayScale), height: ceil(height * displayScale)))
+                        : (image.image.width, image.image.height)
+                    let renderKey = VectorRenderKey(imageID: ObjectIdentifier(image.image), width: targetPixels.0, height: targetPixels.1)
+                    let displayedImage = (image.isVector && vectorRender?.key == renderKey ? vectorRender?.image : nil) ?? image.image
                     ScrollView([.horizontal, .vertical]) {
-                        Image(decorative: image.image, scale: 1)
+                        Image(decorative: displayedImage, scale: 1)
                             .resizable()
-                            .interpolation(zoom.map { $0 > 1 } == true ? .none : .high)
+                            .interpolation(image.isVector || zoom.map { $0 > 1 } != true ? .high : .none)
                             .frame(width: width, height: height)
                             .padding(16)
                             .frame(minWidth: geometry.size.width, minHeight: geometry.size.height)
                     }
                     .defaultScrollAnchor(.center)
                     .accessibilityLabel(title)
+                    .task(id: renderKey) {
+                        guard image.isVector,
+                              targetPixels.0 > image.image.width || targetPixels.1 > image.image.height else {
+                            return
+                        }
+                        let rasterized = await Task.detached(priority: .userInitiated) {
+                            image.rasterize(pixelSize: CGSize(width: targetPixels.0, height: targetPixels.1))
+                        }.value
+                        guard !Task.isCancelled, let rasterized else { return }
+                        vectorRender = (renderKey, rasterized)
+                    }
                 case .loading:
                     ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
                 case .absent:
@@ -263,6 +405,11 @@ private struct ImagePreviewCanvas: View {
                     VStack(spacing: 8) {
                         Label("Image Preview Unavailable", systemImage: "exclamationmark.triangle")
                         Text(verbatim: message).font(.caption).textSelection(.enabled)
+                        if let onShowSource {
+                            Button("Source Code", action: onShowSource)
+                                .buttonStyle(.bordered)
+                                .controlSize(.small)
+                        }
                     }
                     .multilineTextAlignment(.center)
                     .foregroundStyle(.secondary)
@@ -277,6 +424,18 @@ private struct ImagePreviewCanvas: View {
             }
         }
         .background(Color(nsColor: .controlBackgroundColor))
+    }
+
+    @ViewBuilder
+    private var backdrop: some View {
+        switch background {
+        case .checkerboard:
+            ImageCheckerboard()
+        case .light:
+            Color.white
+        case .dark:
+            Color(white: 0.12)
+        }
     }
 
     private func placeholder(_ title: LocalizedStringKey, systemImage: String) -> some View {

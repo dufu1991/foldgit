@@ -31,7 +31,15 @@ public struct HistorySnapshot: Sendable {
         scope == .currentBranch ? headHash.map { [$0] } ?? [] : tips
     }
 
-    public static func read(in directory: URL) async throws -> Self {
+    public static func refDigest(in directory: URL) async throws -> String {
+        let output = try await GitRuntime.run(arguments: [
+            "git", "for-each-ref", "--format=%(refname)%00%(objectname)",
+            "refs/heads", "refs/remotes", "refs/tags",
+        ], currentDirectoryURL: directory, readOnly: true)
+        return output.standardOutput
+    }
+
+    public static func read(in directory: URL, scope: HistoryScope = .allCommits) async throws -> Self {
         async let headResult = GitRuntime.run(arguments: ["git", "rev-parse", "--revs-only", "HEAD"],
                                              currentDirectoryURL: directory, readOnly: true)
         async let branchResult = GitRuntime.run(GitCurrentBranch(directory: directory))
@@ -54,7 +62,11 @@ public struct HistorySnapshot: Sendable {
         let upstreamHash = upstream.flatMap { refs[$0] }
         let incomingRevisions = upstreamHash.map { [$0] + (headHash.map { ["^\($0)"] } ?? []) } ?? []
         let outgoingRevisions = headHash.flatMap { head in upstreamHash.map { [head, "^\($0)"] } } ?? []
-        async let outside = hashes(in: directory, revisions: headHash.map { tips + ["--not", $0] } ?? tips)
+        let hasOtherTips = !tips.isEmpty && !(headHash != nil && tips == [headHash!])
+        let outsideRevisions: [String] = (scope == .allCommits && hasOtherTips)
+            ? ["--branches", "--remotes", "--tags"] + (headHash.map { ["^\($0)"] } ?? [])
+            : []
+        async let outside = hashes(in: directory, revisions: outsideRevisions)
         async let incoming = hashes(in: directory, revisions: incomingRevisions)
         async let outgoing = hashes(in: directory, revisions: outgoingRevisions)
         let (outsideHashes, incomingHashes, outgoingHashes) = try await (outside, incoming, outgoing)

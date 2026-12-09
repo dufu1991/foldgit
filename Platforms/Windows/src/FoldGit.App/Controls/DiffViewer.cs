@@ -1,3 +1,4 @@
+using System.Text;
 using System.Text.RegularExpressions;
 using FoldGit.Core.Git;
 using FoldGit.Core.Resources;
@@ -23,6 +24,9 @@ public sealed class DiffViewer : UserControl
     private readonly ItemsRepeater files = new() { Layout = new StackLayout { Spacing = 8 }, VerticalAlignment = VerticalAlignment.Top };
     private readonly ScrollViewer scroll = new() { VerticalContentAlignment = VerticalAlignment.Top };
     private readonly Dictionary<string, bool> expansion = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, bool> svgPreview = new(StringComparer.Ordinal);
+    private enum PreviewBackground { Checkerboard, Light, Dark }
+    private PreviewBackground previewBackground = PreviewBackground.Checkerboard;
     private FileIconTheme? icons;
     public TextCatalog Text { get; set; } = new("automatic");
     public bool SideBySide { get; set; }
@@ -76,6 +80,12 @@ public sealed class DiffViewer : UserControl
         ToolTipService.SetToolTip(name, file.Path); Grid.SetColumn(name, 1); heading.Children.Add(name);
         var actions = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 4 };
         actions.Children.Add(new TextBlock { Text = $"+{file.Additions} −{file.Deletions}", VerticalAlignment = VerticalAlignment.Center });
+        Button? svgToggle = null;
+        if (IsSvgFile(file) && ReadImage is not null)
+        {
+            svgToggle = new Button { Content = Text.Get(svgPreview.GetValueOrDefault(file.Path) ? "Source Code" : "Preview") };
+            actions.Children.Add(svgToggle);
+        }
         if (StagingLabel is not null && StageFile is not null)
         {
             var stage = new Button { Content = StagingLabel };
@@ -91,12 +101,28 @@ public sealed class DiffViewer : UserControl
         void Populate()
         {
             if (expander.Content is not null) return;
+            if (IsSvgFile(file) && svgPreview.GetValueOrDefault(file.Path) && ReadImage is not null)
+            {
+                var backdrops = new List<Border>();
+                var panel = BuildPreviewHeader(backdrops);
+                expander.Content = panel;
+                _ = ExecuteAsync(() => LoadSvgImagesAsync(file, panel, backdrops, () =>
+                {
+                    svgPreview[file.Path] = false;
+                    if (svgToggle is not null) svgToggle.Content = Text.Get("Preview");
+                    expander.Content = null;
+                    Populate();
+                }));
+                return;
+            }
             if (file.Binary || IsImage(file.Path))
             {
-                var panel = new StackPanel { Spacing = 8 };
-                panel.Children.Add(new TextBlock { Text = Text.Get(file.Binary ? "Binary File" : "Image Comparison") });
+                var backdrops = new List<Border>();
+                var panel = file.Binary
+                    ? CreateBinaryPanel()
+                    : BuildPreviewHeader(backdrops);
                 expander.Content = panel;
-                if (IsImage(file.Path) && ReadImage is not null) _ = ExecuteAsync(() => LoadImagesAsync(file, panel));
+                if (IsImage(file.Path) && ReadImage is not null) _ = ExecuteAsync(() => LoadImagesAsync(file, panel, backdrops));
                 return;
             }
             if (file.Hunks.Length == 0)
@@ -126,6 +152,18 @@ public sealed class DiffViewer : UserControl
                 return item;
             });
             expander.Content = hunks;
+        }
+        if (svgToggle is not null)
+        {
+            svgToggle.Click += (_, _) =>
+            {
+                var next = !svgPreview.GetValueOrDefault(file.Path);
+                svgPreview[file.Path] = next;
+                svgToggle.Content = Text.Get(next ? "Source Code" : "Preview");
+                expander.IsExpanded = true;
+                expander.Content = null;
+                Populate();
+            };
         }
         expander.Expanding += (_, _) => { expansion[file.Path] = true; Populate(); };
         expander.Collapsed += (_, _) => { expansion[file.Path] = false; expander.Content = null; };
@@ -218,7 +256,77 @@ public sealed class DiffViewer : UserControl
         return Regex.Matches(text, "\\b(?:public|private|internal|class|struct|enum|interface|namespace|using|import|from|func|function|let|var|const|return|if|else|for|while|async|await|throw|try|catch|true|false|null|nil|def|fn|impl|self|this|new|static|export|default)\\b|\"(?:\\\\.|[^\"])*\"|'(?:\\\\.|[^'])*'|//.*$|#[^\\r\\n]*$", RegexOptions.CultureInvariant);
     }
     private static bool IsImage(string path) => new[] { ".png", ".jpg", ".jpeg", ".gif", ".bmp", ".webp", ".tif", ".tiff", ".ico" }.Contains(Path.GetExtension(path).ToLowerInvariant());
-    private async Task LoadImagesAsync(FileDiff file, StackPanel panel)
+    private static bool IsSvg(string path) => Path.GetExtension(path).Equals(".svg", StringComparison.OrdinalIgnoreCase);
+    private static bool IsSvgFile(FileDiff file) => IsSvg(file.Path) || (file.OldPath is not null && IsSvg(file.OldPath));
+
+    private StackPanel CreateBinaryPanel()
+    {
+        var panel = new StackPanel { Spacing = 8 };
+        panel.Children.Add(new TextBlock { Text = Text.Get("Binary File") });
+        return panel;
+    }
+
+    private StackPanel BuildPreviewHeader(List<Border> backdrops)
+    {
+        var panel = new StackPanel { Spacing = 8 };
+        var bar = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
+        bar.Children.Add(new TextBlock { Text = Text.Get("Image Comparison"), VerticalAlignment = VerticalAlignment.Center });
+        var backgroundLabel = new TextBlock { Text = Text.Get("Preview Background"), VerticalAlignment = VerticalAlignment.Center, Margin = new(8, 0, 0, 0) };
+        bar.Children.Add(backgroundLabel);
+        void AddBackgroundButton(string labelKey, PreviewBackground mode)
+        {
+            var button = new Button { Content = Text.Get(labelKey) };
+            button.Click += (_, _) =>
+            {
+                previewBackground = mode;
+                var brush = BackdropBrush();
+                foreach (var container in backdrops) container.Background = brush;
+            };
+            bar.Children.Add(button);
+        }
+        AddBackgroundButton("Checkerboard", PreviewBackground.Checkerboard);
+        AddBackgroundButton("Light", PreviewBackground.Light);
+        AddBackgroundButton("Dark", PreviewBackground.Dark);
+        panel.Children.Add(bar);
+        return panel;
+    }
+
+    private Brush BackdropBrush() => previewBackground switch
+    {
+        PreviewBackground.Light => new SolidColorBrush(Colors.White),
+        PreviewBackground.Dark => new SolidColorBrush(Color.FromArgb(255, 31, 31, 31)),
+        _ => new SolidColorBrush(ActualTheme == ElementTheme.Dark ? Color.FromArgb(255, 48, 48, 48) : Color.FromArgb(255, 238, 238, 238))
+    };
+
+    private Border WrapPreviewBackdrop(UIElement content, List<Border> backdrops)
+    {
+        var container = new Border
+        {
+            Background = BackdropBrush(),
+            CornerRadius = new CornerRadius(6),
+            Padding = new Thickness(12),
+            Child = content
+        };
+        backdrops.Add(container);
+        return container;
+    }
+
+    private static bool LooksLikeSvg(byte[] bytes)
+    {
+        string text;
+        if (bytes.Length >= 2 && bytes[0] == 0xFF && bytes[1] == 0xFE)
+            text = Encoding.Unicode.GetString(bytes, 2, bytes.Length - 2);
+        else if (bytes.Length >= 2 && bytes[0] == 0xFE && bytes[1] == 0xFF)
+            text = Encoding.BigEndianUnicode.GetString(bytes, 2, bytes.Length - 2);
+        else
+        {
+            var offset = bytes.Length >= 3 && bytes[0] == 0xEF && bytes[1] == 0xBB && bytes[2] == 0xBF ? 3 : 0;
+            text = Encoding.UTF8.GetString(bytes, offset, bytes.Length - offset);
+        }
+        return text.Contains("<svg", StringComparison.OrdinalIgnoreCase);
+    }
+
+    private async Task LoadImagesAsync(FileDiff file, StackPanel panel, List<Border> backdrops)
     {
         foreach (var oldSide in new[] { true, false })
         {
@@ -248,8 +356,100 @@ public sealed class DiffViewer : UserControl
             zoomIn.Click += (_, _) => Zoom(1.25); zoomOut.Click += (_, _) => Zoom(0.8);
             controls.Children.Add(fit); controls.Children.Add(actual); controls.Children.Add(zoomIn); controls.Children.Add(zoomOut); controls.Children.Add(new TextBlock { Text = $"{bitmap.PixelWidth} × {bitmap.PixelHeight}" });
             panel.Children.Add(controls);
-            panel.Children.Add(new ScrollViewer { Content = image, MaxHeight = 520, HorizontalScrollBarVisibility = ScrollBarVisibility.Auto });
+            var viewer = new ScrollViewer { Content = image, MaxHeight = 520, HorizontalScrollBarVisibility = ScrollBarVisibility.Auto };
+            panel.Children.Add(WrapPreviewBackdrop(viewer, backdrops));
         }
+    }
+
+    private async Task LoadSvgImagesAsync(FileDiff file, StackPanel panel, List<Border> backdrops, Action showSource)
+    {
+        const int maxSvgBytes = 10 * 1024 * 1024;
+        foreach (var oldSide in new[] { true, false })
+        {
+            panel.Children.Add(new TextBlock { Text = Text.Get(oldSide ? "Before" : "After") });
+            var bytes = await ReadImage!(file, oldSide);
+            if (bytes is null) { panel.Children.Add(new TextBlock { Text = Text.Get("No Image in This Version") }); continue; }
+            if (bytes.Length > maxSvgBytes)
+            {
+                AddSvgFallback(panel, Text.Get("The image is too large to preview."), showSource);
+                continue;
+            }
+            if (!LooksLikeSvg(bytes))
+            {
+                AddSvgFallback(panel, Text.Get("SVG Preview Unavailable"), showSource);
+                continue;
+            }
+            using var stream = new InMemoryRandomAccessStream();
+            using (var writer = new DataWriter(stream.GetOutputStreamAt(0))) { writer.WriteBytes(bytes); await writer.StoreAsync(); }
+            stream.Seek(0);
+            var svg = new SvgImageSource();
+            var status = await svg.SetSourceAsync(stream);
+            if (status != SvgImageSourceLoadStatus.Success)
+            {
+                AddSvgFallback(panel, Text.Get("SVG Preview Unavailable"), showSource);
+                continue;
+            }
+            var image = new Image { Source = svg, Stretch = Stretch.Uniform, MaxHeight = 500 };
+            var controls = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
+            var fit = new Button { Content = Text.Get("Fit") };
+            fit.Click += (_, _) =>
+            {
+                image.Stretch = Stretch.Uniform;
+                image.Width = double.NaN;
+                image.Height = double.NaN;
+                svg.RasterizePixelWidth = double.NaN;
+                svg.RasterizePixelHeight = double.NaN;
+            };
+            var actual = new Button { Content = Text.Get("Actual Size") };
+            actual.Click += (_, _) =>
+            {
+                image.Stretch = Stretch.Uniform;
+                var width = image.ActualWidth > 0 ? image.ActualWidth : 240;
+                var height = image.ActualHeight > 0 ? image.ActualHeight : width;
+                image.Width = width;
+                image.Height = height;
+                svg.RasterizePixelWidth = Math.Clamp(width, 16, 4096);
+                svg.RasterizePixelHeight = Math.Clamp(height, 16, 4096);
+            };
+            var zoomIn = new Button { Content = "+" }; AutomationProperties.SetName(zoomIn, Text.Get("Zoom In"));
+            var zoomOut = new Button { Content = "−" }; AutomationProperties.SetName(zoomOut, Text.Get("Zoom Out"));
+            void Zoom(double factor)
+            {
+                var currentWidth = !double.IsNaN(image.Width) && image.Width > 0
+                    ? image.Width
+                    : image.ActualWidth > 0 ? image.ActualWidth : 240;
+                var currentHeight = !double.IsNaN(image.Height) && image.Height > 0
+                    ? image.Height
+                    : image.ActualHeight > 0 ? image.ActualHeight : currentWidth;
+                var nextWidth = Math.Clamp(currentWidth * factor, 16, 4096);
+                var nextHeight = Math.Clamp(nextWidth * (currentHeight / Math.Max(1, currentWidth)), 16, 4096);
+                image.Stretch = Stretch.Uniform;
+                image.Width = nextWidth;
+                image.Height = nextHeight;
+                svg.RasterizePixelWidth = nextWidth;
+                svg.RasterizePixelHeight = nextHeight;
+            }
+            zoomIn.Click += (_, _) => Zoom(1.25);
+            zoomOut.Click += (_, _) => Zoom(0.8);
+            controls.Children.Add(fit);
+            controls.Children.Add(actual);
+            controls.Children.Add(zoomIn);
+            controls.Children.Add(zoomOut);
+            controls.Children.Add(new TextBlock { Text = $"{bytes.Length} B · SVG", VerticalAlignment = VerticalAlignment.Center });
+            panel.Children.Add(controls);
+            var viewer = new ScrollViewer { Content = image, MaxHeight = 520, HorizontalScrollBarVisibility = ScrollBarVisibility.Auto };
+            panel.Children.Add(WrapPreviewBackdrop(viewer, backdrops));
+        }
+    }
+
+    private void AddSvgFallback(StackPanel panel, string message, Action showSource)
+    {
+        var row = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
+        row.Children.Add(new TextBlock { Text = message, VerticalAlignment = VerticalAlignment.Center });
+        var sourceButton = new Button { Content = Text.Get("Source Code") };
+        sourceButton.Click += (_, _) => showSource();
+        row.Children.Add(sourceButton);
+        panel.Children.Add(row);
     }
     private async Task ExecuteAsync(Func<Task> action)
     {

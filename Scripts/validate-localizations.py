@@ -22,7 +22,7 @@ PLURALS = {
 }
 
 
-def validate(extracted_directory):
+def validate(extracted_directory, check_unused=False):
     errors = []
     catalogs = {path.stem: json.loads(path.read_text(encoding="utf-8")) for path in CATALOGS.glob("*.json")}
     if set(catalogs) != set(PLURALS):
@@ -63,12 +63,25 @@ def validate(extracted_directory):
         extracted_files = list(extracted_directory.rglob("*.stringsdata"))
         if not extracted_files:
             errors.append("No compiler-extracted .stringsdata files found")
+        extracted_keys = set()
         for path in extracted_files:
             data = json.loads(path.read_text(encoding="utf-8"))
             for item in data.get("tables", {}).get("Localizable", []):
                 key = item["key"]
+                extracted_keys.add(key)
                 if any(character.isalpha() for character in key) and key not in strings:
                     errors.append(f"{path.stem}: untranslated source key {key!r}")
+        if check_unused and extracted_files:
+            other_dirs = [ROOT / "Platforms/Windows/src", ROOT / "Shared/Sources", ROOT / "Scripts"]
+            other_corpus = "\n".join(
+                p.read_text(errors="ignore")
+                for d in other_dirs if d.exists()
+                for p in d.rglob("*")
+                if p.is_file() and p.suffix in {".swift", ".cs", ".xaml", ".py"}
+            )
+            for key in sorted(source["strings"]):
+                if key not in extracted_keys and key not in other_corpus and json.dumps(key)[1:-1] not in other_corpus:
+                    errors.append(f"en: unused localization key {key!r}")
     for error in sorted(set(errors)):
         print(error)
     if errors:
@@ -79,5 +92,6 @@ def validate(extracted_directory):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--extracted-directory", type=Path)
+    parser.add_argument("--check-unused", action="store_true")
     arguments = parser.parse_args()
-    validate(arguments.extracted_directory)
+    validate(arguments.extracted_directory, check_unused=arguments.check_unused)

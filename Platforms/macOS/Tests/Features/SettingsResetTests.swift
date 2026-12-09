@@ -39,7 +39,7 @@ struct SettingsResetTests {
                 PreferenceKey.folderBeforeLogicalGroups.rawValue: Data("original groups".utf8),
                 PreferenceKey.repositoryDisplayNames.rawValue: Data("custom names".utf8),
                 PreferenceKey.sidebarDates.rawValue: Data("usage dates".utf8),
-                PreferenceKey.searchTokenHisrtory.rawValue: Data("search history".utf8),
+                "searchTokenHisrtory": Data("search history".utf8),
                 PreferenceKey.lastSelectedRepository.rawValue: "/projects/FoldGit",
                 PreferenceKey.openInRecentApplications.rawValue: ["com.example.Editor"],
                 "foldgit.preferences.imported.v1": true,

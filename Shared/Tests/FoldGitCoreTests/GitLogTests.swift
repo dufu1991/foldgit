@@ -66,6 +66,8 @@ struct GitLogTests {
         try await repository.git(["stash", "push", "-m", "hidden stash"])
         let stash = try await repository.git(["rev-parse", "refs/stash"])
         let snapshot = try await HistorySnapshot.read(in: repository.url)
+        let currentBranchSnapshot = try await HistorySnapshot.read(in: repository.url, scope: .currentBranch)
+        #expect(currentBranchSnapshot.outsideCurrentBranch.isEmpty)
         let current = try await GitRuntime.run(GitLog(directory: repository.url, revisionRange: snapshot.revisions(for: .currentBranch)))
         let all = try await GitRuntime.run(GitLog(directory: repository.url, revisionRange: snapshot.revisions(for: .allCommits)))
         #expect(current.count == 2)

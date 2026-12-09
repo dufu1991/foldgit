@@ -9,25 +9,41 @@ struct FileDiffsView: View {
     var layout = ChangeFileLayout.list
     var tree = ChangeFileTree()
     var collapsedDirectories: Binding<Set<String>> = .constant([])
+    var filterQuery = ""
 
     var body: some View {
         let index = ExpandableFileDiffIndex(expandableFileDiffs)
+        let trimmedQuery = filterQuery.trimmingCharacters(in: .whitespacesAndNewlines)
+        let filteredFiles = trimmedQuery.isEmpty
+            ? index.files
+            : index.files.filter { $0.model.matchesFilter(trimmedQuery) }
+        let activeTree = trimmedQuery.isEmpty ? tree : ChangeFileTree(fileDiffs: filteredFiles.map(\.model))
         VStack(alignment: .leading, spacing: 0) {
-            if layout == .tree {
-                ChangeFileTreeRows(tree: tree, collapsedDirectories: collapsedDirectories,
+            if !trimmedQuery.isEmpty && filteredFiles.isEmpty && !expandableFileDiffs.isEmpty {
+                ContentUnavailableView {
+                    Label("No Matching Diffs", systemImage: "line.3.horizontal.decrease.circle")
+                } description: {
+                    Text("No changed files or patch lines match your filter.")
+                }
+                .padding(.vertical, 32)
+            } else if layout == .tree {
+                ChangeFileTreeRows(tree: activeTree, collapsedDirectories: collapsedDirectories,
                                    showsDirectoryActions: false) { row in
                     if let id = row.fileID, let offset = index.offset(of: id) {
                         fileView(index.files[offset], sourceIndex: offset, treeDepth: row.depth)
                     }
                 }
             } else {
-                ForEach(Array(index.files.enumerated()), id: \.element.model.id) { offset, file in
+                ForEach(filteredFiles, id: \.model.id) { file in
+                    let offset = index.offset(of: file.model.id) ?? 0
                     fileView(file, sourceIndex: offset)
                 }
             }
         }
         .environment(\.diffViewportWidth, viewportWidth)
-        .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { viewportWidth = $0 }
+        .onGeometryChange(for: CGFloat.self) { floor($0.size.width) } action: { newWidth in
+            if abs(newWidth - viewportWidth) >= 1 { viewportWidth = newWidth }
+        }
         .onChange(of: expandAllFilesID) { _, _ in
             expandableFileDiffs = expandableFileDiffs.settingExpansion(true)
         }
@@ -41,6 +57,13 @@ struct FileDiffsView: View {
     private func fileView(_ original: ExpandableModel<FileDiff>, sourceIndex: Int, treeDepth: Int? = nil) -> some View {
         FileDiffView(expandableFileDiff: $expandableFileDiffs.element(original, near: sourceIndex), treeDepth: treeDepth)
             .padding(.top, 2)
+    }
+}
+
+extension FileDiff {
+    func matchesFilter(_ query: String) -> Bool {
+        if changeTreePath.localizedCaseInsensitiveContains(query) { return true }
+        return chunks.contains { $0.raw.localizedCaseInsensitiveContains(query) }
     }
 }
 

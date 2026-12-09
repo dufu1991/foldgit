@@ -38,10 +38,72 @@ struct SidebarOrganizationTests {
         #expect(projection.entries == original)
         projection.sort = .name
         #expect(projection.entries == [other, two, ten])
+        #expect(projection.reorderingEntry(two.identity, action: .first) == nil)
         projection.ascending = false
         #expect(projection.entries == [ten, two, other])
         projection.sort = .manual
         #expect(projection.entries == original)
+    }
+
+    @Test func manualOrderMovesTopLevelRepositoriesAndGroupsBetweenRows() {
+        let group = WorkspaceEntry.group(name: "Work", repositories: [web, api])
+        let empty = WorkspaceEntry.group(name: "Empty")
+        var projection = SidebarOrganization(folders: [group, other, empty], names: RepositoryDisplayNames())
+
+        #expect(projection.reorderingEntry(group.identity, action: .down) == [other, group, empty])
+        #expect(projection.reorderingEntry(other.identity, action: .down) == [group, empty, other])
+        #expect(projection.reorderingEntry(empty.identity, action: .up) == [group, empty, other])
+        #expect(projection.reorderingEntry(empty.identity, action: .first) == [empty, group, other])
+        #expect(projection.reorderingEntry(group.identity, action: .last) == [other, empty, group])
+        #expect(projection.reorderingEntry(group.identity, action: .up) == nil)
+        #expect(projection.reorderingEntry(group.identity, action: .first) == nil)
+        #expect(projection.reorderingEntry(empty.identity, action: .down) == nil)
+        #expect(projection.reorderingEntry(empty.identity, action: .last) == nil)
+
+        projection.query = "Empty"
+        #expect(projection.entries == [empty])
+        #expect(projection.reorderingEntry(empty.identity, action: .first) == nil)
+    }
+
+    @Test func manualOrderMovesGroupedRepositoriesWithinTheirActivitySection() {
+        let docs = WorkspaceEntry(url: URL(fileURLWithPath: "/projects/work/docs"))
+        let service = WorkspaceEntry(url: URL(fileURLWithPath: "/projects/work/service"))
+        let demo = WorkspaceEntry(url: URL(fileURLWithPath: "/projects/work/demo"))
+        var group = WorkspaceEntry.group(name: "Work", repositories: [api, web, other, docs, service, demo])
+        group.setInfrequent(true, repository: web)
+        group.setInfrequent(true, repository: docs)
+        group.setInfrequent(true, repository: demo)
+        let projection = SidebarOrganization(folders: [group], names: RepositoryDisplayNames())
+
+        var activeMoved = group
+        activeMoved.children = [other, web, api, docs, service, demo]
+        #expect(projection.reorderingEntry(api.identity, action: .down) == [activeMoved])
+        activeMoved.children = [other, web, service, docs, api, demo]
+        #expect(projection.reorderingEntry(api.identity, action: .last) == [activeMoved])
+
+        var inactiveMoved = group
+        inactiveMoved.children = [api, docs, other, web, service, demo]
+        #expect(projection.reorderingEntry(docs.identity, action: .up) == [inactiveMoved])
+        inactiveMoved.children = [api, demo, other, web, service, docs]
+        #expect(projection.reorderingEntry(demo.identity, action: .first) == [inactiveMoved])
+        #expect(projection.reorderingEntry(web.identity, action: .up) == nil)
+        #expect(projection.reorderingEntry(service.identity, action: .down) == nil)
+
+        // Canonical identity matching: non-canonical infrequent URLs still classify the child as inactive.
+        let nonCanonicalWebURL = URL(fileURLWithPath: "/projects/work/web/../web")
+        let canonicalGroup = WorkspaceEntry(
+            url: group.url,
+            children: [api, web, other, docs],
+            infrequentRepositoryURLs: [nonCanonicalWebURL, docs.url]
+        )
+        let empty = WorkspaceEntry.group(name: "Empty")
+        let canonicalProjection = SidebarOrganization(folders: [canonicalGroup, empty], names: RepositoryDisplayNames())
+        #expect(canonicalProjection.manualPosition(for: web.identity)?.indices == [1, 3])
+        #expect(canonicalProjection.manualPosition(for: api.identity)?.indices == [0, 2])
+        #expect(canonicalProjection.manualPosition(for: empty.identity)?.indices == [0, 1])
+        #expect(canonicalProjection.manualPositions[web.identity]?.indices == [1, 3])
+        #expect(canonicalProjection.manualPosition(for: URL(fileURLWithPath: "/missing")) == nil)
+        #expect(canonicalProjection.reorderingEntry(web.identity, action: .down) != nil)
     }
 
     @Test func dateSortsUseLatestChildDateStableTiesAndUnknownDatesLast() {

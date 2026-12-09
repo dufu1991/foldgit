@@ -411,6 +411,8 @@ struct ProjectSidebarView: View {
             .accessibilityValue(isExpanded.wrappedValue ? Text("Expanded") : Text("Collapsed"))
             .accessibilityIdentifier("sidebarGroupDisclosure-" + folder.identity.absoluteString)
             .contextMenu {
+                reorderMenu(for: folder.identity, context: context)
+                Divider()
                 Button("Rename Group", systemImage: "pencil") { groupToRename = GroupNamingTarget(group: folder) }
                 Button("Manage Repositories", systemImage: "folder.badge.gearshape") {
                     // Use the complete saved membership even when the sidebar is filtered.
@@ -604,7 +606,11 @@ struct ProjectSidebarView: View {
                     repositoryToName = RepositoryNamingTarget(repository: folder)
                 }
                 Divider()
-                if isSaved { groupingActions(for: [folder], organization: context.organization); Divider() }
+                if isSaved {
+                    reorderMenu(for: folder.identity, context: context)
+                    groupingActions(for: [folder], organization: context.organization)
+                    Divider()
+                }
                 if globalShowWorktreeInformation {
                     worktreeEnableToggle(for: folder)
                     if showWorktreeInformation {
@@ -733,6 +739,23 @@ struct ProjectSidebarView: View {
     private func actionRepositories(clicked: WorkspaceEntry? = nil) -> [WorkspaceEntry] {
         if let clicked, !selectedRepositories.contains(clicked.url) { return [clicked] }
         return WorkspaceGroups.uniqueRepositories(folders).filter { selectedRepositories.contains($0.url) }
+    }
+
+    private func reorderMenu(for identity: URL, context: SidebarRowContext) -> some View {
+        let position = context.manualPositions[identity]
+        return Menu {
+            ForEach(SidebarOrganization.ReorderAction.allCases, id: \.self) { action in
+                Button(action.title, systemImage: action.symbol) {
+                    if let updated = organization.reorderingEntry(identity, action: action) {
+                        updateFoldersUndoably(updated, actionName: action.title)
+                    }
+                }
+                .disabled(position?.insertionIndex(for: action) == nil)
+            }
+        } label: {
+            Label("Reorder", systemImage: "arrow.up.arrow.down")
+        }
+        .disabled(position == nil)
     }
 
     @ViewBuilder

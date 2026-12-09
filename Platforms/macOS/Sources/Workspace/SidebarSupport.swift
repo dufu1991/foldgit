@@ -88,10 +88,12 @@ struct GroupNamingTarget: Identifiable {
 struct SidebarRowContext {
     let organization: SidebarOrganization
     let savedOrder: [URL: Int]
+    let manualPositions: [URL: SidebarOrganization.Position]
 
     init(organization: SidebarOrganization, saved: [WorkspaceEntry]) {
         self.organization = organization
         savedOrder = Dictionary(saved.enumerated().map { ($0.element.identity, $0.offset) }, uniquingKeysWith: min)
+        manualPositions = organization.manualPositions
     }
 }
 

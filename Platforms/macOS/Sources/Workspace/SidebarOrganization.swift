@@ -32,6 +32,54 @@ struct SidebarDates: Codable, Equatable {
 
 /// A projection keeps filtering and automatic sorting separate from the saved manual order.
 struct SidebarOrganization {
+    enum ReorderAction: CaseIterable, Hashable {
+        case up, down, first, last
+
+        var title: String {
+            switch self {
+            case .up: String(localized: "Move Up")
+            case .down: String(localized: "Move Down")
+            case .first: String(localized: "Move to First Position")
+            case .last: String(localized: "Move to Last Position")
+            }
+        }
+
+        var symbol: String {
+            switch self {
+            case .up: "arrow.up"
+            case .down: "arrow.down"
+            case .first: "arrow.up.to.line"
+            case .last: "arrow.down.to.line"
+            }
+        }
+    }
+
+    struct Position {
+        let groupIndex: Int?
+        let indices: [Int]
+        let offset: Int
+
+        // The insertion index uses the sibling order before the current row is removed.
+        func insertionIndex(for action: ReorderAction) -> Int? {
+            switch action {
+            case .up: offset > 0 ? offset - 1 : nil
+            case .down: offset + 1 < indices.count ? offset + 2 : nil
+            case .first: offset > 0 ? 0 : nil
+            case .last: offset + 1 < indices.count ? indices.count : nil
+            }
+        }
+
+        func reordering(_ entries: [WorkspaceEntry], to insertionIndex: Int) -> [WorkspaceEntry] {
+            let siblings = indices.map { entries[$0] }
+            let reordered = siblings.movingElements(at: [offset], to: insertionIndex)
+            var updated = entries
+            for (index, entry) in zip(indices, reordered) {
+                updated[index] = entry
+            }
+            return updated
+        }
+    }
+
     let folders: [WorkspaceEntry]
     let names: RepositoryDisplayNames
     var query = ""
@@ -42,6 +90,74 @@ struct SidebarOrganization {
     var worktrees: [URL: [GitWorktree]] = [:]
 
     var isSearching: Bool { !query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
+
+    var manualPositions: [URL: Position] {
+        guard sort == .manual, !isSearching else { return [:] }
+        var positions: [URL: Position] = [:]
+
+        func record(_ indices: [Int], in entries: [WorkspaceEntry], groupIndex: Int? = nil) {
+            guard indices.count > 1 else { return }
+            for (offset, index) in indices.enumerated() {
+                positions[entries[index].identity] = Position(groupIndex: groupIndex, indices: indices, offset: offset)
+            }
+        }
+
+        record(Array(folders.indices), in: folders)
+        for (groupIndex, group) in folders.enumerated() {
+            guard let children = group.children, children.count > 1 else { continue }
+            let (active, inactive) = Self.activityIndices(in: group, children: children)
+            record(active, in: children, groupIndex: groupIndex)
+            record(inactive, in: children, groupIndex: groupIndex)
+        }
+        return positions
+    }
+
+    func manualPosition(for identity: URL) -> Position? {
+        guard sort == .manual, !isSearching else { return nil }
+        if folders.count > 1, let offset = folders.firstIndex(where: { $0.identity == identity }) {
+            return Position(groupIndex: nil, indices: Array(folders.indices), offset: offset)
+        }
+        for (groupIndex, group) in folders.enumerated() {
+            guard let children = group.children, children.count > 1 else { continue }
+            let (active, inactive) = Self.activityIndices(in: group, children: children)
+            if active.count > 1, let offset = active.firstIndex(where: { children[$0].identity == identity }) {
+                return Position(groupIndex: groupIndex, indices: active, offset: offset)
+            }
+            if inactive.count > 1, let offset = inactive.firstIndex(where: { children[$0].identity == identity }) {
+                return Position(groupIndex: groupIndex, indices: inactive, offset: offset)
+            }
+        }
+        return nil
+    }
+
+    func reorderingEntry(_ identity: URL, action: ReorderAction) -> [WorkspaceEntry]? {
+        guard let position = manualPosition(for: identity), let insertionIndex = position.insertionIndex(for: action) else { return nil }
+        guard let groupIndex = position.groupIndex else {
+            return position.reordering(folders, to: insertionIndex)
+        }
+        guard let children = folders[groupIndex].children else { return nil }
+        var updated = folders
+        updated[groupIndex].children = position.reordering(children, to: insertionIndex)
+        return updated
+    }
+
+    private static func activityIndices(in group: WorkspaceEntry, children: [WorkspaceEntry]) -> (active: [Int], inactive: [Int]) {
+        guard let urls = group.infrequentRepositoryURLs, !urls.isEmpty else {
+            return (Array(children.indices), [])
+        }
+        let inactiveIDs = Set(urls.map { WorkspaceEntry(url: $0).identity })
+        var active: [Int] = []
+        var inactive: [Int] = []
+        active.reserveCapacity(children.count)
+        for (index, child) in children.enumerated() {
+            if inactiveIDs.contains(child.identity) {
+                inactive.append(index)
+            } else {
+                active.append(index)
+            }
+        }
+        return (active, inactive)
+    }
 
     var entries: [WorkspaceEntry] {
         guard isSearching else { return sorted(folders) }

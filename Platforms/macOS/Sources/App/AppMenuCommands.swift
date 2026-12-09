@@ -103,6 +103,7 @@ struct MenuActions {
 
 struct WorkspaceMenuContext {
     var actions: MenuActions
+    var browseMode: RepositoryBrowseMode?
     var recentRepositories: [WorkspaceEntry]
     var openRecent: @MainActor (URL) -> Void
 }
@@ -115,7 +116,6 @@ struct RepositoryMenuContext {
     var applications: [OpenInApplication]
     var openApplication: @MainActor (OpenInApplication) -> Void
     var isOpeningApplication: Bool
-    var browseMode: RepositoryBrowseMode = .commits
 }
 
 private struct WorkspaceMenuKey: FocusedValueKey { typealias Value = WorkspaceMenuContext }
@@ -202,8 +202,8 @@ struct AppMenuCommands: Commands {
             command("Log", .toggleCommandLog)
         }
         CommandGroup(before: .toolbar) {
-            browseModeToggle("Commit View", .commits, .commitView)
-            browseModeToggle("Directory View", .files, .directoryView)
+            browseModeToggle(.commits, .commitView)
+            browseModeToggle(.files, .directoryView)
             Divider()
             Toggle("Commit Graph", isOn: $showGraph).disabled(repository == nil)
             command("Uncommitted Changes", .showChanges)
@@ -327,11 +327,13 @@ struct AppMenuCommands: Commands {
     }
 
     /// Checked like a picker, but each mode keeps its own key equivalent.
-    private func browseModeToggle(_ title: LocalizedStringKey, _ mode: RepositoryBrowseMode, _ action: MenuCommand) -> some View {
-        let toggle = Toggle(title, isOn: Binding(
-            get: { repository?.browseMode == mode },
+    private func browseModeToggle(_ mode: RepositoryBrowseMode, _ action: MenuCommand) -> some View {
+        let toggle = Toggle(isOn: Binding(
+            get: { workspace?.browseMode == mode },
             set: { if $0 { handler(action)?() } }
-        ))
+        )) {
+            Text(mode.titleResource)
+        }
         .disabled(handler(action) == nil)
         .accessibilityIdentifier("menu-\(action.rawValue)")
         return Group {
@@ -384,8 +386,8 @@ struct KeyboardShortcutsView: View {
                 shortcut("Copy Commit Hash", .copyCommitHash)
             }
             Section("View") {
-                shortcut("Commit View", .commitView)
-                shortcut("Directory View", .directoryView)
+                shortcut("Git View", .commitView)
+                shortcut("Source View", .directoryView)
                 shortcut("Search Commits", .searchCommits)
                 shortcut("Uncommitted Changes", .showChanges)
                 shortcut("Jump to HEAD", .revealHead)

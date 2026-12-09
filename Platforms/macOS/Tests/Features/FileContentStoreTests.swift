@@ -11,7 +11,7 @@ struct FileContentStoreTests {
         let untrackedPath = "New Folder/untracked.txt"
         try repository.write(untrackedPath, "untracked\n")
         var openedPaths: [String] = []
-        let open = OpenWorkspaceFileAction(directory: repository.url) { openedPaths.append($0) }
+        let open = OpenWorkspaceFileAction(directory: repository.url) { path, _ in openedPaths.append(path) }
 
         for path in ["example.swift", untrackedPath] {
             #expect(open(path))
@@ -36,7 +36,7 @@ struct FileContentStoreTests {
         if !tracked { try repository.write(path, "untracked\n") }
         let store = FileHistoryStore()
         defer { store.deactivate() }
-        let open = OpenWorkspaceFileAction(directory: repository.url) { path in
+        let open = OpenWorkspaceFileAction(directory: repository.url) { path, _ in
             store.activate(in: repository.url)
             store.selectDetailMode(.content)
             store.revealFile(path)

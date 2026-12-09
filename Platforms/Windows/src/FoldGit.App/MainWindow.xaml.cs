@@ -34,6 +34,7 @@ public sealed partial class MainWindow : Window
     private string[] historySelection = [];
     private readonly ListView TagList = new();
     private readonly ListView StashList = new();
+    private const string RepositoryGroupDragFormat = "FoldGit.RepositoryGroups";
     private string[] draggedRepositories = [];
     private readonly SemaphoreSlim dialogs = new(1, 1);
     private readonly Microsoft.UI.Dispatching.DispatcherQueueTimer commitTimeTimer;
@@ -550,8 +551,13 @@ public sealed partial class MainWindow : Window
     private void UnstagedRightTapped(object sender, RightTappedRoutedEventArgs args) => FileMenu(UnstagedList, false, args);
     private void RepositoryDragStarting(object sender, DragItemsStartingEventArgs args)
     {
-        draggedRepositories = args.Items.OfType<RepositoryRow>().Where(row => !row.Group).Select(row => row.Id).ToArray();
-        args.Data.SetText(string.Join('\n', draggedRepositories)); args.Data.RequestedOperation = DataPackageOperation.Move;
+        var rows = args.Items.OfType<RepositoryRow>().ToArray();
+        draggedRepositories = rows.Where(row => !row.Group).Select(row => row.Id).ToArray();
+        if (draggedRepositories.Length > 0)
+            args.Data.SetText(string.Join('\n', draggedRepositories));
+        else if (rows.Length > 0)
+            args.Data.SetData(RepositoryGroupDragFormat, string.Join('\n', rows.Select(row => row.Id)));
+        args.Data.RequestedOperation = DataPackageOperation.Move;
     }
     private void RepositoryDragOver(object sender, DragEventArgs args) => args.AcceptedOperation = args.DataView.Contains(StandardDataFormats.StorageItems) ? DataPackageOperation.Copy : DataPackageOperation.Move;
     private async void RepositoryDrop(object sender, DragEventArgs args) => await Model.RunAsync(async () =>
@@ -561,13 +567,35 @@ public sealed partial class MainWindow : Window
         {
             if (args.DataView.Contains(StandardDataFormats.StorageItems))
                 foreach (var item in await args.DataView.GetStorageItemsAsync()) { if (item is StorageFolder) await Model.ImportAsync(item.Path); }
+            else if (args.DataView.Contains(RepositoryGroupDragFormat))
+            {
+                var row = (args.OriginalSource as FrameworkElement)?.DataContext as RepositoryRow;
+                var container = row is { Group: true } ? RepositoryList.ContainerFromItem(row) as FrameworkElement : null;
+                var before = container is not null && args.GetPosition(container).Y < container.ActualHeight / 2;
+                if (await args.DataView.GetDataAsync(RepositoryGroupDragFormat) is not string ids) return;
+                var workspace = Model.Settings.Workspace;
+                var groupId = row is { Group: true } ? row.Id : workspace.Repositories.FirstOrDefault(repository => repository.Id == row?.Id)?.GroupId;
+                var target = Array.FindIndex(workspace.Groups, group => group.Id == groupId);
+                var destination = target < 0 ? workspace.Groups.Length : target + (before ? 0 : 1);
+                var updated = workspace.MoveGroups(ids.Split('\n'), destination);
+                if (!updated.Groups.SequenceEqual(workspace.Groups))
+                    await Model.UpdateSettingsAsync(Model.Settings with { Workspace = updated });
+            }
             else if (draggedRepositories.Length > 0)
             {
                 var row = (args.OriginalSource as FrameworkElement)?.DataContext as RepositoryRow;
                 var workspace = Model.Settings.Workspace;
-                if (row is { Group: true }) workspace = workspace with { Repositories = workspace.Repositories.Select(repository => draggedRepositories.Contains(repository.Id) ? repository with { GroupId = row.Id } : repository).ToArray() };
-                else workspace = workspace.Move(draggedRepositories, row is null ? workspace.Repositories.Length : Array.FindIndex(workspace.Repositories, repository => repository.Id == row.Id));
-                await Model.UpdateSettingsAsync(Model.Settings with { Workspace = workspace });
+                var updated = row is { Group: true } ? workspace.MoveToGroup(draggedRepositories, row.Id) : workspace;
+                if (row is not { Group: true })
+                {
+                    var targetIndex = row is null ? -1 : Array.FindIndex(workspace.Repositories, repository => repository.Id == row.Id);
+                    if (targetIndex >= 0 && workspace.Repositories[targetIndex] is { GroupId: { } groupId } target
+                        && !draggedRepositories.Contains(target.Id))
+                        updated = workspace.MoveToGroup(draggedRepositories, groupId);
+                    updated = updated.Move(draggedRepositories, row is null ? workspace.Repositories.Length : targetIndex);
+                }
+                if (!updated.Repositories.SequenceEqual(workspace.Repositories))
+                    await Model.UpdateSettingsAsync(Model.Settings with { Workspace = updated });
             }
         }
         finally { deferral.Complete(); draggedRepositories = []; }

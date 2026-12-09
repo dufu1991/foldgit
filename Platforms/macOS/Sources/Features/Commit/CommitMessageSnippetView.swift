@@ -1,6 +1,7 @@
 import SwiftUI
 
 struct CommitMessageSnippetView: View {
+    @CommitOperationsSetting private var disableCommitOperations
     @AppStorage(PreferenceKey.commitMessageSnippetEntries.rawValue)
     private var data = PreferenceDefaults.commitMessageSnippetEntries
     @State private var editingSnippet: CommitMessageSnippetEntry?
@@ -10,6 +11,17 @@ struct CommitMessageSnippetView: View {
 
     var body: some View {
         Form {
+            Section {
+                Toggle(isOn: $disableCommitOperations) {
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text("Disable Commit Operations in FoldGit")
+                        Text("Hide commit, amend, squash, revert, merge, and staging controls.")
+                            .font(.caption).foregroundStyle(.secondary)
+                    }
+                }
+                .accessibilityIdentifier("disableCommitOperationsToggle")
+                .accessibilityLabel(Text("Disable Commit Operations in FoldGit"))
+            }
             Section {
                 if snippets.isEmpty {
                     Text("No Commit Message Snippets")

@@ -14,12 +14,12 @@
   <meta property="og:image" content="https://foldgit.com/assets/og.png?v=20261125-1">
   <meta property="og:image:width" content="1200">
   <meta property="og:image:height" content="630">
-  <meta property="og:image:alt" content="FoldGit on macOS showing a Swift diff in Commit View and a Markdown guide with a Mermaid diagram in Directory View.">
+  <meta property="og:image:alt" content="FoldGit on macOS showing a Swift diff in Git View and a Markdown guide with a Mermaid diagram in Source View.">
   <meta name="twitter:card" content="summary_large_image">
   <meta name="twitter:title" content="FoldGit — Git review, code reading and Markdown preview">
   <meta name="twitter:description" content="Review Git changes, read full source files, and preview Markdown with Mermaid diagrams on macOS.">
   <meta name="twitter:image" content="https://foldgit.com/assets/og.png?v=20261125-1">
-  <meta name="twitter:image:alt" content="FoldGit on macOS showing a Swift diff in Commit View and a Markdown guide with a Mermaid diagram in Directory View.">
+  <meta name="twitter:image:alt" content="FoldGit on macOS showing a Swift diff in Git View and a Markdown guide with a Mermaid diagram in Source View.">
   <meta name="color-scheme" content="light dark">
   <meta name="theme-color" content="#eef1fb" media="(prefers-color-scheme: light)">
   <meta name="theme-color" content="#0b0d18" media="(prefers-color-scheme: dark)">
@@ -136,8 +136,8 @@
             </div>
           </figure>
           <div class="stage-views" aria-hidden="true">
-            <span data-view="commit" data-i18n="shot.commit.view">提交视角</span>
-            <span data-view="directory" data-i18n="fold.directory">目录视角</span>
+            <span data-view="commit" data-i18n="shot.commit.view">Git 视角</span>
+            <span data-view="directory" data-i18n="fold.directory">源码视角</span>
           </div>
         </div>
       </div>
@@ -167,7 +167,7 @@
             </li>
             <li>
               <h3 data-i18n="fold.s4.title">展开目录，查看完整文件</h3>
-              <p data-i18n="fold.s4.body">切换到「目录视角」，按文件夹浏览整个项目。选中文件即可阅读全文，配合语法高亮和文件内查找，看清改动前后的上下文。</p>
+              <p data-i18n="fold.s4.body">切换到「源码视角」，按文件夹浏览整个项目。选中文件即可阅读全文，配合语法高亮和文件内查找，看清改动前后的上下文。</p>
             </li>
           </ol>
         </div>
@@ -176,7 +176,7 @@
           <div class="fs-toolbar">
             <span class="dot r"></span><span class="dot y"></span><span class="dot g"></span>
             <span class="fs-search" data-i18n="fold.search">搜索仓库</span>
-            <span class="fs-view" data-i18n="fold.directory">目录视角</span>
+            <span class="fs-view" data-i18n="fold.directory">源码视角</span>
           </div>
           <div class="fs-canvas" id="fs-canvas">
             <!-- Rows are positioned by main.js for each step. -->
@@ -245,7 +245,7 @@
       <div class="section-head">
         <p class="kicker" data-reveal data-i18n="rv.kicker">仓库阅读</p>
         <h2 data-reveal data-i18n="rv.title">合上编辑器，<br>打开仓库。</h2>
-        <p class="section-lede" data-reveal data-i18n="rv.lede">想看看 Agent 改了什么，或只是读一段源码、查一页文档，用 FoldGit 就够了。从 Git Diff 跳到完整源文件，也可以直接按目录浏览。同一仓库的「提交视角」和「目录视角」可以作为两个标签页同时打开。</p>
+        <p class="section-lede" data-reveal data-i18n="rv.lede">想看看 Agent 改了什么，或只是读一段源码、查一页文档，用 FoldGit 就够了。从 Git Diff 跳到完整源文件，也可以直接按目录浏览。同一仓库的「Git 视角」和「源码视角」可以作为两个标签页同时打开。</p>
       </div>
       <div class="feature-grid">
         <article class="feature document-feature glass" data-reveal="fold">
@@ -274,7 +274,7 @@
             <li data-i18n="rv.files.l3">按名称或路径搜索文件，数千个文件也能快速定位</li>
             <li data-i18n="rv.files.l4">图片直接预览与缩放，大文本按需加载，其他二进制文件交给外部应用</li>
           </ul>
-          <a class="tile-link" href="manual.html#browse" data-i18n="rv.files.guide">查看目录视角说明 ↗</a>
+          <a class="tile-link" href="manual.html#browse" data-i18n="rv.files.guide">查看源码视角说明 ↗</a>
         </article>
         <article class="feature glass" data-reveal="fold" style="--d:1">
           <div class="feature-mock wt-mock" aria-hidden="true">

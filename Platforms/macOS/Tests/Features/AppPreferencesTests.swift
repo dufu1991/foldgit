@@ -1,5 +1,6 @@
 import AppKit
 import FoldGitCore
+import FoldGitTestSupport
 import Foundation
 import ServiceManagement
 import SwiftUI
@@ -77,19 +78,21 @@ struct AppPreferencesTests {
         let workspace = WorkspaceRepositoryTabs()
         workspace.open("/projects/first", mode: .commits)
         let first = try #require(workspace.tabs(for: "/projects/first"))
-        #expect(first.items.map(\.mode) == [.commits, .files])
+        #expect(first.items.map(\.mode) == [.commits])
         #expect(first.selected.mode == .commits)
         first.branch = Branch(name: "feature/first", isCurrent: true)
         #expect(first.title(for: first.selected) == "feature/first · \(RepositoryBrowseMode.commits.title)")
-        first.move(by: 1)
+        first.switchToMode(.files)
+        #expect(first.items.map(\.mode) == [.commits, .files])
+        #expect(first.selected.mode == .files)
         first.add(mode: .files)
 
         workspace.open("/projects/second", mode: .commits)
         let second = try #require(workspace.tabs(for: "/projects/second"))
-        #expect(second.items.map(\.mode) == [.commits, .files])
+        #expect(second.items.map(\.mode) == [.commits])
         #expect(second.selected.mode == .commits)
         #expect(second.title(for: second.selected) == RepositoryBrowseMode.commits.title)
-        second.move(by: -1)
+        second.switchToMode(.files)
         #expect(second.selected.mode == .files)
         second.close(first.selected)
         #expect(second.items.count == 2)
@@ -111,7 +114,7 @@ struct AppPreferencesTests {
         let workspace = WorkspaceRepositoryTabs()
         workspace.open("/projects/files", mode: .files)
         let files = try #require(workspace.tabs(for: "/projects/files"))
-        #expect(files.items.map(\.mode) == [.commits, .files])
+        #expect(files.items.map(\.mode) == [.files])
         #expect(files.selected.mode == .files)
         _ = files.selected.session
         #expect(files.isLoaded)
@@ -127,6 +130,291 @@ struct AppPreferencesTests {
         workspace.remove(["/projects/files"])
         #expect(workspace.tabs(for: "/projects/files") == nil)
         #expect(workspace.layouts.count == WorkspaceRepositoryTabs.loadedRepositoryLimit)
+    }
+
+    @Test @MainActor func restoringAnEmptyLayoutOpensOneTabInTheConfiguredView() throws {
+        let workspace = WorkspaceRepositoryTabs()
+        let saved = RepositoryTabs.Layout(modes: [.commits, .files], selectedIndex: 1)
+        workspace.restore([
+            "/projects/empty": .init(modes: [], selectedIndex: 0),
+            "/projects/saved": saved,
+        ], defaultMode: .files)
+
+        let empty = try #require(workspace.tabs(for: "/projects/empty"))
+        #expect(empty.items.map(\.mode) == [.files])
+        #expect(empty.selected.mode == .files)
+        #expect(workspace.tabs(for: "/projects/saved")?.layout == saved)
+    }
+
+    @Test @MainActor func switchingViewsReusesTheFirstMatchingTabAndPreservesItsState() {
+        let tabs = RepositoryTabs(layout: .init(modes: [.commits, .files, .commits], selectedIndex: 2))
+        let firstGitTab = tabs.items[0]
+        let sourceTab = tabs.items[1]
+        let selectedGitTab = tabs.selected
+        let sourceHistory = sourceTab.fileHistory
+        firstGitTab.selectionLog = .notCommitted
+
+        tabs.switchToMode(.commits)
+        #expect(tabs.selected === selectedGitTab)
+        tabs.switchToMode(.files)
+        #expect(tabs.selected === sourceTab)
+        #expect(tabs.selected.fileHistory === sourceHistory)
+        tabs.switchToMode(.commits)
+        #expect(tabs.selected === firstGitTab)
+        #expect(tabs.selected.selectionLog?.id == Log.notCommitted.id)
+        #expect(tabs.items.map(\.mode) == [.commits, .files, .commits])
+    }
+
+    @Test @MainActor func switchingToAClosedViewOpensOneNewTab() {
+        let tabs = RepositoryTabs(layout: .init(modes: [.commits, .files], selectedIndex: 0))
+        let gitTab = tabs.selected
+        let oldSourceTab = tabs.items[1]
+        tabs.close(oldSourceTab)
+
+        tabs.switchToMode(.files)
+        #expect(tabs.selected.mode == .files)
+        #expect(tabs.selected !== oldSourceTab)
+        let newSourceTab = tabs.selected
+        tabs.switchToMode(.files)
+        #expect(tabs.selected === newSourceTab)
+        #expect(tabs.items.map(\.mode) == [.commits, .files])
+        #expect(tabs.items[0] === gitTab)
+    }
+
+    @Test @MainActor func sourceFilesDefaultToNewTabsAndRestoreThroughSettings() throws {
+        try withDefaults { defaults, _ in
+            let key = PreferenceKey.sourceFileOpening.rawValue
+            let preference = AppStorage(wrappedValue: SourceFileOpening.defaultValue, key, store: defaults)
+            #expect(preference.wrappedValue == .newTab)
+            preference.wrappedValue = .currentTab
+            #expect(defaults.string(forKey: key) == SourceFileOpening.currentTab.rawValue)
+            try SettingsReset.restore(in: defaults) {}
+            #expect(defaults.object(forKey: key) == nil)
+            let restored = AppStorage(wrappedValue: SourceFileOpening.defaultValue, key, store: defaults)
+            #expect(restored.wrappedValue == .newTab)
+        }
+    }
+
+    @Test @MainActor func repositoryTabLimitHasBoundsAndResetsToTwelve() throws {
+        try withDefaults { defaults, _ in
+            let key = PreferenceKey.repositoryTabLimit.rawValue
+            let preference = AppStorage(wrappedValue: AppPreferences.defaultRepositoryTabLimit, key, store: defaults)
+            #expect(preference.wrappedValue == 12)
+            #expect(AppPreferences.boundedRepositoryTabLimit(Int.min) == 2)
+            #expect(AppPreferences.boundedRepositoryTabLimit(Int.max) == 30)
+            preference.wrappedValue = 18
+            #expect(defaults.integer(forKey: key) == 18)
+            try SettingsReset.restore(in: defaults) {}
+            #expect(defaults.object(forKey: key) == nil)
+        }
+    }
+
+    @Test @MainActor func goingPastTheDefaultTabLimitClosesTheOldestEvenIfRecentlySelected() {
+        let tabs = RepositoryTabs(layout: .init(modes: [.commits, .files], selectedIndex: 0))
+        let oldest = tabs.selected
+        for _ in 0..<10 { tabs.add(mode: .commits) }
+        let expected = tabs.items.dropFirst().map(\.id)
+        tabs.select(oldest)
+
+        tabs.add(mode: .commits)
+
+        #expect(tabs.items.count == 12)
+        #expect(tabs.items.dropLast().map(\.id) == expected)
+        #expect(tabs.selected === tabs.items.last)
+    }
+
+    @Test @MainActor func restoringAndLoweringTheLimitKeepsTheNewestTabsInEachRepository() throws {
+        let workspace = WorkspaceRepositoryTabs()
+        let modes = Array(repeating: RepositoryBrowseMode.files, count: 5)
+        let paths: [String?] = (0..<5).map { "File\($0).swift" }
+        workspace.setTabLimit(4)
+        workspace.restore([
+            "/first": .init(modes: modes, selectedIndex: 3, filePaths: paths),
+            "/second": .init(modes: modes, selectedIndex: 0, filePaths: paths),
+        ])
+
+        let first = try #require(workspace.tabs(for: "/first"))
+        let second = try #require(workspace.tabs(for: "/second"))
+        #expect(first.items.map(\.filePath) == Array(paths.suffix(4)))
+        #expect(first.selected.filePath == "File3.swift")
+        #expect(second.selected.filePath == "File1.swift")
+        workspace.setTabLimit(2)
+        #expect(first.items.map(\.filePath) == Array(paths.suffix(2)))
+        #expect(second.items.map(\.filePath) == Array(paths.suffix(2)))
+        #expect(first.selected.filePath == "File3.swift")
+        #expect(second.selected.filePath == "File3.swift")
+        workspace.open("/third", mode: .commits)
+        let third = try #require(workspace.tabs(for: "/third"))
+        third.add(mode: .files)
+        third.add(mode: .files)
+        #expect(third.items.map(\.mode) == [.files, .files])
+    }
+
+    @Test @MainActor func fileTabsShareOneBrowserAndRestoreTheirPathsWithoutLoading() throws {
+        let directory = URL(fileURLWithPath: "/projects/source")
+        let legacyLayout = Data(#"{"modes":["commits","files"],"selectedIndex":1}"#.utf8)
+        let layout = try JSONDecoder().decode(RepositoryTabs.Layout.self, from: legacyLayout)
+        let limit = AppPreferences.repositoryTabLimitRange.upperBound
+        let tabs = RepositoryTabs(layout: layout, tabLimit: limit)
+        let sourceTab = tabs.selected
+        #expect(sourceTab.filePath == nil)
+
+        tabs.openFile("Folder0/Example.swift", in: directory, using: .newTab)
+        let sharedBrowser = tabs.selectedPresentation
+        let sharedHistory = sharedBrowser.fileHistory
+        let sharedSession = sharedBrowser.session
+        for index in 1..<300 {
+            tabs.openFile("Folder\(index)/Example.swift", in: directory, using: .newTab)
+            #expect(tabs.selectedPresentation.fileHistory === sharedHistory)
+            #expect(tabs.selectedPresentation.session === sharedSession)
+        }
+        #expect(tabs.items.count == limit)
+        #expect(tabs.items.allSatisfy { !$0.isLoaded })
+        let oldestRetained = try #require(tabs.items.first)
+        #expect(oldestRetained.filePath == "Folder270/Example.swift")
+        #expect(tabs.title(for: oldestRetained) == "Example.swift")
+        tabs.openFile("Folder270/Example.swift", in: directory, using: .newTab)
+        #expect(tabs.selected === oldestRetained)
+        #expect(tabs.items.count == limit)
+
+        let saved = try JSONEncoder().encode(tabs.layout)
+        let restoredLayout = try JSONDecoder().decode(RepositoryTabs.Layout.self, from: saved)
+        let restored = RepositoryTabs(layout: restoredLayout, tabLimit: limit)
+        #expect(restored.layout == tabs.layout)
+        #expect(restored.selected.filePath == "Folder270/Example.swift")
+        #expect(!restored.isLoaded)
+
+        tabs.add(mode: .commits)
+        for tab in tabs.items.filter({ $0.filePath != nil }) { tabs.close(tab) }
+        #expect(!tabs.isLoaded)
+    }
+
+    @Test @MainActor func previewCountsTowardTheLimitAndReusesItsSlot() async throws {
+        let repository = try await TestRepository.create()
+        defer { repository.remove() }
+        let tabs = RepositoryTabs(layout: .init(modes: [.files, .commits], selectedIndex: 0,
+                                                filePaths: ["Pinned.swift", nil]), tabLimit: 2)
+        let gitTab = tabs.items[1]
+
+        tabs.previewFile("First.swift")
+        let preview = tabs.selected
+        #expect(tabs.items.map(\.id) == [gitTab.id, preview.id])
+        tabs.previewFile("example.swift")
+        #expect(tabs.items.map(\.id) == [gitTab.id, preview.id])
+        #expect(tabs.selected.filePath == "example.swift")
+
+        tabs.openFile("example.swift", in: repository.url, using: .currentTab)
+        defer { tabs.selectedPresentation.fileHistory.deactivate() }
+        #expect(tabs.items.map(\.id) == [gitTab.id, preview.id])
+        #expect(tabs.selected === preview)
+        #expect(!preview.isPreview)
+    }
+
+    @Test @MainActor func previewsReuseOneSlotAndStayOutOfTheSavedLayout() throws {
+        let directory = URL(fileURLWithPath: "/projects/source")
+        let tabs = RepositoryTabs(layout: .init(modes: [.commits, .files], selectedIndex: 1,
+                                                filePaths: [nil, "Original.swift"]))
+        let original = tabs.selected
+        let presentation = tabs.selectedPresentation
+        let initialLayout = tabs.layout
+
+        tabs.previewFile("First.swift")
+        let preview = tabs.selected
+        #expect(preview.isPreview)
+        #expect(tabs.selectedPresentation === presentation)
+        for index in 0..<100 { tabs.previewFile("File\(index).swift") }
+        #expect(tabs.items.count == 3)
+        #expect(tabs.selected === preview)
+        #expect(preview.filePath == "File99.swift")
+        #expect(tabs.layout == initialLayout)
+
+        tabs.openFile("File99.swift", in: directory, using: .newTab)
+        #expect(tabs.selected === preview)
+        #expect(!preview.isPreview)
+        #expect(tabs.layout.filePaths?[2] == "File99.swift")
+
+        tabs.previewFile("Second.swift")
+        let another = tabs.selected
+        tabs.previewFile("File99.swift")
+        #expect(tabs.selected === preview)
+        #expect(!tabs.items.contains { $0 === another })
+        tabs.select(original)
+        tabs.previewFile("Third.swift")
+        #expect(tabs.closeSelected())
+        #expect(tabs.selected === original)
+    }
+
+    @Test @MainActor func theFirstFileReusesTheEmptySourceTab() {
+        let directory = URL(fileURLWithPath: "/projects/source")
+        let tabs = RepositoryTabs(layout: .init(modes: [.commits], selectedIndex: 0), tabLimit: 2)
+        let gitTab = tabs.selected
+        tabs.switchToMode(.files)
+        let sourceTab = tabs.selected
+
+        tabs.previewFile("README.md")
+        #expect(tabs.items.map(\.id) == [gitTab.id, sourceTab.id])
+        #expect(tabs.selected === sourceTab)
+        #expect(sourceTab.filePath == "README.md")
+        #expect(sourceTab.isPreview)
+
+        tabs.openFile("README.md", in: directory, using: .newTab)
+        #expect(tabs.items.map(\.id) == [gitTab.id, sourceTab.id])
+        #expect(!sourceTab.isPreview)
+        #expect(tabs.layout.filePaths == [nil, "README.md"])
+        tabs.switchToMode(.commits)
+        tabs.switchToMode(.files)
+        #expect(tabs.selected === sourceTab)
+    }
+
+    @Test @MainActor func restoredFileTabsReplaceAnEmptySourceTabFromAnOlderLayout() {
+        let tabs = RepositoryTabs(layout: .init(modes: [.commits, .files, .files, .files], selectedIndex: 1,
+                                                filePaths: [nil, nil, "README.md", "Package.swift"]))
+        #expect(tabs.items.map(\.filePath) == [nil, "README.md", "Package.swift"])
+        #expect(tabs.selected.filePath == "README.md")
+    }
+
+    @Test @MainActor func closingTheOnlyPreviewReturnsToTheSourceBrowser() {
+        let tabs = RepositoryTabs(layout: .init(modes: [.files], selectedIndex: 0))
+        let sourceTab = tabs.selected
+        tabs.previewFile("README.md")
+        #expect(tabs.items.count == 1)
+        #expect(tabs.closeSelected())
+        #expect(tabs.selected === sourceTab)
+        #expect(sourceTab.isEmptySource)
+        #expect(!sourceTab.isPreview)
+        #expect(!tabs.canClose)
+    }
+
+    @Test @MainActor func openingSourceFilesInPlaceReusesTheSelectedTab() async throws {
+        let repository = try await TestRepository.create()
+        defer { repository.remove() }
+        try repository.write("Other.txt", "other\n")
+        let tabs = RepositoryTabs(layout: .init(modes: [.commits, .files], selectedIndex: 1))
+        let sourceTab = tabs.selected
+        let fileHistory = tabs.selectedPresentation.fileHistory
+        defer { fileHistory.deactivate() }
+        tabs.previewFile("example.swift")
+        tabs.openFile("example.swift", in: repository.url, using: .currentTab)
+        #expect(tabs.selected === sourceTab)
+        #expect(!sourceTab.isPreview)
+        tabs.openFile("Other.txt", in: repository.url, using: .currentTab)
+        #expect(tabs.items.count == 2)
+        #expect(tabs.selected === sourceTab)
+        #expect(tabs.selectedPresentation.fileHistory.selectedPath == "Other.txt")
+
+        tabs.openFile("example.swift", in: repository.url, using: .newTab)
+        let fileTab = tabs.selected
+        tabs.openFile("Other.txt", in: repository.url, using: .currentTab)
+        #expect(tabs.items.count == 3)
+        #expect(tabs.selected === fileTab)
+        #expect(fileTab.filePath == "Other.txt")
+        #expect(fileHistory.selectedPath == "Other.txt")
+        await fileHistory.content.readTask?.value
+        if case .text(let document) = fileHistory.content.state {
+            #expect(document.text == "other\n")
+        } else {
+            Issue.record("The active file tab did not load the replacement file.")
+        }
     }
 
     @Test @MainActor func repositoryShortcutsKeepTheLastTabForWindowClosing() throws {

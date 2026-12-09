@@ -15,9 +15,8 @@ struct CommitGraphView: View {
     var body: some View {
         ScrollViewReader { proxy in
             GeometryReader { geometry in
-                let contentWidth = CommitGraphStyle.contentWidth(for: positionedCommits, viewportWidth: geometry.size.width)
-                let axes: Axis.Set = contentWidth > geometry.size.width ? [.horizontal, .vertical] : .vertical
-                ScrollView(axes) {
+                // Changing the axes in place can leave the scroll view offset by the sidebar inset.
+                ScrollView([.horizontal, .vertical]) {
                     VStack(alignment: .leading, spacing: 0) {
                         CommitGraphContentView(
                             selectionLogID: $selectionLogID,
@@ -48,6 +47,7 @@ struct CommitGraphView: View {
                     }
                     .padding(.vertical, 8)
                 }
+                .scrollBounceBehavior(.basedOnSize, axes: .horizontal)
                 .onChange(of: geometry.size.height, initial: true) { _, height in viewportHeight = height }
             }
             .task(id: logStore.scrollRequest?.id) {

@@ -5,12 +5,14 @@ import Observation
 enum RepositoryBrowseMode: String, CaseIterable, Codable {
     case commits, files
 
-    var title: String {
+    var titleResource: LocalizedStringResource {
         switch self {
-        case .commits: String(localized: "Commit View")
-        case .files: String(localized: "Directory View")
+        case .commits: "Git View"
+        case .files: "Source View"
         }
     }
+
+    var title: String { String(localized: titleResource) }
 }
 
 enum RepositoryFileDetailMode: String {
@@ -198,6 +200,21 @@ enum RepositoryFileDetailMode: String {
                 isLoadingFiles = false
                 self.error = error
             }
+        }
+    }
+
+    func openFile(_ path: String, revealInTree: Bool = true) {
+        if detailMode == .history, selectedPath != path { selectFile(nil) }
+        selectDetailMode(.content)
+        guard revealInTree else {
+            selectFile(path)
+            return
+        }
+        if rows.contains(where: { !$0.isDirectory && $0.path == path }) {
+            selectFile(path)
+            revealRequest = UUID()
+        } else {
+            revealFile(path)
         }
     }
 

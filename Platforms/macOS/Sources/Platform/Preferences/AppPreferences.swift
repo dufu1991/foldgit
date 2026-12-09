@@ -79,6 +79,19 @@ enum DiffFileExpansion: String, CaseIterable, Identifiable {
     }
 }
 
+enum SourceFileOpening: String, CaseIterable {
+    case newTab, currentTab
+
+    static let defaultValue = Self.newTab
+
+    var title: LocalizedStringResource {
+        switch self {
+        case .newTab: "In a New Tab"
+        case .currentTab: "In the Current Tab"
+        }
+    }
+}
+
 enum AppPreferences {
     static let defaultCommitTimeDisplayMode = CommitTimeDisplayMode.hybrid
 
@@ -93,6 +106,12 @@ enum AppPreferences {
     static let defaultChangeFileLayout = ChangeFileLayout.tree
 
     static let defaultRepositoryView = RepositoryBrowseMode.commits
+    static let defaultRepositoryTabLimit = 12
+    static let repositoryTabLimitRange = 2...30
+
+    static func boundedRepositoryTabLimit(_ count: Int) -> Int {
+        min(max(count, repositoryTabLimitRange.lowerBound), repositoryTabLimitRange.upperBound)
+    }
 
     static func initialRepositoryView(in defaults: UserDefaults = .standard) -> RepositoryBrowseMode {
         defaults.string(forKey: PreferenceKey.defaultRepositoryView.rawValue)

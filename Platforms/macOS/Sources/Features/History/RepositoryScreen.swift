@@ -14,6 +14,7 @@ struct RepositoryScreen: View {
     @Binding var isRefresh: Bool
     @Binding var browseMode: RepositoryBrowseMode
     var fileHistory: FileHistoryStore
+    var openedFilePath: String? = nil
     var onBranchChange: (Branch) -> Void = { _ in }
     /// Owned by the repository tab, so its loaded history survives switching tabs.
     let session: RepositorySession
@@ -49,7 +50,6 @@ struct RepositoryScreen: View {
         .onChange(of: browseMode) { _, mode in
             if mode == .files {
                 logStore.cancelSearch()
-                fileHistory.activate(in: folder.url)
             } else {
                 fileHistory.deactivate()
                 Task {
@@ -73,14 +73,27 @@ struct RepositoryScreen: View {
         .task(id: browseMode) {
             guard browseMode == .files else { return }
             fileHistory.activate(in: folder.url)
+            if let openedFilePath, fileHistory.selectedPath != openedFilePath {
+                fileHistory.openFile(openedFilePath)
+            } else if openedFilePath == nil {
+                fileHistory.selectFile(nil)
+            }
             for await _ in RepositoryChangeMonitor.changes(in: [folder.url.path]) {
                 guard !Task.isCancelled else { return }
                 fileHistory.refresh()
             }
         }
+        .onChange(of: openedFilePath) { _, path in
+            guard browseMode == .files, fileHistory.isActive, fileHistory.selectedPath != path else { return }
+            if let path { fileHistory.openFile(path) }
+            else { fileHistory.selectFile(nil) }
+        }
         .loadsApplications(menuApplications, for: folder.url)
         .onChange(of: logStore.logs()) { syncHistorySelection() }
         .onChange(of: logStore.isSearching) { syncHistorySelection() }
+        .onChange(of: logStore.isLoadingWorkingTree) { _, loading in
+            if !loading { syncHistorySelection() }
+        }
         .onChange(of: logStore.error?.localizedDescription) { _, _ in
             if let error = logStore.error {
                 self.error = OperationFailure("Commit History", error)
@@ -107,7 +120,7 @@ struct RepositoryScreen: View {
             Task { await refreshModels() }
         }
         .onReceive(NotificationCenter.default.publisher(for: .settingsDidRestoreDefaults)) { _ in
-            Task { await logStore.setScope(.currentBranch) }
+            Task { await logStore.reloadSavedScope() }
         }
     }
 
@@ -266,15 +279,6 @@ struct RepositoryScreen: View {
                 OpenInMenu(directory: folder.url, store: menuApplications, onError: { error = $0 })
             }
             ToolbarSpacer(.flexible, placement: .primaryAction)
-            ToolbarItemGroup(placement: .primaryAction) {
-                repositoryViewMenu
-                    .accessibilityLabel(Text("Repository View"))
-                    .accessibilityValue(Text(verbatim: browseMode.title))
-                    .accessibilityIdentifier("repositoryBrowseMode")
-            } label: {
-                Text("Repository View")
-            }
-            ToolbarSpacer(.fixed, placement: .primaryAction)
             ToolbarItem(id: "commandLog", placement: .primaryAction) {
                 Button { toggleCommandLog() } label: {
                     Label("Log", systemImage: "terminal")
@@ -433,22 +437,6 @@ struct RepositoryScreen: View {
         }
     }
 
-    private var repositoryViewMenu: some View {
-        Menu {
-            Picker("Repository View", selection: $browseMode) {
-                Text("Commit View").tag(RepositoryBrowseMode.commits)
-                Text("Directory View").tag(RepositoryBrowseMode.files)
-            }
-            .pickerStyle(.inline)
-            .labelsHidden()
-        } label: {
-            Text(verbatim: browseMode.title)
-        }
-        .menuIndicator(.visible)
-        .fixedSize()
-        .help("Repository View")
-    }
-
     private func syncHistorySelection() {
         guard !logStore.isSearching else { return }
         let logs = logStore.logs()
@@ -458,7 +446,7 @@ struct RepositoryScreen: View {
         if let subSelectionLogID, !logs.contains(where: { $0.id == subSelectionLogID }) {
             self.subSelectionLogID = nil
         }
-        guard !logs.contains(where: { $0.id == selectionLogID }) else { return }
+        guard !logStore.isLoadingWorkingTree, !logs.contains(where: { $0.id == selectionLogID }) else { return }
         subSelectionLogID = nil
         selectionLogID = logs.first?.id
         selectionLog = logs.first
@@ -466,8 +454,6 @@ struct RepositoryScreen: View {
 
     private var menuContext: RepositoryMenuContext {
         var actions = MenuActions()
-        actions[.commitView] = { browseMode = .commits }
-        actions[.directoryView] = { browseMode = .files }
         if !isLoading && !isFetching && !showing.isPresented {
             actions[.refresh] = { Task { await refreshModels() } }
             actions[.fetch] = fetchChanges
@@ -542,7 +528,7 @@ struct RepositoryScreen: View {
             setHistoryScope: { scope in Task { await logStore.setScope(scope) } },
             applications: menuApplications.pinned + menuApplications.suggested + menuApplications.others,
             openApplication: { application in openMenuApplication(application) },
-            isOpeningApplication: menuApplications.isOpening, browseMode: browseMode)
+            isOpeningApplication: menuApplications.isOpening)
     }
 
     private func openMenuApplication(_ application: OpenInApplication) {
@@ -679,9 +665,7 @@ struct RepositoryScreen: View {
         await session.refresh(in: folder.url, fetchRemote: fetchRemote, loadHistory: browseMode == .commits)
         guard !Task.isCancelled else { return }
         if let error = session.error { self.error = OperationFailure("Load Repository", error) }
-        if browseMode == .files {
-            fileHistory.activate(in: folder.url)
-        }
+        if browseMode == .files { fileHistory.refresh() }
         if browseMode == .commits, let selectionLog { self.selectionLog = logStore.logs().first { $0.id == selectionLog.id } }
     }
 

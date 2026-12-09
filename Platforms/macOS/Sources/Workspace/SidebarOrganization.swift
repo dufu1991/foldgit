@@ -45,8 +45,8 @@ struct SidebarOrganization {
     var canMove: Bool { sort == .manual && !isSearching }
 
     var entries: [WorkspaceEntry] {
-        sorted(folders.compactMap { folder in
-            guard isSearching else { return folder }
+        guard isSearching else { return sorted(folders) }
+        return sorted(folders.compactMap { folder in
             if matches(folder) { return folder }
             guard let children = folder.children else { return nil }
             let matching = children.filter(matches)
@@ -109,6 +109,45 @@ struct SidebarOrganization {
         let visibleIDs = Set(visible.map(\.identity))
         var iterator = moved.makeIterator()
         return original.map { visibleIDs.contains($0.identity) ? iterator.next()! : $0 }
+    }
+
+    func movingGroup(_ id: URL, relativeTo target: URL, after: Bool) -> [WorkspaceEntry]? {
+        guard canMove,
+              let source = folders.firstIndex(where: { !$0.isRepository && $0.identity == id }),
+              let targetIndex = folders.firstIndex(where: { $0.identity == target }) else { return nil }
+        let destination = targetIndex + (after ? 1 : 0)
+        guard destination != source, destination != source + 1 else { return nil }
+        return folders.movingElements(at: [source], to: destination)
+    }
+
+    func placingRepositories(_ ids: Set<URL>, relativeTo target: URL, in groupID: URL?, after: Bool) -> [WorkspaceEntry]? {
+        guard !ids.isEmpty else { return nil }
+        var updated = folders
+        if let groupID {
+            guard let original = folders.first(where: { !$0.isRepository && $0.identity == groupID }),
+                  original.repositories.contains(where: { $0.identity == target }) else { return nil }
+            if !canMove || ids.contains(target) {
+                let incoming = ids.subtracting(original.repositories.map(\.identity))
+                guard !incoming.isEmpty else { return nil }
+                let regrouped = WorkspaceGroups.movingRepositories(incoming, to: groupID, in: folders)
+                return regrouped == folders ? nil : regrouped
+            }
+            updated = WorkspaceGroups.movingRepositories(ids, to: groupID, in: folders)
+            guard let index = updated.firstIndex(where: { !$0.isRepository && $0.identity == groupID }) else { return nil }
+            let group = updated[index]
+            let inactive = group.infrequentRepositories
+            let visible = inactive.contains(where: { $0.identity == target }) ? inactive : group.frequentRepositories
+            guard let targetIndex = visible.firstIndex(where: { $0.identity == target }) else { return nil }
+            let source = IndexSet(visible.indices.filter { ids.contains(visible[$0].identity) })
+            updated[index].children = Self.moving(visible, in: group.repositories, from: source,
+                                                  to: targetIndex + (after ? 1 : 0))
+        } else {
+            guard canMove, !ids.contains(target),
+                  let targetIndex = folders.firstIndex(where: { $0.isRepository && $0.identity == target }) else { return nil }
+            let source = Set(folders.indices.filter { folders[$0].isRepository && ids.contains(folders[$0].identity) })
+            updated = folders.movingElements(at: source, to: targetIndex + (after ? 1 : 0))
+        }
+        return updated == folders ? nil : updated
     }
 
     static func adding(_ entry: WorkspaceEntry, to folders: [WorkspaceEntry]) -> [WorkspaceEntry] {

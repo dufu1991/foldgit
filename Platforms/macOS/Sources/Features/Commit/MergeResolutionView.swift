@@ -83,7 +83,7 @@ struct MergeResolutionContent: View {
                 } else {
                     Label("All Conflicts Resolved", systemImage: "checkmark.circle").foregroundStyle(.green)
                     if model.state?.hasUnstagedChanges == true {
-                        Text("Stage remaining changes in the commit view before continuing.")
+                        Text("Stage remaining changes in Git View before continuing.")
                             .foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                     } else {
                         Text("Continue to create the merge commit, including when the resolved result has no file changes.")

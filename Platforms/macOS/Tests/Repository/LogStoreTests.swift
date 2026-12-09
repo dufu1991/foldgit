@@ -39,6 +39,32 @@ struct HistoryStoreTests {
         #expect(selection.id == latestHash)
     }
 
+    @Test func firstHistoryPageAppearsBeforeWorkingTreeScanFinishes() async throws {
+        let repository = try await TestRepository.create(commits: 3)
+        defer { repository.remove() }
+        try repository.write("pending.swift", "let pending = true\n")
+        let (scanGate, releaseScan) = AsyncStream<Void>.makeStream()
+        let store = HistoryStore(readWorkingTree: { directory in
+            for await _ in scanGate { break }
+            return try await WorktreeSnapshot.read(in: directory)
+        })
+        store.directory = repository.url
+        let refresh = Task { await store.refresh() }
+        defer { releaseScan.finish() }
+
+        for _ in 0..<200 {
+            if !store.commits.isEmpty { break }
+            try await Task.sleep(for: .milliseconds(10))
+        }
+        #expect(store.commits.count == 3)
+        #expect(store.isLoadingWorkingTree)
+        #expect(store.notCommitted == nil)
+        releaseScan.finish()
+        await refresh.value
+        #expect(store.notCommitted?.status.untrackedFiles == ["pending.swift"])
+        #expect(!store.isLoadingWorkingTree)
+    }
+
     @Test func openingRepositoryWithUntrackedStagedOrUnstagedChangesSelectsWorkingTree() async throws {
         let repository = try await TestRepository.create()
         defer { repository.remove() }
@@ -281,6 +307,38 @@ struct HistoryStoreTests {
         #expect(restored.scope == .currentBranch)
         restored.directory = repository.url
         #expect(restored.scope == .allCommits)
+    }
+
+    @Test func restoringSettingsUpdatesTheVisibleAndCachedRepositoryHistoryScopes() async throws {
+        let repository = try await TestRepository.create()
+        defer { repository.remove() }
+        try await repository.git(["switch", "-c", "feature"])
+        try await repository.commit("feat: show only on the feature branch")
+        let feature = try await repository.git(["rev-parse", "HEAD"])
+        try await repository.git(["switch", "main"])
+
+        let name = "FoldGit.HistoryScopeReset.\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: name)!
+        defer { defaults.removePersistentDomain(forName: name) }
+        let visible = HistoryStore(defaults: defaults)
+        visible.directory = repository.url
+        await visible.setScope(.allCommits)
+        let cached = HistoryStore(defaults: defaults)
+        cached.directory = repository.url
+        await cached.refresh()
+        #expect(visible.commits.contains { $0.hash == feature })
+        #expect(cached.commits.contains { $0.hash == feature })
+
+        try SettingsReset.restore(in: defaults, ensureLoginAtDefault: {})
+        await visible.reloadSavedScope()
+        await cached.refresh()
+
+        for store in [visible, cached] {
+            #expect(store.scope == .currentBranch)
+            #expect(store.commits.count == 1)
+            #expect(!store.commits.contains { $0.hash == feature })
+        }
+        #expect(defaults.dictionary(forKey: PreferenceKey.repositoryHistoryScopes.rawValue) == nil)
     }
 
     @Test func incomingRevealLoadsBeyondFirstPageAndRefreshPreservesTheLoadedHistory() async throws {

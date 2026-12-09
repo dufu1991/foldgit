@@ -10,6 +10,7 @@ import Observation
     }
 
     private let defaults: UserDefaults
+    private let readWorkingTree: @Sendable (URL) async throws -> WorktreeSnapshot
     private(set) var scope = HistoryScope.currentBranch
     private(set) var snapshot: HistorySnapshot? {
         didSet { cachedSquashSelectionError = nil }
@@ -60,7 +61,11 @@ import Observation
         }
     }
 
-    init(defaults: UserDefaults = .standard) { self.defaults = defaults }
+    init(defaults: UserDefaults = .standard,
+         readWorkingTree: @escaping @Sendable (URL) async throws -> WorktreeSnapshot = WorktreeSnapshot.read(in:)) {
+        self.defaults = defaults
+        self.readWorkingTree = readWorkingTree
+    }
 
     private var preferencePath: String? { directory.map(RepositoryLocation.key(for:)) }
 
@@ -79,12 +84,28 @@ import Observation
     }
 
     func setScope(_ scope: HistoryScope) async {
-        guard self.scope != scope else { return }
+        guard changeScope(to: scope) else { return }
+        saveScope()
+        await reload(limit: number)
+    }
+
+    @discardableResult
+    func synchronizeScopeWithPreferences() -> Bool {
+        guard directory != nil else { return false }
+        return changeScope(to: savedScope())
+    }
+
+    func reloadSavedScope() async {
+        guard synchronizeScopeWithPreferences() else { return }
+        await reload(limit: number)
+    }
+
+    private func changeScope(to scope: HistoryScope) -> Bool {
+        guard self.scope != scope else { return false }
         cancelSearch()
         self.scope = scope
-        saveScope()
         invalidateSearchIndex()
-        await reload(limit: number)
+        return true
     }
 
     func scroll(to id: String?) {
@@ -147,6 +168,7 @@ import Observation
     @ObservationIgnored private(set) var searchTask: Task<Void, Never>?
     private var snapshotIsStale = true
     private var reloadRequest: Int?
+    private(set) var isLoadingWorkingTree = false
     private var searchIndex: CommitSearchIndex?
     private var matchingHashes: [String] = []
     var commits: [Commit] = [] {
@@ -189,8 +211,12 @@ import Observation
         isSearching = false
     }
 
-    func refresh() async { invalidateSearchIndex(); await reload(limit: max(number, commits.count)) }
-    func update() async { invalidateSearchIndex(); await reload(limit: max(number, commits.count)) }
+    func refresh() async {
+        if !synchronizeScopeWithPreferences() { invalidateSearchIndex() }
+        await reload(limit: max(number, commits.count))
+    }
+
+    func update() async { await refresh() }
 
     func revealWorkingTree() async {
         cancelSearch()
@@ -238,8 +264,12 @@ import Observation
         guard let directory else { removeAll(); return }
         let text = searchText
         reloadRequest = request
+        isLoadingWorkingTree = includeWorkingTree
         defer {
-            if reloadRequest == request { reloadRequest = nil }
+            if reloadRequest == request {
+                reloadRequest = nil
+                isLoadingWorkingTree = false
+            }
             if request == generation { isSearching = false }
         }
         do {
@@ -248,39 +278,39 @@ import Observation
             else { currentSnapshot = try await HistorySnapshot.read(in: directory) }
             guard request == generation, !Task.isCancelled else { return }
             let revisions = currentSnapshot.revisions(for: scope)
-            let previousChanges = notCommitted
-            // Reading the working tree overlaps with the history queries below.
-            async let worktree = includeWorkingTree ? WorktreeSnapshot.read(in: directory) : nil
+            // Let the first page appear while Git counts commits and scans working files.
+            async let worktree = includeWorkingTree ? readWorkingTree(directory) : nil
+            async let revisionCount = text.isEmpty && !revisions.isEmpty
+                ? GitRuntime.run(GitRevListCount(directory: directory, revisions: revisions)) : 0
             let history: [Commit]
-            let count: Int?
             let hashes: [String]
             if revisions.isEmpty {
                 history = []
                 hashes = []
-                count = 0
             } else if text.isEmpty {
                 hashes = []
-                // Both commands only read, so the queue runs them at the same time.
-                async let page = GitRuntime.run(GitLog(directory: directory, number: limit, revisionRange: revisions))
-                async let total = GitRuntime.run(GitRevListCount(directory: directory, revisions: revisions))
-                (history, count) = try await (page, total)
+                history = try await GitRuntime.run(GitLog(directory: directory, number: limit, revisionRange: revisions))
             } else {
                 hashes = try await searchResults(in: directory, revisions: revisions, text: text, request: request)
                 try Task.checkCancellation()
                 guard request == generation else { return }
                 history = hashes.isEmpty ? [] : try await GitRuntime.run(GitCommitSearchPage(directory: directory, hashes: Array(hashes.prefix(limit))))
-                count = hashes.count
             }
-            let worktreeSnapshot = try await worktree
             guard request == generation, !Task.isCancelled else { return }
-            if let worktreeSnapshot { WorktreeSnapshotCache.store(worktreeSnapshot, in: directory) }
-            let changes = worktreeSnapshot?.changes ?? previousChanges
             snapshot = currentSnapshot
             snapshotIsStale = false
-            notCommitted = changes
-            commits = history
+            if commits != history { commits = history }
             matchingHashes = hashes
+
+            let count = text.isEmpty ? try await revisionCount : hashes.count
+            guard request == generation, !Task.isCancelled else { return }
             totalCommitsCount = count
+            let worktreeSnapshot = try await worktree
+            guard request == generation, !Task.isCancelled else { return }
+            if let worktreeSnapshot {
+                WorktreeSnapshotCache.store(worktreeSnapshot, in: directory)
+                if notCommitted != worktreeSnapshot.changes { notCommitted = worktreeSnapshot.changes }
+            }
             error = nil
         } catch {
             guard request == generation, !Task.isCancelled, !(error is CancellationError) else { return }

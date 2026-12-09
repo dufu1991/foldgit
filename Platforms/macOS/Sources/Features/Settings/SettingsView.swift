@@ -5,11 +5,12 @@ import SwiftUI
 import UniformTypeIdentifiers
 
 enum SettingsTab: String, CaseIterable, Identifiable {
-    case general, appearance, comparison, snippets, repositories, applications, about
+    case general, workspace, appearance, comparison, snippets, repositories, applications, about
     var id: Self { self }
     var title: String {
         switch self {
         case .general: String(localized: "General")
+        case .workspace: String(localized: "Workspace")
         case .appearance: String(localized: "Appearance")
         case .comparison: String(localized: "History and Diffs")
         case .snippets: String(localized: "Commit Operations")
@@ -21,6 +22,7 @@ enum SettingsTab: String, CaseIterable, Identifiable {
     var symbol: String {
         switch self {
         case .general: "gearshape.fill"
+        case .workspace: "macwindow"
         case .appearance: "paintpalette.fill"
         case .comparison: "rectangle.split.2x1.fill"
         case .snippets: "text.bubble.fill"
@@ -32,6 +34,7 @@ enum SettingsTab: String, CaseIterable, Identifiable {
     var tint: Color {
         switch self {
         case .general: .gray
+        case .workspace: .cyan
         case .appearance: .indigo
         case .comparison: .orange
         case .snippets: .green
@@ -124,6 +127,7 @@ struct SettingsView: View {
             Group {
                 switch tab {
                 case .general: GeneralSettingsPane()
+                case .workspace: WorkspaceSettingsPane()
                 case .appearance: AppearanceSettingsPane()
                 case .comparison: ComparisonSettingsPane()
                 case .snippets: CommitMessageSnippetView()
@@ -144,7 +148,6 @@ struct SettingsView: View {
 struct GeneralSettingsPane: View {
     var languageSession = InterfaceLanguageSession.shared
     @AppStorage(PreferenceKey.interfaceLanguage.rawValue) private var language = InterfaceLanguage.automatic
-    @AppStorage(PreferenceKey.defaultRepositoryView.rawValue) private var defaultRepositoryView = AppPreferences.defaultRepositoryView
     @AppStorage(PreferenceKey.restoreSession.rawValue) private var restoreSession = true
     @AppStorage(PreferenceKey.checkForUpdatesAtLaunch.rawValue) private var checkForUpdatesAtLaunch = true
     @AppStorage(PreferenceKey.quitAfterLastWindow.rawValue) private var quitAfterLastWindow = false
@@ -153,7 +156,6 @@ struct GeneralSettingsPane: View {
     @State private var error: Error?
     @State private var isRestarting = false
     @State private var showsRestoreDefaults = false
-    @CommitOperationsSetting private var disableCommitOperations
 
     var body: some View {
         Form {
@@ -177,7 +179,7 @@ struct GeneralSettingsPane: View {
                     }
                 }
             }
-            Section("Startup") {
+            Section("Startup and Windows") {
                 Toggle("Launch at Login", isOn: Binding(
                     get: { loginStatus == .enabled || loginStatus == .requiresApproval },
                     set: { enabled in Task { await setLaunchAtLogin(enabled) } }
@@ -189,35 +191,18 @@ struct GeneralSettingsPane: View {
                         .font(.caption).foregroundStyle(.secondary)
                     Button("Open Login Items") { SMAppService.openSystemSettingsLoginItems() }
                 }
-                Picker("Default Repository View", selection: $defaultRepositoryView) {
-                    Text("Commit View").tag(RepositoryBrowseMode.commits)
-                    Text("Directory View").tag(RepositoryBrowseMode.files)
-                }
-                .pickerStyle(.menu)
-                .accessibilityIdentifier("defaultRepositoryViewPicker")
                 Toggle("Restore Previous Repository and Window", isOn: $restoreSession)
                     .accessibilityIdentifier("restoreSessionToggle")
+                Toggle("Quit When the Last Window Closes", isOn: $quitAfterLastWindow)
+                    .accessibilityIdentifier("quitAfterLastWindowToggle")
+            }
+            Section("Updates") {
                 // Sparkle checks periodically, not only at launch; the stored key keeps its original name.
                 Toggle("Automatically Check for Updates", isOn: $checkForUpdatesAtLaunch)
                     .accessibilityIdentifier("checkForUpdatesAtLaunchToggle")
                     .onChange(of: checkForUpdatesAtLaunch) { _, enabled in
                         UpdateChecker.shared.setAutomaticChecks(enabled)
                     }
-            }
-            Section("Windows") {
-                Toggle("Quit When the Last Window Closes", isOn: $quitAfterLastWindow)
-                    .accessibilityIdentifier("quitAfterLastWindowToggle")
-            }
-            Section("Commit Operations") {
-                Toggle(isOn: $disableCommitOperations) {
-                    VStack(alignment: .leading, spacing: 4) {
-                        Text("Disable Commit Operations in FoldGit")
-                        Text("Hide commit, amend, squash, revert, merge, and staging controls.")
-                            .font(.caption).foregroundStyle(.secondary)
-                    }
-                }
-                .accessibilityIdentifier("disableCommitOperationsToggle")
-                .accessibilityLabel(Text("Disable Commit Operations in FoldGit"))
             }
             Section {
                 Button("Restore Defaults", role: .destructive) {
@@ -264,9 +249,58 @@ struct GeneralSettingsPane: View {
     }
 }
 
+struct WorkspaceSettingsPane: View {
+    @AppStorage(PreferenceKey.defaultRepositoryView.rawValue) private var defaultRepositoryView = AppPreferences.defaultRepositoryView
+    @AppStorage(PreferenceKey.sourceFileOpening.rawValue) private var sourceFileOpening = SourceFileOpening.defaultValue
+    @AppStorage(PreferenceKey.repositoryTabLimit.rawValue) private var repositoryTabLimit = AppPreferences.defaultRepositoryTabLimit
+    @AppStorage(PreferenceKey.showRepositoryBranch.rawValue)
+    private var showRepositoryBranch = PreferenceDefaults.showRepositoryBranch
+
+    var body: some View {
+        Form {
+            Section("Views and Tabs") {
+                Picker("Default Repository View", selection: $defaultRepositoryView) {
+                    ForEach(RepositoryBrowseMode.allCases, id: \.self) { mode in
+                        Text(mode.titleResource).tag(mode)
+                    }
+                }
+                .pickerStyle(.menu)
+                .accessibilityIdentifier("defaultRepositoryViewPicker")
+                Picker("Open Source Files", selection: $sourceFileOpening) {
+                    ForEach(SourceFileOpening.allCases, id: \.self) { opening in
+                        Text(opening.title).tag(opening)
+                    }
+                }
+                .pickerStyle(.menu)
+                .accessibilityIdentifier("sourceFileOpeningPicker")
+                Stepper(value: Binding(
+                    get: { AppPreferences.boundedRepositoryTabLimit(repositoryTabLimit) },
+                    set: { repositoryTabLimit = $0 }
+                ), in: AppPreferences.repositoryTabLimitRange) {
+                    LabeledContent("Maximum Tabs per Repository") {
+                        Text(AppPreferences.boundedRepositoryTabLimit(repositoryTabLimit), format: .number)
+                            .monospacedDigit()
+                    }
+                }
+                .help("The oldest tabs close first when the limit is exceeded.")
+                .accessibilityIdentifier("repositoryTabLimitStepper")
+            }
+            Section("Repository Sidebar") {
+                Toggle("Show Branch for Repositories Without Worktrees", isOn: $showRepositoryBranch)
+                    .accessibilityIdentifier("showRepositoryBranchToggle")
+            }
+        }
+        .settingsForm()
+    }
+}
+
 struct AppearanceSettingsPane: View {
     @AppStorage(PreferenceKey.appAppearance.rawValue) private var appearance = AppAppearance.automatic
     @AppStorage(PreferenceKey.toolbarLabelStyle.rawValue) private var toolbarStyle = AppPreferences.defaultToolbarLabelStyle
+    @AppStorage(PreferenceKey.codeFontSize.rawValue) private var fontSize = AppPreferences.defaultCodeFontSize
+    @AppStorage(PreferenceKey.wrapLongLines.rawValue) private var wrapLongLines = false
+    @Environment(\.colorScheme) private var colorScheme
+    @State private var previewColors: DiffSyntaxColors?
 
     var body: some View {
         Form {
@@ -288,10 +322,31 @@ struct AppearanceSettingsPane: View {
                 .pickerStyle(.segmented)
                 .accessibilityIdentifier("toolbarDisplayPicker")
             }
+            Section("Code Display") {
+                LabeledContent("Code Font Size") {
+                    HStack {
+                        Slider(value: $fontSize, in: 11...18, step: 1)
+                            .frame(minWidth: 100, idealWidth: 150, maxWidth: 180)
+                            .accessibilityLabel(Text("Code Font Size"))
+                            .accessibilityIdentifier("codeFontSizeSlider")
+                        Text("\(Int(fontSize)) pt").monospacedDigit().frame(width: 48, alignment: .trailing)
+                    }
+                }
+                Toggle("Wrap Long Lines", isOn: $wrapLongLines)
+                    .accessibilityIdentifier("wrapLongLinesToggle")
+                ChunkView(chunk: Self.preview, syntaxColors: previewColors)
+                    .accessibilityLabel(Text("Preview"))
+                    .task(id: colorScheme) {
+                        previewColors = await DiffSyntaxColors.snippet(Self.preview, path: "Example.swift",
+                                                                       isDark: colorScheme == .dark)
+                    }
+            }
         }
         .settingsForm()
         .onChange(of: appearance) { AppDelegate.applyAppearance() }
     }
+
+    private static let preview = Chunk(raw: "@@ -1,3 +1,3 @@\n func greeting() {\n-    let message = \"Hello\"\n+    let message = \"Welcome to FoldGit\"\n }")
 }
 
 struct ComparisonSettingsPane: View {
@@ -299,10 +354,6 @@ struct ComparisonSettingsPane: View {
     @AppStorage(PreferenceKey.commitTimeDisplayMode.rawValue) private var commitTimeMode = AppPreferences.defaultCommitTimeDisplayMode
     @AppStorage(PreferenceKey.diffLayout.rawValue) private var layout = DiffLayout.automatic
     @AppStorage(PreferenceKey.diffFileExpansion.rawValue) private var fileExpansion = AppPreferences.defaultDiffFileExpansion
-    @AppStorage(PreferenceKey.codeFontSize.rawValue) private var fontSize = AppPreferences.defaultCodeFontSize
-    @AppStorage(PreferenceKey.wrapLongLines.rawValue) private var wrapLongLines = false
-    @Environment(\.colorScheme) private var colorScheme
-    @State private var previewColors: DiffSyntaxColors?
 
     var body: some View {
         Form {
@@ -333,37 +384,13 @@ struct ComparisonSettingsPane: View {
                 .pickerStyle(.segmented)
                 .accessibilityIdentifier("defaultDiffFileExpansionPicker")
             }
-            Section("Code Display") {
-                LabeledContent("Code Font Size") {
-                    HStack {
-                        Slider(value: $fontSize, in: 11...18, step: 1)
-                            .frame(minWidth: 100, idealWidth: 150, maxWidth: 180)
-                            .accessibilityLabel(Text("Code Font Size"))
-                            .accessibilityIdentifier("codeFontSizeSlider")
-                        Text("\(Int(fontSize)) pt").monospacedDigit().frame(width: 48, alignment: .trailing)
-                    }
-                }
-                Toggle("Wrap Long Lines", isOn: $wrapLongLines)
-                    .accessibilityIdentifier("wrapLongLinesToggle")
-                // Kept next to the code options so font and wrapping changes are visible immediately.
-                ChunkView(chunk: Self.preview, syntaxColors: previewColors)
-                    .accessibilityLabel(Text("Preview"))
-                    .task(id: colorScheme) {
-                        previewColors = await DiffSyntaxColors.snippet(Self.preview, path: "Example.swift",
-                                                                       isDark: colorScheme == .dark)
-                    }
-            }
         }
         .settingsForm()
         .onChange(of: commitTimeMode) { CommitTimeClock.shared.refresh() }
     }
-
-    private static let preview = Chunk(raw: "@@ -1,3 +1,3 @@\n func greeting() {\n-    let message = \"Hello\"\n+    let message = \"Welcome to FoldGit\"\n }")
 }
 
 struct RepositorySettingsPane: View {
-    @AppStorage(PreferenceKey.showRepositoryBranch.rawValue)
-    private var showRepositoryBranch = PreferenceDefaults.showRepositoryBranch
     @AppStorage(PreferenceKey.showWorktreeInformation.rawValue)
     private var showWorktreeInformation = PreferenceDefaults.showWorktreeInformation
     @AppStorage(PreferenceKey.showWorktreeStatus.rawValue) private var showWorktreeStatus = PreferenceDefaults.showWorktreeStatus
@@ -375,12 +402,8 @@ struct RepositorySettingsPane: View {
 
     var body: some View {
         Form {
-            Section("Sidebar") {
-                Toggle("Show Branch for Repositories Without Worktrees", isOn: $showRepositoryBranch)
-                    .accessibilityIdentifier("showRepositoryBranchToggle")
-            }
             Section {
-                Toggle("Enable Worktrees", isOn: $showWorktreeInformation)
+                Toggle("Enable Worktree Integration", isOn: $showWorktreeInformation)
                     .toggleStyle(.switch)
                     .accessibilityIdentifier("showWorktreeInformationToggle")
                 Toggle("Show Worktree Status in Sidebar", isOn: $showWorktreeStatus)
@@ -390,7 +413,7 @@ struct RepositorySettingsPane: View {
             } header: {
                 Text("Worktrees")
             } footer: {
-                Text("Also enable worktrees per repository from its context menu.")
+                Text("Enable worktree integration for each repository from its context menu.")
             }
             Section("Automatic Fetch") {
                 Picker("Default Interval", selection: Binding(get: { autoFetch.defaultInterval }, set: {
@@ -400,12 +423,13 @@ struct RepositorySettingsPane: View {
                 }
                 .pickerStyle(.menu)
                 .accessibilityIdentifier("defaultAutoFetchIntervalPicker")
-            }
-            if entries.isEmpty {
-                Section { Text("No Repositories").foregroundStyle(.secondary) }
-            }
-            ForEach(entries, id: \.url) { entry in
-                Section {
+                if entries.isEmpty { Text("No Repositories").foregroundStyle(.secondary) }
+                ForEach(entries, id: \.url) { entry in
+                    if !entry.isRepository {
+                        Text(verbatim: entry.displayName)
+                            .font(.headline)
+                            .accessibilityAddTraits(.isHeader)
+                    }
                     ForEach(entry.repositories, id: \.url) { repository in
                         VStack(alignment: .leading, spacing: 6) {
                             Picker(selection: Binding(get: { autoFetch.override(for: repository) }, set: {
@@ -439,10 +463,6 @@ struct RepositorySettingsPane: View {
                             }
                         }
                         .help(repository.url.path)
-                    }
-                } header: {
-                    if !entry.isRepository {
-                        Text(verbatim: entry.displayName)
                     }
                 }
             }
@@ -491,7 +511,9 @@ struct ApplicationSettingsPane: View {
                     if store.isLoading { ProgressView().controlSize(.small) }
                 }
             } header: {
-                Text("Pin to the Open in Menu")
+                Text("Open in")
+            } footer: {
+                Text("Checked applications appear first in the Open in menu.")
             }
         }
         .settingsForm()
@@ -532,7 +554,7 @@ struct AboutSettingsPane: View {
 
     var body: some View {
         Form {
-            Section {
+            Section("Version and Updates") {
                 HStack(spacing: 16) {
                     Image(nsImage: NSApp.applicationIconImage)
                         .resizable().scaledToFit().frame(width: 64, height: 64)

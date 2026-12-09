@@ -23,5 +23,5 @@ public struct NotCommitted: Hashable, Sendable {
     public var diff: String
     public var diffCached: String
     public var status: Status
-    public var isEmpty: Bool { (diff + diffCached).isEmpty && status.untrackedFiles.isEmpty }
+    public var isEmpty: Bool { diff.isEmpty && diffCached.isEmpty && status.untrackedFiles.isEmpty }
 }

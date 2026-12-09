@@ -32,6 +32,7 @@ struct SettingsResetTests {
     @Test func resetRestoresEveryPreferenceAndKeepsWorkspaceData() throws {
         try withDefaults { defaults, name in
             for key in SettingsReset.preferenceKeys { defaults.set("custom", forKey: key.rawValue) }
+            defaults.set(RepositoryBrowseMode.files.rawValue, forKey: PreferenceKey.defaultRepositoryView.rawValue)
             InterfaceLanguage.english.apply(to: defaults)
             let workspaceValues: [String: Any] = [
                 PreferenceKey.folder.rawValue: Data("repository groups".utf8),
@@ -57,6 +58,7 @@ struct SettingsResetTests {
                 #expect(NSDictionary(dictionary: [key: domain[key]!]).isEqual(to: [key: value]))
             }
             #expect(AppPreferences.restoresSession(in: defaults))
+            #expect(AppPreferences.initialRepositoryView(in: defaults) == .commits)
             #expect(PreferenceDefaults.commitOperationsDisabled(in: defaults))
             #expect(AppStorage(wrappedValue: PreferenceDefaults.disableCommitOperations,
                                PreferenceKey.disableCommitOperations.rawValue, store: defaults).wrappedValue)
@@ -135,17 +137,27 @@ struct SettingsResetTests {
             #expect(SettingsNavigation(defaults: defaults).tab == .general)
             SettingsNavigation(defaults: defaults).select(.repositories)
             #expect(SettingsNavigation(defaults: defaults).tab == .repositories)
+            SettingsNavigation(defaults: defaults).select(.workspace)
+            #expect(SettingsNavigation(defaults: defaults).tab == .workspace)
         }
     }
 
     @Test func confirmationShowsEveryCategoryAndAllDefaultSnippets() {
         let groups = SettingsReset.groups
-        #expect(groups.map(\.id) == ["general", "appearance", "comparison", "snippets", "repositories", "applications", "sidebar"])
+        #expect(groups.map(\.tab) == SettingsTab.allCases.filter { $0 != .about })
+        let workspace = groups.first { $0.tab == .workspace }!
+        #expect(workspace.items.flatMap(\.keys) == [
+            .defaultRepositoryView, .sourceFileOpening, .repositoryTabLimit, .showRepositoryBranch, .sidebarSort, .sidebarSortAscending,
+        ])
+        #expect(workspace.items.first { $0.id == "defaultRepositoryView" }?.value == RepositoryBrowseMode.commits.title)
+        let appearance = groups.first { $0.tab == .appearance }!
+        #expect(appearance.items.flatMap(\.keys) == [.appAppearance, .toolbarLabelStyle, .codeFontSize, .wrapLongLines])
         let snippets = groups.first { $0.id == "snippets" }!
+        let snippetDefaults = snippets.items.first { $0.id == "snippets" }!
         for prefix in CommitMessageSnippet.defaultPrefixes {
-            #expect(snippets.items[0].value.contains(prefix.trimmingCharacters(in: .whitespaces)))
+            #expect(snippetDefaults.value.contains(prefix.trimmingCharacters(in: .whitespaces)))
         }
-        #expect(snippets.items[1].value == "fix:  feat:  docs:")
+        #expect(snippets.items.first { $0.id == "favorites" }?.value == "fix:  feat:  docs:")
         #expect(snippets.items.first { $0.keys.contains(.disableCommitOperations) }?.value == String(localized: "On"))
         #expect(groups.flatMap(\.items).filter { $0.keys.contains(.codeFontSize) }.first?.value == String(localized: "\(12) pt"))
         let comparison = groups.first { $0.id == "comparison" }!

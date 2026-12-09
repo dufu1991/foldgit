@@ -1,5 +1,6 @@
 import FoldGitCore
 import SwiftUI
+import UniformTypeIdentifiers
 
 struct ProjectSidebarView: View {
     @CommitOperationsSetting private var disableCommitOperations
@@ -51,8 +52,14 @@ struct ProjectSidebarView: View {
     private var refreshEnabled: Bool { appearsActive && scenePhase == .active }
 
     private var organization: SidebarOrganization {
-        SidebarOrganization(folders: folders, names: displayNames, query: search, sort: sort,
-                            ascending: ascending, dates: sidebarDates, modified: modificationDates, worktrees: worktrees.families.filter { showsWorktreeInformation(for: $0.key) })
+        var projection = SidebarOrganization(folders: folders, names: displayNames, query: search, sort: sort,
+                                             ascending: ascending)
+        if sort == .recentlyOpened || sort == .recentlyAdded { projection.dates = sidebarDates }
+        if sort == .recentlyModified { projection.modified = modificationDates }
+        if projection.isSearching {
+            projection.worktrees = worktrees.families.filter { showsWorktreeInformation(for: $0.key) }
+        }
+        return projection
     }
 
     private var worktreePreferences: RepositoryWorktreePreferences {
@@ -70,6 +77,7 @@ struct ProjectSidebarView: View {
     }
 
     var body: some View {
+        let repositoryIDs = Set(folders.flatMap(\.repositories).map(\.identity))
         sidebarContent
         .focusedSceneValue(\.sidebarMenu, menuActions)
         .sheet(item: $finishingWorktree) { target in
@@ -134,12 +142,15 @@ struct ProjectSidebarView: View {
         .onChange(of: selection) {
             guard let selection else { return }
             if !selectedRepositories.contains(selection) { selectedRepositories = [selection] }
-            for tree in worktrees.list(for: selection) { collapsedWorktrees.remove(tree.id) }
+            let linked = worktrees.list(for: selection)
+            if linked.contains(where: { collapsedWorktrees.contains($0.id) }) {
+                collapsedWorktrees.subtract(linked.map(\.id))
+            }
             var dates = sidebarDates
             dates.opened[WorkspaceEntry(url: selection).identity.path] = .now
             saveDates(dates)
         }
-        .task(id: WorktreeRefreshID(paths: folders.flatMap(\.repositories).map(\.identity), enabled: refreshEnabled)) {
+        .task(id: WorktreeRefreshID(paths: repositoryIDs, enabled: refreshEnabled)) {
             guard refreshEnabled else {
                 await worktrees.refreshRepositories(folders.flatMap(\.repositories).map(\.url).filter { worktrees.list(for: $0).isEmpty })
                 return
@@ -151,12 +162,12 @@ struct ProjectSidebarView: View {
                 await refreshWorktreeStatuses()
             }
         }
-        .task(id: WorktreeStatusMonitorID(paths: statusFamilies.flatMap { $0.map(\.url.path) },
+        .task(id: WorktreeMonitorID(families: Set(statusFamilies.map { Set($0.map(\.id)) }),
                                           enabled: refreshEnabled && showWorktreeStatus)) {
             guard refreshEnabled && showWorktreeStatus else { return }
             await worktrees.monitorStatuses(statusFamilies)
         }
-        .task(id: WorktreeStatusMonitorID(paths: branchFamilies.flatMap { $0.map(\.url.path) },
+        .task(id: WorktreeMonitorID(families: Set(branchFamilies.map { Set($0.map(\.id)) }),
                                           enabled: refreshEnabled && showRepositoryBranch)) {
             guard refreshEnabled && showRepositoryBranch else { return }
             await worktrees.monitorBranches(branchFamilies)
@@ -171,7 +182,7 @@ struct ProjectSidebarView: View {
             }
         }
         // File checks run when the list or window activity changes, never while rendering rows.
-        .task(id: WorktreeRefreshID(paths: folders.flatMap(\.repositories).map(\.identity), enabled: refreshEnabled)) {
+        .task(id: WorktreeRefreshID(paths: repositoryIDs, enabled: refreshEnabled)) {
             refreshMissingRepositories()
         }
         .confirmationDialog(removalTitle, isPresented: Binding(get: { !pendingRemoval.isEmpty },
@@ -185,7 +196,7 @@ struct ProjectSidebarView: View {
         } message: {
             Text("The folders stay on disk. You can undo this with Edit > Undo.")
         }
-        .task(id: ModificationRefreshID(paths: folders.flatMap(\.repositories).map(\.identity),
+        .task(id: WorktreeRefreshID(paths: repositoryIDs,
                                        enabled: appearsActive && sort == .recentlyModified)) {
             guard appearsActive && sort == .recentlyModified else { return }
             let repositories = folders.flatMap(\.repositories)
@@ -247,12 +258,11 @@ struct ProjectSidebarView: View {
                     repositoryRow(folder, context: context)
                 }
             }
-            .onMove { source, destination in
-                moveFolders(from: source, to: destination)
-            }
-            .moveDisabled(!context.organization.canMove)
         }
         .listStyle(.sidebar)
+        .onDragSessionUpdated { session in
+            SidebarDragFeedback.shared.observe(session)
+        }
         .onDeleteCommand { requestRemoval(actionRepositories()) }
         .scrollEdgeEffectHidden(true, for: .top)
         .safeAreaInset(edge: .top, spacing: 0) {
@@ -343,22 +353,20 @@ struct ProjectSidebarView: View {
         return DisclosureGroup(isExpanded: isExpanded) {
             if children.isEmpty {
                 Text("No Repositories").font(.callout).foregroundStyle(.secondary)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .sidebarDropArea()
+                    .modifier(groupMembershipDrop(into: folder.identity))
+                    .listRowInsets(.vertical, 0)
             }
             ForEach(frequent, id: \.url.absoluteString) { repository in
                 repositoryRow(repository, context: context, groupURL: folder.url)
             }
-            .onMove(perform: organization.canMove ? { source, destination in
-                moveRepositories(frequent, in: folder, from: source, to: destination)
-            } : nil)
             if !infrequent.isEmpty {
                 let isInfrequentExpanded = infrequentExpansion(for: folder, isSearching: organization.isSearching)
                 DisclosureGroup(isExpanded: isInfrequentExpanded) {
                     ForEach(infrequent, id: \.url.absoluteString) { repository in
                         repositoryRow(repository, context: context, groupURL: folder.url, isInfrequent: true)
                     }
-                    .onMove(perform: organization.canMove ? { source, destination in
-                        moveRepositories(infrequent, in: folder, from: source, to: destination)
-                    } : nil)
                 } label: {
                     Button {
                         isInfrequentExpanded.wrappedValue.toggle()
@@ -379,10 +387,13 @@ struct ProjectSidebarView: View {
                     .accessibilityLabel(Text("Inactive"))
                     .accessibilityValue(isInfrequentExpanded.wrappedValue ? Text("Expanded") : Text("Collapsed"))
                     .accessibilityIdentifier("sidebarInactiveDisclosure-" + folder.identity.absoluteString)
+                    .sidebarDropArea()
+                    .modifier(groupMembershipDrop(into: folder.identity))
                 }
+                .listRowInsets(.vertical, 0)
             }
         } label: {
-            Button {
+            let header = Button {
                 isExpanded.wrappedValue.toggle()
             } label: {
                 HStack {
@@ -414,21 +425,50 @@ struct ProjectSidebarView: View {
                 }
                 .help("Repositories remain in the sidebar and their folders stay unchanged.")
             }
+            .sidebarDropArea()
+            Group {
+                if organization.canMove {
+                    header.onDrag { SidebarDragItem.group.provider(for: [folder.identity]) }
+                } else {
+                    header
+                }
+            }
+            .modifier(SidebarDrop(items: organization.canMove ? [.group, .repository] : [.repository], intoGroup: true) { item, ids, edge in
+                switch item {
+                case .group:
+                    if let id = ids.first { moveGroup(id, relativeTo: folder.identity, edge: edge) }
+                case .repository:
+                    moveRepositories(Set(ids), into: folder.identity)
+                }
+            })
+        }
+        .listRowInsets(.vertical, 0)
+    }
+
+    private func moveGroup(_ id: URL, relativeTo target: URL, edge: VerticalEdge) {
+        if let reordered = organization.movingGroup(id, relativeTo: target, after: edge == .bottom) {
+            folders = reordered
         }
     }
 
-    private func moveFolders(from source: IndexSet, to destination: Int) {
-        guard organization.canMove else { return }
-        folders = SidebarOrganization.moving(organization.entries, in: folders, from: source, to: destination)
+    private func moveRepositories(_ identities: Set<URL>, into groupID: URL) {
+        let updated = WorkspaceGroups.movingRepositories(identities, to: groupID, in: folders)
+        saveRepositoryGroupMove(updated, identities: identities, groupID: groupID)
     }
 
-    private func moveRepositories(_ visible: [WorkspaceEntry], in group: WorkspaceEntry, from source: IndexSet, to destination: Int) {
-        guard organization.canMove else { return }
-        var updated = folders
-        guard let index = updated.firstIndex(where: { $0.identity == group.identity }),
-              let original = updated[index].children else { return }
-        updated[index].children = SidebarOrganization.moving(visible, in: original, from: source, to: destination)
-        folders = updated
+    private func saveRepositoryGroupMove(_ updated: [WorkspaceEntry], identities: Set<URL>, groupID: URL) {
+        guard updated != folders, let group = updated.first(where: { !$0.isRepository && $0.identity == groupID }) else { return }
+        updateFoldersUndoably(updated, actionName: String(localized: "Move to Group"))
+        collapsedGroups.remove(groupID)
+        if group.infrequentRepositories.contains(where: { identities.contains($0.identity) }) {
+            expandedInfrequentGroups.insert(groupID)
+        }
+    }
+
+    private func groupMembershipDrop(into groupID: URL) -> SidebarDrop {
+        SidebarDrop(items: [.repository], intoGroup: true) { _, ids, _ in
+            moveRepositories(Set(ids), into: groupID)
+        }
     }
 
     private func recordAddedDates() {
@@ -464,12 +504,37 @@ struct ProjectSidebarView: View {
     @ViewBuilder
     private func repositoryRow(_ folder: WorkspaceEntry, context: SidebarRowContext, groupURL: URL? = nil, isInfrequent: Bool = false) -> some View {
         let showWorktreeInformation = showsWorktreeInformation(for: folder.url)
-        let related = worktrees.sidebarChildren(for: folder.url, saved: context.saved)
+        let related = worktrees.sidebarChildren(for: folder.url, savedOrder: context.savedOrder)
         let selectedIdentity = selection.map(RepositoryLocation.canonical)
         let children = showWorktreeInformation ? related : related.filter { $0.id == selectedIdentity }
         let isSearching = context.organization.isSearching
+        let groupID = groupURL.map { WorkspaceEntry(url: $0).identity }
+        let dropItems: [SidebarDragItem] = if groupID != nil {
+            [.repository]
+        } else {
+            context.organization.canMove ? [.group, .repository] : []
+        }
+        let header = repositoryContent(folder, context: context, groupURL: groupURL, isInfrequent: isInfrequent)
+            .sidebarDropArea()
+            .onDrag { SidebarDragItem.repository.provider(for: actionRepositories(clicked: folder).map(\.identity)) }
+            .modifier(SidebarDrop(items: dropItems, intoGroup: !context.organization.canMove) { item, ids, edge in
+                switch item {
+                case .group:
+                    if let id = ids.first { moveGroup(id, relativeTo: folder.identity, edge: edge) }
+                case .repository:
+                    let identities = Set(ids)
+                    guard let updated = organization.placingRepositories(identities, relativeTo: folder.identity,
+                                                                         in: groupID, after: edge == .bottom) else { return }
+                    if let groupID, let group = folders.first(where: { $0.identity == groupID }),
+                       !identities.isSubset(of: Set(group.repositories.map(\.identity))) {
+                        saveRepositoryGroupMove(updated, identities: identities, groupID: groupID)
+                    } else {
+                        folders = updated
+                    }
+                }
+            })
         if children.isEmpty {
-            repositoryContent(folder, context: context, groupURL: groupURL, isInfrequent: isInfrequent)
+            header.listRowInsets(.vertical, 0).tag(folder.url)
         } else {
             DisclosureGroup(isExpanded: Binding(
                 get: { isSearching || !collapsedWorktrees.contains(folder.identity) },
@@ -479,11 +544,18 @@ struct ProjectSidebarView: View {
                 }
             )) {
                 ForEach(children) { tree in
-                    repositoryContent(WorkspaceEntry(url: tree.url), context: context, isInfrequent: isInfrequent)
+                    let row = repositoryContent(WorkspaceEntry(url: tree.url), context: context, isInfrequent: isInfrequent)
+                    if let groupID {
+                        row.sidebarDropArea().modifier(groupMembershipDrop(into: groupID))
+                            .listRowInsets(.vertical, 0).tag(tree.url)
+                    } else {
+                        row.tag(tree.url)
+                    }
                 }
             } label: {
-                repositoryContent(folder, context: context, groupURL: groupURL, isInfrequent: isInfrequent)
+                header
             }
+            .listRowInsets(.vertical, 0)
             .tag(folder.url)
         }
     }
@@ -493,7 +565,7 @@ struct ProjectSidebarView: View {
         let tree = worktrees.worktree(at: folder.url)
         let isLinked = tree.map { !$0.isMain && !$0.isBare } == true
         let isSelected = selectedRepositories.contains(folder.url)
-        let isSaved = context.savedIdentities.contains(folder.identity)
+        let isSaved = context.savedOrder[folder.identity] != nil
         let autoFetch = AutoFetchScheduler.shared
         let interval = autoFetch.interval(for: folder)
         let fetchError = autoFetch.errors[AutoFetchScheduler.key(for: folder.url)]
@@ -573,7 +645,6 @@ struct ProjectSidebarView: View {
                 }
             }
         }
-        .tag(folder.url)
         .contextMenu {
             let repositories = actionRepositories(clicked: folder)
             if repositories.count > 1 {
@@ -977,25 +1048,184 @@ private struct CloneParent: Identifiable {
     var id: URL { url }
 }
 
-private struct ModificationRefreshID: Hashable {
-    let paths: [URL]
-    let enabled: Bool
-}
-
 private struct GroupNamingTarget: Identifiable {
     let group: WorkspaceEntry
     var id: URL { group.identity }
 }
 
+private enum SidebarDragItem {
+    case group, repository
+
+    private static let groupType = UTType(exportedAs: "com.dufu.foldgit.sidebar-group", conformingTo: .data)
+    private static let repositoryType = UTType(exportedAs: "com.dufu.foldgit.sidebar-repository", conformingTo: .data)
+
+    var type: UTType { self == .group ? Self.groupType : Self.repositoryType }
+
+    @MainActor
+    func provider(for ids: [URL]) -> NSItemProvider {
+        SidebarDragFeedback.shared.begin()
+        let provider = NSItemProvider()
+        let data = Data(ids.map(\.absoluteString).joined(separator: "\n").utf8)
+        provider.registerDataRepresentation(forTypeIdentifier: type.identifier, visibility: .ownProcess) { completion in
+            completion(data, nil)
+            return nil
+        }
+        return provider
+    }
+}
+
+@MainActor
+final class SidebarDragFeedback {
+    // A sidebar drag can start in one window and hover over another.
+    static let shared = SidebarDragFeedback()
+
+    enum Placement: Equatable {
+        case inside, edge(VerticalEdge)
+    }
+
+    @MainActor @Observable
+    final class Target {
+        fileprivate(set) var placement: Placement?
+    }
+
+    private var target: Target?
+    private var isDragging = false
+    private var sessionID: DragSession.ID?
+
+    func begin() {
+        finish()
+        isDragging = true
+    }
+
+    func observe(_ session: DragSession) {
+        guard isDragging else { return }
+        switch session.phase {
+        case .initial, .active:
+            if sessionID == nil { sessionID = session.id }
+        case .ended:
+            if sessionID == nil || sessionID == session.id { finish() }
+        default:
+            break
+        }
+    }
+
+    func show(_ placement: Placement, at target: Target) {
+        // A destination can report an update after performing the drop.
+        guard isDragging else { return }
+        if self.target !== target {
+            self.target?.placement = nil
+            self.target = target
+        }
+        if target.placement != placement { target.placement = placement }
+    }
+
+    func clear(_ target: Target) {
+        guard self.target === target else { return }
+        target.placement = nil
+        self.target = nil
+    }
+
+    func finish() {
+        isDragging = false
+        sessionID = nil
+        target?.placement = nil
+        target = nil
+    }
+}
+
+private extension View {
+    func sidebarDropArea() -> some View {
+        // Use the full row as the target, including the space above and below the label.
+        padding(.vertical, 7)
+            .frame(minHeight: 32)
+            .contentShape(Rectangle())
+    }
+}
+
+private struct SidebarDrop: ViewModifier {
+    let items: [SidebarDragItem]
+    var intoGroup = false
+    let move: @MainActor (SidebarDragItem, [URL], VerticalEdge) -> Void
+    @State private var height: CGFloat = 0
+    @State private var target = SidebarDragFeedback.Target()
+
+    func body(content: Content) -> some View {
+        if !items.isEmpty {
+            content
+                .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { height = $0 }
+                .onDrop(of: items.map(\.type), delegate: Destination(items: items, intoGroup: intoGroup,
+                                                                     height: height, target: target, move: move))
+                .overlay { Indicator(target: target).allowsHitTesting(false).accessibilityHidden(true) }
+                .onDisappear { SidebarDragFeedback.shared.clear(target) }
+        } else {
+            content
+        }
+    }
+
+    // Observe hover changes only in the indicator, keeping the row and its drop delegate stable.
+    private struct Indicator: View {
+        let target: SidebarDragFeedback.Target
+
+        var body: some View {
+            switch target.placement {
+            case .inside:
+                RoundedRectangle(cornerRadius: 5).fill(Color.accentColor.opacity(0.18))
+            case .edge(let edge):
+                Capsule().fill(Color.accentColor).frame(height: 2)
+                    .frame(maxHeight: .infinity, alignment: edge == .top ? .top : .bottom)
+            case nil:
+                EmptyView()
+            }
+        }
+    }
+
+    private struct Destination: DropDelegate {
+        let items: [SidebarDragItem]
+        let intoGroup: Bool
+        let height: CGFloat
+        let target: SidebarDragFeedback.Target
+        let move: @MainActor (SidebarDragItem, [URL], VerticalEdge) -> Void
+
+        func dropUpdated(info: DropInfo) -> DropProposal? {
+            guard let item = draggedItem(info) else { return nil }
+            let placement: SidebarDragFeedback.Placement =
+                intoGroup && item == .repository ? .inside : .edge(edge(at: info.location))
+            SidebarDragFeedback.shared.show(placement, at: target)
+            return DropProposal(operation: .copy)
+        }
+
+        func dropExited(info: DropInfo) { SidebarDragFeedback.shared.clear(target) }
+
+        func performDrop(info: DropInfo) -> Bool {
+            SidebarDragFeedback.shared.finish()
+            guard let item = draggedItem(info), let provider = info.itemProviders(for: [item.type]).first else { return false }
+            let destination = edge(at: info.location)
+            provider.loadDataRepresentation(forTypeIdentifier: item.type.identifier) { [move] data, _ in
+                guard let data else { return }
+                let ids = String(decoding: data, as: UTF8.self).split(separator: "\n").compactMap { URL(string: String($0)) }
+                guard !ids.isEmpty else { return }
+                Task { @MainActor in move(item, ids, destination) }
+            }
+            return true
+        }
+
+        private func draggedItem(_ info: DropInfo) -> SidebarDragItem? {
+            items.first { info.hasItemsConforming(to: [$0.type]) }
+        }
+
+        private func edge(at location: CGPoint) -> VerticalEdge {
+            location.y < height / 2 ? .top : .bottom
+        }
+    }
+}
+
 private struct SidebarRowContext {
     let organization: SidebarOrganization
-    let saved: [WorkspaceEntry]
-    let savedIdentities: Set<URL>
+    let savedOrder: [URL: Int]
 
     init(organization: SidebarOrganization, saved: [WorkspaceEntry]) {
         self.organization = organization
-        self.saved = saved
-        savedIdentities = Set(saved.map(\.identity))
+        savedOrder = Dictionary(saved.enumerated().map { ($0.element.identity, $0.offset) }, uniquingKeysWith: min)
     }
 }
 
@@ -1011,11 +1241,11 @@ private struct SidebarEntryLabelStyle: LabelStyle {
 }
 
 private struct WorktreeRefreshID: Hashable {
-    let paths: [URL]
+    let paths: Set<URL>
     let enabled: Bool
 }
 
-private struct WorktreeStatusMonitorID: Hashable {
-    let paths: [String]
+private struct WorktreeMonitorID: Hashable {
+    let families: Set<Set<URL>>
     let enabled: Bool
 }

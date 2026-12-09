@@ -25,6 +25,8 @@ struct WorkspaceScreen: View {
     @SceneStorage("repositoryTabs") private var savedTabLayouts: Data?
     @AppStorage(PreferenceKey.lastSelectedRepository.rawValue) private var lastRepositoryPath = ""
     @AppStorage(PreferenceKey.restoreSession.rawValue) private var restoreSession = true
+    @AppStorage(PreferenceKey.sourceFileOpening.rawValue) private var sourceFileOpening = SourceFileOpening.defaultValue
+    @AppStorage(PreferenceKey.repositoryTabLimit.rawValue) private var repositoryTabLimit = AppPreferences.defaultRepositoryTabLimit
     @AppStorage(PreferenceKey.appAppearance.rawValue) private var appearance = AppAppearance.automatic
     private var selectionFolder: WorkspaceEntry? {
         guard let selectionFolderURL = selectionFolderURL else { return nil}
@@ -66,17 +68,19 @@ struct WorkspaceScreen: View {
             Group {
                 if let folder = selectionFolder, let tabs = selectedTabs {
                     @Bindable var tab = tabs.selected
+                    let presentation = tabs.selectedPresentation
                     RepositoryScreen(
                         folder: folder,
                         selectionLog: $tab.selectionLog,
                         subSelectionLogID: $tab.subSelectionLogID,
                         isRefresh: $tab.isRefresh,
                         browseMode: $tab.mode,
-                        fileHistory: tab.fileHistory,
+                        fileHistory: presentation.fileHistory,
+                        openedFilePath: tab.filePath,
                         onBranchChange: { tabs.branch = $0 },
-                        session: tab.session
+                        session: presentation.session
                     )
-                    .id(tab.id)
+                    .id(presentation.id)
                 } else {
                     ContentUnavailableView {
                         Label("No Repository Selected", systemImage: "folder")
@@ -97,8 +101,9 @@ struct WorkspaceScreen: View {
             .navigationSplitViewColumnWidth(min: 320, ideal: Self.historyColumnWidth, max: 640)
         } detail: {
             Group {
-                if let folder = selectionFolder, let tab = selectedTabs?.selected {
-                    repositoryDetail(folder, tab: tab).id(tab.id)
+                if let folder = selectionFolder, let tabs = selectedTabs {
+                    repositoryDetail(folder, tab: tabs.selected, fileHistory: tabs.selectedPresentation.fileHistory)
+                        .id(tabs.selected.id)
                 }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -127,9 +132,11 @@ struct WorkspaceScreen: View {
         .frame(minWidth: 900, minHeight: 420)
         .onAppear {
             AppDelegate.applyAppearance()
+            repositoryTabs.setTabLimit(repositoryTabLimit)
             restoreWorkspace()
         }
         .onChange(of: appearance) { AppDelegate.applyAppearance() }
+        .onChange(of: repositoryTabLimit) { _, limit in repositoryTabs.setTabLimit(limit) }
         .onChange(of: selectionFolderURL) {
             showCommandLog = false
             commandLogSelection = nil
@@ -175,10 +182,11 @@ struct WorkspaceScreen: View {
         .focusedSceneValue(\.workspaceMenu, menuContext)
     }
 
-    @ViewBuilder private func repositoryDetail(_ folder: WorkspaceEntry, tab: RepositoryTab) -> some View {
+    @ViewBuilder private func repositoryDetail(_ folder: WorkspaceEntry, tab: RepositoryTab, fileHistory: FileHistoryStore) -> some View {
         @Bindable var tab = tab
         if tab.mode == .files {
-            FileHistoryDetailView(store: tab.fileHistory)
+            FileHistoryDetailView(store: fileHistory)
+                .id(tab.filePath)
         } else if let selectionLog = tab.selectionLog, let subSelectionLogID = tab.subSelectionLogID {
             CommitDiffView(selectionLogID: selectionLog.id, subSelectionLogID: subSelectionLogID)
         } else {
@@ -205,7 +213,7 @@ struct WorkspaceScreen: View {
         didRestoreWorkspace = true
         guard restoreSession, selectionFolderURL == nil else { return }
         if let savedTabLayouts, let layouts = try? JSONDecoder().decode([String: RepositoryTabs.Layout].self, from: savedTabLayouts) {
-            repositoryTabs.restore(layouts)
+            repositoryTabs.restore(layouts, defaultMode: AppPreferences.initialRepositoryView())
         }
         let path = sceneRepositoryPath.isEmpty ? lastRepositoryPath : sceneRepositoryPath
         guard !path.isEmpty else { return }
@@ -235,12 +243,12 @@ struct WorkspaceScreen: View {
     }
 
     private var openWorkspaceFile: OpenWorkspaceFileAction? {
-        guard let folder = selectionFolder, let tab = selectedTabs?.selected else { return nil }
-        return OpenWorkspaceFileAction(directory: folder.url) { path in
-            tab.mode = .files
-            tab.fileHistory.activate(in: folder.url)
-            tab.fileHistory.selectDetailMode(.content)
-            tab.fileHistory.revealFile(path)
+        guard let folder = selectionFolder, let tabs = selectedTabs else { return nil }
+        return OpenWorkspaceFileAction(directory: folder.url) { path, intent in
+            switch intent {
+            case .preview: tabs.previewFile(path)
+            case .keepOpen: tabs.openFile(path, in: folder.url, using: sourceFileOpening)
+            }
         }
     }
 
@@ -248,9 +256,11 @@ struct WorkspaceScreen: View {
         var actions = MenuActions()
         actions[.toggleSidebar] = toggleSidebar
         if let tabs = selectedTabs {
+            actions[.commitView] = { tabs.switchToMode(.commits) }
+            actions[.directoryView] = { tabs.switchToMode(.files) }
             actions[.newTab] = { tabs.add(mode: AppPreferences.initialRepositoryView()) }
-            if tabs.canClose {
-                actions[.closeTab] = { tabs.closeSelected() }
+            if tabs.canClose { actions[.closeTab] = { tabs.closeSelected() } }
+            if tabs.items.count > 1 {
                 actions[.previousTab] = { tabs.move(by: -1) }
                 actions[.nextTab] = { tabs.move(by: 1) }
             }
@@ -262,7 +272,8 @@ struct WorkspaceScreen: View {
         let recent = decodedFolders.flatMap(\.repositories)
             .filter { dates.opened[$0.identity.path] != nil }
             .sorted { (dates.opened[$0.identity.path] ?? .distantPast) > (dates.opened[$1.identity.path] ?? .distantPast) }
-        return WorkspaceMenuContext(actions: actions, recentRepositories: Array(recent.prefix(10)),
+        return WorkspaceMenuContext(actions: actions, browseMode: selectedTabs?.selected.mode,
+                                    recentRepositories: Array(recent.prefix(10)),
                                     openRecent: { selectRepository($0) })
     }
 
@@ -287,6 +298,7 @@ struct WorkspaceScreen: View {
     static let layoutLimit = 50
 
     private var groups: [String: RepositoryTabs] = [:]
+    private var tabLimit = AppPreferences.defaultRepositoryTabLimit
     /// Most recently opened first.
     @ObservationIgnored private var recent: [String] = []
 
@@ -294,23 +306,37 @@ struct WorkspaceScreen: View {
 
     func tabs(for repository: String) -> RepositoryTabs? { groups[repository] }
 
-    /// Opens a repository with Commit View and Directory View tabs, selecting the given view the first time.
+    func setTabLimit(_ count: Int) {
+        let limit = AppPreferences.boundedRepositoryTabLimit(count)
+        guard tabLimit != limit else { return }
+        tabLimit = limit
+        for tabs in groups.values { tabs.setTabLimit(limit) }
+    }
+
+    /// Opens one tab in the configured view when a repository has no saved layout.
     func open(_ repository: String, mode: RepositoryBrowseMode) {
         if groups[repository] == nil {
-            groups[repository] = RepositoryTabs(layout: .init(modes: [.commits, .files], selectedIndex: mode == .files ? 1 : 0))
+            groups[repository] = RepositoryTabs(
+                layout: .init(modes: [mode], selectedIndex: 0),
+                tabLimit: tabLimit
+            )
         }
         recent.removeAll { $0 == repository }
         recent.insert(repository, at: 0)
         for key in recent.dropFirst(Self.layoutLimit) { groups[key] = nil }
         recent = Array(recent.prefix(Self.layoutLimit))
         for key in recent.dropFirst(Self.loadedRepositoryLimit) {
-            if let tabs = groups[key], tabs.isLoaded { groups[key] = RepositoryTabs(layout: tabs.layout) }
+            if let tabs = groups[key], tabs.isLoaded {
+                groups[key] = RepositoryTabs(layout: tabs.layout, tabLimit: tabLimit, defaultMode: mode)
+            }
         }
     }
 
-    func restore(_ layouts: [String: RepositoryTabs.Layout]) {
+    func restore(_ layouts: [String: RepositoryTabs.Layout], defaultMode: RepositoryBrowseMode = AppPreferences.defaultRepositoryView) {
         let kept = layouts.keys.sorted().prefix(Self.layoutLimit)
-        groups = Dictionary(uniqueKeysWithValues: kept.map { ($0, RepositoryTabs(layout: layouts[$0]!)) })
+        groups = Dictionary(uniqueKeysWithValues: kept.map { key in
+            (key, RepositoryTabs(layout: layouts[key]!, tabLimit: tabLimit, defaultMode: defaultMode))
+        })
         recent = Array(kept)
     }
 
@@ -325,43 +351,167 @@ struct WorkspaceScreen: View {
     struct Layout: Codable, Equatable {
         var modes: [RepositoryBrowseMode]
         var selectedIndex: Int
+        var filePaths: [String?]? = nil
     }
 
     private(set) var items: [RepositoryTab]
     private(set) var selectedIndex: Int
+    private var tabLimit: Int
     var branch: Branch?
+    // All file tabs share one mounted browser and one repository session.
+    @ObservationIgnored private var fileTabPresentation: RepositoryTab?
+    private var previewOriginID: UUID?
     var selected: RepositoryTab { items[selectedIndex] }
-    var canClose: Bool { items.count > 1 }
-    var layout: Layout { Layout(modes: items.map(\.mode), selectedIndex: selectedIndex) }
+    var selectedPresentation: RepositoryTab {
+        guard selected.usesSourcePresentation else { return selected }
+        if let fileTabPresentation { return fileTabPresentation }
+        let presentation = RepositoryTab(mode: .files)
+        fileTabPresentation = presentation
+        return presentation
+    }
+    var canClose: Bool { items.count > 1 || selected.isPreview }
+    var layout: Layout {
+        let permanentTabs = items.filter { !$0.isPreview }
+        let selectionID = selected.isPreview ? previewOriginID : selected.id
+        let paths = permanentTabs.map(\.filePath)
+        return Layout(modes: permanentTabs.map(\.mode),
+                      selectedIndex: permanentTabs.firstIndex { $0.id == selectionID } ?? 0,
+                      filePaths: paths.contains { $0 != nil } ? paths : nil)
+    }
     /// Whether any tab has created its repository state.
-    var isLoaded: Bool { items.contains(where: \.isLoaded) }
+    var isLoaded: Bool { fileTabPresentation?.isLoaded == true || items.contains(where: \.isLoaded) }
 
-    init(layout: Layout) {
-        let modes = layout.modes.isEmpty ? [.commits, .files] : layout.modes
-        items = modes.map { RepositoryTab(mode: $0) }
-        selectedIndex = min(max(layout.selectedIndex, 0), modes.count - 1)
+    init(layout: Layout, tabLimit: Int = AppPreferences.defaultRepositoryTabLimit,
+         defaultMode: RepositoryBrowseMode = AppPreferences.defaultRepositoryView) {
+        let limit = AppPreferences.boundedRepositoryTabLimit(tabLimit)
+        self.tabLimit = limit
+        let modes = layout.modes.isEmpty ? [defaultMode] : layout.modes
+        let paths = layout.filePaths ?? []
+        let path = { (index: Int) in paths.indices.contains(index) ? paths[index] : nil }
+        let isEmptySource = { (index: Int) in modes[index] == .files && path(index) == nil }
+        let hasSourceFile = modes.indices.contains { modes[$0] == .files && path($0) != nil }
+        let retainedIndices = modes.indices.filter { !hasSourceFile || !isEmptySource($0) }.suffix(limit)
+        items = retainedIndices.map { index in
+            RepositoryTab(mode: modes[index], filePath: path(index))
+        }
+        let savedIndex = min(max(layout.selectedIndex, 0), modes.count - 1)
+        let restoredIndex = hasSourceFile && isEmptySource(savedIndex)
+            ? retainedIndices.first { modes[$0] == .files } ?? savedIndex
+            : savedIndex
+        selectedIndex = retainedIndices.firstIndex(of: restoredIndex).map { $0 - retainedIndices.startIndex } ?? 0
+    }
+
+    func setTabLimit(_ count: Int) {
+        tabLimit = AppPreferences.boundedRepositoryTabLimit(count)
+        closeOldestTabsOverLimit()
+    }
+
+    private func closeOldestTabsOverLimit() {
+        let excess = items.count - tabLimit
+        guard excess > 0 else { return }
+        items.removeFirst(excess)
+        selectedIndex = max(0, selectedIndex - excess)
+        releaseUnusedSourcePresentation()
     }
 
     func title(for tab: RepositoryTab) -> String {
+        if tab.mode == .files, let path = tab.filePath { return (path as NSString).lastPathComponent }
         guard let branch else { return tab.mode.title }
         let branchName = branch.isDetached ? "\(String(localized: "Detached HEAD")) \(branch.point)" : branch.name
         return "\(branchName) · \(tab.mode.title)"
     }
 
     func select(_ tab: RepositoryTab) {
-        if let index = items.firstIndex(where: { $0.id == tab.id }) { selectedIndex = index }
+        guard let index = items.firstIndex(where: { $0.id == tab.id }) else { return }
+        let previous = selected
+        selectedIndex = index
+        if previous.isPreview, previous !== tab, tab.filePath != nil { close(previous) }
+    }
+
+    func switchToMode(_ mode: RepositoryBrowseMode) {
+        guard selected.mode != mode else { return }
+        if let tab = items.first(where: { $0.mode == mode }) {
+            select(tab)
+        } else {
+            add(mode: mode)
+        }
     }
 
     func add(mode: RepositoryBrowseMode) {
-        items.append(RepositoryTab(mode: mode))
+        append(RepositoryTab(mode: mode))
+    }
+
+    private func append(_ tab: RepositoryTab) {
+        items.append(tab)
         selectedIndex = items.count - 1
+        closeOldestTabsOverLimit()
+    }
+
+    func previewFile(_ path: String) {
+        if !selected.isPreview { previewOriginID = selected.id }
+        showFileTab(path, asPreview: true)
+    }
+
+    private func showFileTab(_ path: String, asPreview: Bool) {
+        if let tab = items.first(where: { $0.filePath == path }) {
+            tab.mode = .files
+            if !asPreview { tab.isPreview = false }
+            select(tab)
+        } else if let tab = items.first(where: \.isPreview)
+            ?? (selected.isEmptySource ? selected : items.first(where: \.isEmptySource)) {
+            tab.mode = .files
+            tab.filePath = path
+            tab.isPreview = asPreview
+            select(tab)
+        } else {
+            append(RepositoryTab(mode: .files, filePath: path, isPreview: asPreview))
+        }
+        discardEmptySourceTabs()
+    }
+
+    func openFile(_ path: String, in directory: URL, using opening: SourceFileOpening) {
+        if opening == .newTab {
+            showFileTab(path, asPreview: false)
+            return
+        }
+
+        let target = selected.isPreview
+            ? items.first { $0.id == previewOriginID } ?? selected
+            : selected
+        target.mode = .files
+        target.filePath = path
+        target.isPreview = false
+        select(target)
+        discardEmptySourceTabs()
+        let history = selectedPresentation.fileHistory
+        if !history.isActive { history.activate(in: directory) }
+        history.openFile(path)
     }
 
     func close(_ tab: RepositoryTab) {
         guard canClose, let index = items.firstIndex(where: { $0.id == tab.id }) else { return }
-        let selectedID = selected.id
+        if items.count == 1 {
+            tab.mode = .files
+            tab.filePath = nil
+            tab.isPreview = false
+            previewOriginID = nil
+            return
+        }
+        let selectedID = selected === tab && tab.isPreview ? previewOriginID : selected.id
         items.remove(at: index)
         selectedIndex = items.firstIndex(where: { $0.id == selectedID }) ?? min(index, items.count - 1)
+        releaseUnusedSourcePresentation()
+    }
+
+    private func discardEmptySourceTabs() {
+        guard items.contains(where: \.isEmptySource) else { return }
+        let selectedID = selected.id
+        items.removeAll(where: \.isEmptySource)
+        selectedIndex = items.firstIndex { $0.id == selectedID } ?? 0
+    }
+
+    private func releaseUnusedSourcePresentation() {
+        if fileTabPresentation != nil, !items.contains(where: \.usesSourcePresentation) { fileTabPresentation = nil }
     }
 
     @discardableResult func closeSelected() -> Bool {
@@ -371,7 +521,7 @@ struct WorkspaceScreen: View {
     }
 
     func move(by offset: Int) {
-        selectedIndex = (selectedIndex + offset % items.count + items.count) % items.count
+        select(items[(selectedIndex + offset % items.count + items.count) % items.count])
     }
 
     func handleShortcut(_ event: NSEvent) -> Bool {
@@ -382,10 +532,10 @@ struct WorkspaceScreen: View {
             return true
         case .closeTab:
             return event.isARepeat || closeSelected()
-        case .previousTab where canClose:
+        case .previousTab where items.count > 1:
             move(by: -1)
             return true
-        case .nextTab where canClose:
+        case .nextTab where items.count > 1:
             move(by: 1)
             return true
         default:
@@ -396,7 +546,12 @@ struct WorkspaceScreen: View {
 
 @MainActor @Observable final class RepositoryTab: Identifiable {
     let id = UUID()
+    private let beganInSourceView: Bool
     var mode: RepositoryBrowseMode
+    var filePath: String?
+    var isPreview: Bool
+    var isEmptySource: Bool { mode == .files && filePath == nil }
+    var usesSourcePresentation: Bool { beganInSourceView || filePath != nil }
     var selectionLog: Log?
     var subSelectionLogID: String?
     var isRefresh = false
@@ -418,7 +573,12 @@ struct WorkspaceScreen: View {
         return session
     }
 
-    init(mode: RepositoryBrowseMode) { self.mode = mode }
+    init(mode: RepositoryBrowseMode, filePath: String? = nil, isPreview: Bool = false) {
+        beganInSourceView = mode == .files
+        self.mode = mode
+        self.filePath = filePath
+        self.isPreview = isPreview
+    }
 }
 
 private struct RepositoryTabBar: View {
@@ -426,25 +586,25 @@ private struct RepositoryTabBar: View {
     let tabs: RepositoryTabs
     @State private var hoveredTab: UUID?
     private let tabSpacing: CGFloat = 4
+    private let minimumTabWidth: CGFloat = 148
 
     var body: some View {
         HStack(spacing: 4) {
-            ScrollViewReader { proxy in
-                ScrollView(.horizontal) {
-                    HStack(spacing: tabSpacing) {
-                        ForEach(tabs.items) { tab in
-                            tabButton(tab)
-                                .containerRelativeFrame(.horizontal) { width, _ in
-                                    let gaps = CGFloat(tabs.items.count - 1) * tabSpacing
-                                    return max(148, (width - gaps) / CGFloat(tabs.items.count))
-                                }
-                                .id(tab.id)
-                        }
-                    }
+            Picker("Repository View", selection: Binding(
+                get: { tabs.selected.mode },
+                set: { tabs.switchToMode($0) }
+            )) {
+                ForEach(RepositoryBrowseMode.allCases, id: \.self) { mode in
+                    Text(mode.titleResource).tag(mode)
                 }
-                .scrollIndicators(.never)
-                .onChange(of: tabs.selected.id, initial: true) { _, id in proxy.scrollTo(id) }
             }
+            .pickerStyle(.segmented)
+            .labelsHidden()
+            .fixedSize()
+            .padding(.trailing, 5)
+            .accessibilityIdentifier("repositoryBrowseMode")
+
+            tabStrip
             Button { tabs.add(mode: AppPreferences.initialRepositoryView()) } label: {
                 Image(systemName: "plus")
                     .font(.callout.weight(.medium))
@@ -468,6 +628,38 @@ private struct RepositoryTabBar: View {
         .accessibilityIdentifier("repositoryTabBar")
     }
 
+    private var tabStrip: some View {
+        GeometryReader { geometry in
+            let count = CGFloat(tabs.items.count)
+            let width = (geometry.size.width - (count - 1) * tabSpacing) / count
+
+            if width >= minimumTabWidth {
+                HStack(spacing: tabSpacing) {
+                    tabButtons(width: width)
+                }
+                .frame(maxHeight: .infinity)
+            } else {
+                ScrollViewReader { proxy in
+                    ScrollView(.horizontal) {
+                        LazyHStack(spacing: tabSpacing) {
+                            tabButtons(width: minimumTabWidth)
+                        }
+                    }
+                    .scrollIndicators(.never)
+                    .onChange(of: tabs.selected.id, initial: true) { _, id in proxy.scrollTo(id) }
+                }
+            }
+        }
+    }
+
+    private func tabButtons(width: CGFloat) -> some View {
+        ForEach(tabs.items) { tab in
+            tabButton(tab)
+                .frame(width: width)
+                .id(tab.id)
+        }
+    }
+
     private func tabButton(_ tab: RepositoryTab) -> some View {
         let isSelected = tab.id == tabs.selected.id
         let isHovered = hoveredTab == tab.id
@@ -475,20 +667,22 @@ private struct RepositoryTabBar: View {
         return ZStack(alignment: .leading) {
             Button { tabs.select(tab) } label: {
                 Text(verbatim: title)
+                    .italic(tab.isPreview)
                     .font(.callout.weight(isSelected ? .medium : .regular))
                     .foregroundStyle(isSelected ? .primary : .secondary)
                     .lineLimit(1)
                     .truncationMode(.middle)
                     .padding(.horizontal, tabs.canClose ? 27 : 10)
-                    .frame(maxWidth: .infinity)
+                    .frame(maxWidth: .infinity, alignment: .center)
                     .frame(height: 28)
                     .contentShape(.capsule)
             }
             .buttonStyle(.plain)
             .accessibilityLabel(Text(verbatim: title))
+            .accessibilityValue(tab.isPreview ? Text("Preview Tab") : Text(verbatim: ""))
             .accessibilityIdentifier("repositoryTab")
             .accessibilityAddTraits(isSelected ? .isSelected : [])
-            .help(Text(verbatim: title))
+            .help(Text(verbatim: tab.mode == .files ? tab.filePath ?? title : title))
             if tabs.canClose && (isSelected || isHovered) {
                 Button { tabs.close(tab) } label: {
                     Image(systemName: "xmark")

@@ -24,14 +24,31 @@ public sealed record WorkspaceState(RepositoryEntry[] Repositories, WorkspaceGro
         Groups = Groups.Where(group => group.Id != id).ToArray(),
         Repositories = Repositories.Select(repository => repository.GroupId == id ? repository with { GroupId = null } : repository).ToArray()
     };
-    public WorkspaceState Move(IEnumerable<string> ids, int destination)
+    public WorkspaceState Move(IEnumerable<string> ids, int destination) =>
+        this with { Repositories = MoveEntries(Repositories, repository => repository.Id, ids, destination) };
+
+    public WorkspaceState MoveToGroup(IEnumerable<string> ids, string groupId)
+    {
+        if (!Groups.Any(group => group.Id == groupId)) return this;
+        var selected = ids.ToHashSet(StringComparer.Ordinal);
+        return this with
+        {
+            Repositories = Repositories.Select(repository => selected.Contains(repository.Id)
+                ? repository with { GroupId = groupId } : repository).ToArray()
+        };
+    }
+
+    public WorkspaceState MoveGroups(IEnumerable<string> ids, int destination) =>
+        this with { Groups = MoveEntries(Groups, group => group.Id, ids, destination) };
+
+    private static T[] MoveEntries<T>(T[] entries, Func<T, string> id, IEnumerable<string> ids, int destination)
     {
         var selected = ids.ToHashSet(StringComparer.Ordinal);
-        var moving = Repositories.Where(repository => selected.Contains(repository.Id)).ToArray();
-        var remaining = Repositories.Where(repository => !selected.Contains(repository.Id)).ToList();
-        var removedBefore = Repositories.Take(destination).Count(repository => selected.Contains(repository.Id));
+        var moving = entries.Where(entry => selected.Contains(id(entry))).ToArray();
+        var remaining = entries.Where(entry => !selected.Contains(id(entry))).ToList();
+        var removedBefore = entries.Take(destination).Count(entry => selected.Contains(id(entry)));
         remaining.InsertRange(Math.Clamp(destination - removedBefore, 0, remaining.Count), moving);
-        return this with { Repositories = remaining.ToArray() };
+        return remaining.ToArray();
     }
     public RepositoryEntry[] Visible(string filter, WorkspaceSort sort) =>
         Sort(Repositories.Where(repository => repository.Name.Contains(filter, StringComparison.OrdinalIgnoreCase)

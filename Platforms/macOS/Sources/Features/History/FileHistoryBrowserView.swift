@@ -3,11 +3,11 @@ import SwiftUI
 
 struct RepositoryFileTreeView: View {
     @Bindable var store: FileHistoryStore
+    @Environment(\.openWorkspaceFile) private var openWorkspaceFile
     @Environment(\.colorScheme) private var colorScheme
     @State private var searchText = ""
     @State private var scrolledRevealRequest: UUID?
-    /// Folders can be selected for keyboard navigation; only files drive the detail pane.
-    @State private var selectedDirectory: String?
+    @State private var focusedRow: ChangeFileTree.Row.ID?
     @State private var openError: Error?
 
     var body: some View {
@@ -75,6 +75,7 @@ struct RepositoryFileTreeView: View {
                     if ids.count == 1, let row = row(for: ids.first) {
                         if !row.isDirectory {
                             Button("Open") { open(row) }
+                            Button("Open in Default App") { openExternally(row) }
                             Divider()
                         }
                         Button("Show in Finder") { revealInFinder(row) }
@@ -83,7 +84,7 @@ struct RepositoryFileTreeView: View {
                         Button("Copy Full Path") { if let url = url(for: row) { copy(url.path) } }
                     }
                 } primaryAction: { ids in
-                    // Double-click or Return: folders expand or collapse, files open in their default app.
+                    // Double-click or Return keeps the file open using the workspace preference.
                     guard ids.count == 1, let row = row(for: ids.first) else { return }
                     if row.isDirectory { store.toggleDirectory(row.path) } else { open(row) }
                 }
@@ -98,7 +99,10 @@ struct RepositoryFileTreeView: View {
                     }
                 }
                 .onAppear { scrollToRevealedFile(using: proxy) }
-                .onChange(of: store.revealRequest) { scrollToRevealedFile(using: proxy) }
+                .onChange(of: store.revealRequest) {
+                    focusedRow = nil
+                    scrollToRevealedFile(using: proxy)
+                }
                 .onChange(of: store.rows) { scrollToRevealedFile(using: proxy) }
             }
             HStack {
@@ -124,18 +128,27 @@ struct RepositoryFileTreeView: View {
 
     private var treeSelection: Binding<ChangeFileTree.Row.ID?> {
         Binding {
-            if let selectedDirectory, store.rows.contains(where: { $0.id == .directory(selectedDirectory) }) {
-                return .directory(selectedDirectory)
+            if let focusedRow, store.rows.contains(where: { $0.id == focusedRow }) {
+                return focusedRow
             }
             guard let path = store.selectedPath else { return nil }
             return store.rows.first { !$0.isDirectory && $0.path == path }?.id
         } set: { id in
             guard let row = row(for: id) else { return }
             if row.isDirectory {
-                selectedDirectory = row.path
+                focusedRow = row.id
             } else {
-                selectedDirectory = nil
-                store.selectFile(row.path)
+                focusedRow = nil
+                if let openWorkspaceFile {
+                    if openWorkspaceFile(row.path, intent: .preview) {
+                        // Keep the clicked row in place so AppKit can deliver a double-click on it.
+                        if store.selectedPath != row.path { store.openFile(row.path, revealInTree: false) }
+                    } else {
+                        openError = CocoaError(.fileNoSuchFile)
+                    }
+                } else {
+                    store.selectFile(row.path)
+                }
             }
         }
     }
@@ -174,6 +187,14 @@ struct RepositoryFileTreeView: View {
     }
 
     private func open(_ row: ChangeFileTree.Row) {
+        guard let openWorkspaceFile else {
+            store.openFile(row.path)
+            return
+        }
+        if !openWorkspaceFile(row.path) { openError = CocoaError(.fileNoSuchFile) }
+    }
+
+    private func openExternally(_ row: ChangeFileTree.Row) {
         guard let url = url(for: row) else { return }
         openError = FileOpening.open(url, using: NSWorkspace.shared.open)
     }

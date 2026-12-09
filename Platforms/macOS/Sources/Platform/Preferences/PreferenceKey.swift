@@ -28,6 +28,8 @@ enum PreferenceKey: String, CaseIterable {
     case appAppearance
     case commitTimeDisplayMode
     case defaultRepositoryView
+    case sourceFileOpening
+    case repositoryTabLimit
     case restoreSession
     case lastSelectedRepository
     case quitAfterLastWindow

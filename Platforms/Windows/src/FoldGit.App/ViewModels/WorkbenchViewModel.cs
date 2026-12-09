@@ -360,7 +360,7 @@ public sealed partial class WorkbenchViewModel : ObservableObject, IAsyncDisposa
         foreach (var group in Settings.Workspace.Groups)
         {
             var members = visible.Where(repository => repository.GroupId == group.Id).ToArray();
-            if (members.Length == 0) continue;
+            if (members.Length == 0 && !group.Name.Contains(Filter, StringComparison.OrdinalIgnoreCase)) continue;
             result.Add(new(group.Name, null, group.Id, true, false));
             result.AddRange(members.Select(repository => new RepositoryRow(repository.Name, repository.Path, repository.Id, false, repository.Infrequent, repository.Infrequent ? Text.Get("Inactive") : "")));
         }

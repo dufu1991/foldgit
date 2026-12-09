@@ -16,8 +16,9 @@ enum SettingsReset {
     }
 
     struct Group: Identifiable {
-        let id: String
-        let title: String
+        let tab: SettingsTab
+        var id: String { tab.rawValue }
+        var title: String { tab.title }
         let items: [Item]
     }
 
@@ -32,49 +33,55 @@ enum SettingsReset {
             entries.map { $0.text.trimmingCharacters(in: .whitespaces) }.joined(separator: "  ")
         }
         return [
-            Group(id: "general", title: String(localized: "General"), items: [
+            Group(tab: .general, items: [
                 Item(id: "language", title: String(localized: "Interface Language"), value: automatic, keys: [.interfaceLanguage]),
                 Item(id: "login", title: String(localized: "Launch at Login"), value: on),
                 Item(id: "session", title: String(localized: "Restore Previous Repository and Window"), value: on, keys: [.restoreSession]),
-                Item(id: "updates", title: String(localized: "Automatically Check for Updates"), value: on, keys: [.checkForUpdatesAtLaunch]),
                 Item(id: "quit", title: String(localized: "Quit When the Last Window Closes"), value: off, keys: [.quitAfterLastWindow]),
+                Item(id: "updates", title: String(localized: "Automatically Check for Updates"), value: on, keys: [.checkForUpdatesAtLaunch]),
             ]),
-            Group(id: "appearance", title: String(localized: "Appearance"), items: [
+            Group(tab: .workspace, items: [
+                Item(id: "defaultRepositoryView", title: String(localized: "Default Repository View"),
+                     value: AppPreferences.defaultRepositoryView.title, keys: [.defaultRepositoryView]),
+                Item(id: "sourceFileOpening", title: String(localized: "Open Source Files"),
+                     value: String(localized: SourceFileOpening.defaultValue.title), keys: [.sourceFileOpening]),
+                Item(id: "repositoryTabLimit", title: String(localized: "Maximum Tabs per Repository"),
+                     value: AppPreferences.defaultRepositoryTabLimit.formatted(.number), keys: [.repositoryTabLimit]),
+                Item(id: "repositoryBranch", title: String(localized: "Show Branch for Repositories Without Worktrees"), value: off, keys: [.showRepositoryBranch]),
+                Item(id: "sort", title: String(localized: "Sort Repositories"), value: SidebarSort.manual.title, keys: [.sidebarSort]),
+                Item(id: "direction", title: String(localized: "Sort Direction"), value: String(localized: "Ascending"), keys: [.sidebarSortAscending]),
+            ]),
+            Group(tab: .appearance, items: [
                 Item(id: "appearance", title: String(localized: "Color Scheme"), value: automatic, keys: [.appAppearance]),
                 Item(id: "toolbar", title: String(localized: "Toolbar Display"), value: String(localized: "Icons and Text"), keys: [.toolbarLabelStyle]),
+                Item(id: "font", title: String(localized: "Code Font Size"), value: String(localized: "\(Int(AppPreferences.defaultCodeFontSize)) pt"), keys: [.codeFontSize]),
+                Item(id: "wrap", title: String(localized: "Wrap Long Lines"), value: off, keys: [.wrapLongLines]),
             ]),
-            Group(id: "comparison", title: String(localized: "History and Diffs"), items: [
+            Group(tab: .comparison, items: [
                 Item(id: "graph", title: String(localized: "Show Commit Graph"), value: on, keys: [.showCommitGraph]),
                 Item(id: "commitTime", title: String(localized: "Commit Time"), value: AppPreferences.defaultCommitTimeDisplayMode.title, keys: [.commitTimeDisplayMode]),
                 Item(id: "historyScope", title: String(localized: "History Scope"), value: String(localized: "Current Branch"), keys: [.repositoryHistoryScopes]),
                 Item(id: "layout", title: String(localized: "Diff Layout"), value: automatic, keys: [.diffLayout]),
                 Item(id: "expansion", title: String(localized: "Default File Expansion"), value: AppPreferences.defaultDiffFileExpansion.title, keys: [.diffFileExpansion]),
                 Item(id: "changeFiles", title: String(localized: "Changed File Display"), value: AppPreferences.defaultChangeFileLayout.title, keys: [.changeFileLayout]),
-                Item(id: "font", title: String(localized: "Code Font Size"), value: String(localized: "\(Int(AppPreferences.defaultCodeFontSize)) pt"), keys: [.codeFontSize]),
-                Item(id: "wrap", title: String(localized: "Wrap Long Lines"), value: off, keys: [.wrapLongLines]),
             ]),
-            Group(id: "snippets", title: String(localized: "Commit Operations"), items: [
+            Group(tab: .snippets, items: [
+                Item(id: "commitMessageArea", title: String(localized: "Disable Commit Operations in FoldGit"),
+                     value: PreferenceDefaults.disableCommitOperations ? on : off, keys: [.disableCommitOperations, .showCommitMessageArea]),
                 Item(id: "snippets", title: String(localized: "Commit Message Snippets"), value: snippetText(snippets),
                      keys: [.commitMessageSnippet, .commitMessageSnippetEntries]),
                 Item(id: "favorites", title: String(localized: "Show in Quick Input"), value: snippetText(snippets.filter(\.isFavorite))),
-                Item(id: "commitMessageArea", title: String(localized: "Disable Commit Operations in FoldGit"),
-                     value: PreferenceDefaults.disableCommitOperations ? on : off, keys: [.disableCommitOperations, .showCommitMessageArea]),
             ]),
-            Group(id: "repositories", title: String(localized: "Repositories"), items: [
-                Item(id: "repositoryBranch", title: String(localized: "Show Branch for Repositories Without Worktrees"), value: off, keys: [.showRepositoryBranch]),
-                Item(id: "worktrees", title: String(localized: "Enable Worktrees"), value: on, keys: [.showWorktreeInformation]),
+            Group(tab: .repositories, items: [
+                Item(id: "worktrees", title: String(localized: "Enable Worktree Integration"), value: on, keys: [.showWorktreeInformation]),
                 Item(id: "worktreeStatus", title: String(localized: "Show Worktree Status in Sidebar"), value: on, keys: [.showWorktreeStatus]),
                 Item(id: "worktreeOverrides", title: String(localized: "Repository Worktrees"), value: String(localized: "Off for All Repositories"), keys: [.repositoryWorktreeVisibility]),
                 Item(id: "defaultFetch", title: String(localized: "Default Interval"), value: AutoFetchInterval.off.title, keys: [.defaultAutoFetchInterval]),
                 Item(id: "fetch", title: String(localized: "Automatic Fetch"), value: String(localized: "Use Default for All Repositories"), keys: [.projectAutoFetch]),
             ]),
-            Group(id: "applications", title: String(localized: "External Applications"), items: [
+            Group(tab: .applications, items: [
                 Item(id: "pinned", title: String(localized: "Pinned Applications"), value: none, keys: [.openInPinnedApplications]),
                 Item(id: "custom", title: String(localized: "Custom Applications"), value: none, keys: [.openInCustomApplications]),
-            ]),
-            Group(id: "sidebar", title: String(localized: "Sidebar"), items: [
-                Item(id: "sort", title: String(localized: "Sort Repositories"), value: String(localized: "Manual Order"), keys: [.sidebarSort]),
-                Item(id: "direction", title: String(localized: "Sort Direction"), value: String(localized: "Ascending"), keys: [.sidebarSortAscending]),
             ]),
         ]
     }

@@ -240,6 +240,27 @@ try
         Assert(state.Dissolve(state.Groups.Single().Id).Repositories.All(repository => repository.GroupId is null));
         return Task.CompletedTask;
     });
+    await Test("Workspace group ordering preserves repository memberships", () =>
+    {
+        var state = WorkspaceState.Empty.Add("/one", "1").Add("/two", "2").Add("/three", "3")
+            .Group(["1"], "First").Group(["2"], "Second").Group(["3"], "Third");
+        var moved = state.MoveGroups([state.Groups[0].Id], state.Groups.Length);
+        Assert(moved.Groups.Select(group => group.Name).SequenceEqual(["Second", "Third", "First"]));
+        Assert(moved.Repositories.SequenceEqual(state.Repositories));
+        Assert(moved.MoveGroups([state.Groups[0].Id], 0).Groups.SequenceEqual(state.Groups));
+        return Task.CompletedTask;
+    });
+    await Test("Workspace can move ungrouped and grouped repositories into an empty group", () =>
+    {
+        var state = WorkspaceState.Empty.Add("/one", "1").Add("/two", "2")
+            .Group(["1"], "Source").Group([], "Target");
+        var target = state.Groups[1].Id;
+        var moved = state.MoveToGroup(["1", "2"], target);
+        Assert(moved.Groups.SequenceEqual(state.Groups));
+        Assert(moved.Repositories.SequenceEqual(state.Repositories.Select(repository => repository with { GroupId = target })));
+        Assert(state.MoveToGroup(["1"], "missing") == state);
+        return Task.CompletedTask;
+    });
     var repository = await Repository("仓库 with spaces");
     await Test("Empty repository and literal special filenames", async () =>
     {

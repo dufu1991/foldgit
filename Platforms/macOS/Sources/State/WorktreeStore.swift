@@ -34,14 +34,14 @@ import Observation
     }
 
     /// Explicit sidebar entries keep their groups. Only one anchor displays unsaved related directories.
-    func sidebarChildren(for url: URL, saved: [WorkspaceEntry]) -> [GitWorktree] {
-        let trees = list(for: url)
-        let ids = Set(trees.map(\.id))
-        let mainID = trees.first(where: \.isMain)?.id
-        let anchor = saved.first { $0.identity == mainID } ?? saved.first { ids.contains($0.identity) }
-        guard anchor?.identity == key(url) else { return [] }
-        let savedIDs = Set(saved.map(\.identity))
-        return trees.filter { !$0.isBare && $0.id != key(url) && !savedIDs.contains($0.id) }
+    func sidebarChildren(for url: URL, savedOrder: [URL: Int]) -> [GitWorktree] {
+        let identity = key(url)
+        guard let trees = families[identity], trees.count > 1 else { return [] }
+        let savedMain = trees.first { $0.isMain && savedOrder[$0.id] != nil }?.id
+        let anchor = savedMain ?? trees.compactMap { tree in savedOrder[tree.id].map { (tree.id, $0) } }
+            .min { $0.1 < $1.1 }?.0
+        guard anchor == identity else { return [] }
+        return trees.filter { !$0.isBare && $0.id != identity && savedOrder[$0.id] == nil }
     }
 
     func replacementAnchor(removing url: URL, saved: [WorkspaceEntry], family: URL) -> URL? {

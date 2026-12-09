@@ -14,12 +14,12 @@
   <meta property="og:image" content="https://foldgit.com/assets/og.png?v=20261125-1">
   <meta property="og:image:width" content="1200">
   <meta property="og:image:height" content="630">
-  <meta property="og:image:alt" content="FoldGit on macOS showing a Swift diff in Commit View and a Markdown guide with a Mermaid diagram in Directory View.">
+  <meta property="og:image:alt" content="FoldGit on macOS showing a Swift diff in Git View and a Markdown guide with a Mermaid diagram in Source View.">
   <meta name="twitter:card" content="summary_large_image">
   <meta name="twitter:title" content="FoldGit User Guide">
   <meta name="twitter:description" content="Install FoldGit, review and commit changes, sync branches, manage worktrees, and troubleshoot failures with Git command logs.">
   <meta name="twitter:image" content="https://foldgit.com/assets/og.png?v=20261125-1">
-  <meta name="twitter:image:alt" content="FoldGit on macOS showing a Swift diff in Commit View and a Markdown guide with a Mermaid diagram in Directory View.">
+  <meta name="twitter:image:alt" content="FoldGit on macOS showing a Swift diff in Git View and a Markdown guide with a Mermaid diagram in Source View.">
   <meta name="color-scheme" content="light dark">
   <link rel="icon" href="assets/favicon.png" media="(prefers-color-scheme: light)">
   <link rel="icon" href="assets/favicon-dark.png" media="(prefers-color-scheme: dark)">
@@ -121,7 +121,7 @@
         <a href="#commit"><span class="show-zh">暂存与提交</span><span class="show-en">Stage and commit</span></a>
         <a href="#history"><span class="show-zh">浏览历史</span><span class="show-en">Browse history</span></a>
         <a href="#squash"><span class="show-zh">压缩提交</span><span class="show-en">Squash commits</span></a>
-        <a href="#browse"><span class="show-zh">目录视角与完整文件</span><span class="show-en">Directory View and full files</span></a>
+        <a href="#browse"><span class="show-zh">源码视角与完整文件</span><span class="show-en">Source View and full files</span></a>
         <a href="#tabs"><span class="show-zh">标签页</span><span class="show-en">Tabs</span></a>
         <a href="#branches"><span class="show-zh">分支与同步</span><span class="show-en">Branches and sync</span></a>
         <a href="#worktrees"><span class="show-zh">工作树</span><span class="show-en">Worktrees</span></a>
@@ -244,7 +244,7 @@
               <li><b>改名</b>：右键修改「仓库显示名称」，只影响侧边栏，不改文件夹名。</li>
               <li><b>复制路径</b>：在主仓库或工作树上右键，选择「复制路径」，即可复制对应目录的本地绝对路径。macOS 和 Windows 均支持。</li>
               <li><b>查找与排序</b>：在「搜索仓库」中按目录、仓库或显示名称过滤；旁边的排序按钮可按名称、最近打开、最近修改或最近添加排序，也可以直接拖动调整顺序。</li>
-              <li><b>分支显示</b>：在「设置 → 仓库」打开「显示普通仓库分支」，可在未启用工作树的仓库名称下方显示当前分支，终端或编辑器切换分支后也会更新。</li>
+              <li><b>分支显示</b>：在「设置 → 工作区 → 仓库边栏」打开「显示普通仓库分支」，可在未启用工作树的仓库名称下方显示当前分支，终端或编辑器切换分支后也会更新。</li>
               <li><b>重新定位</b>：仓库文件夹不存在时，侧栏显示警告。右键「重新定位」，选择仓库的新位置即可恢复访问。</li>
               <li><b>移除与撤销</b>：右键「从边栏移除」或按删除键，只移除列表条目，磁盘文件保留；多选移除时先确认。移除仓库和解散分组后可用「编辑 → 撤销」恢复。</li>
             </ul>
@@ -256,7 +256,7 @@
               <li><b>Rename</b> — set a Repository Display Name from the context menu. Only the sidebar label changes.</li>
               <li><b>Copy Path</b> — right-click a main repository or worktree and choose Copy Path to copy that folder’s absolute local path. Available on macOS and Windows.</li>
               <li><b>Find and sort</b> — Search Repositories filters by folder, repository or display name. The sort button orders by name, recently opened, modified or added. You can also drag to reorder.</li>
-              <li><b>Branch names</b> — enable Show Branch for Repositories Without Worktrees under Settings → Repositories. The subtitle follows branch switches made in Terminal or an editor too.</li>
+              <li><b>Branch names</b> — enable Show Branch for Repositories Without Worktrees under Settings → Workspace → Repository Sidebar. The subtitle follows branch switches made in Terminal or an editor too.</li>
               <li><b>Locate</b> — a missing repository folder shows a warning. Right-click Locate and select its new location to restore access.</li>
               <li><b>Remove and undo</b> — Remove from Sidebar or the Delete key removes the entry and keeps files on disk; batch removal asks for confirmation. Edit → Undo restores removed repositories or a dissolved group.</li>
             </ul>
@@ -295,12 +295,12 @@
           <div class="show-zh">
             <p>「自动」会根据差异区域的可用宽度切换单栏或并排显示，也可手动选择「单栏」或「并排」。并排视图分别标明「修改前」和「修改后」，用红绿背景标出删除与新增，并突出行内变化。底部控件、菜单栏「显示 → 差异布局」和「设置 → 历史与差异」共用同一选择。</p>
             <p>在 macOS 上，单栏和并排差异都根据修改前后的完整文件进行语法高亮。即使多行注释或字符串从差异块之外开始，也能正确着色。高亮配色随亮暗外观切换。</p>
-            <p class="tip">窗口较窄或代码行较长时，可切换单栏，或在「设置 → 历史与差异」中开启「长行自动换行」。</p>
+            <p class="tip">窗口较窄或代码行较长时，可切换单栏，或在「设置 → 外观 → 代码显示」中开启「长行自动换行」。</p>
           </div>
           <div class="show-en">
             <p>Automatic switches between unified and side-by-side layouts based on the space available to the diff pane. You can also choose Unified or Side by Side explicitly. The side-by-side view labels Before and After, marks deletions and additions in red and green, and highlights changes within a line. The bottom controls, View → Diff Layout and Settings → History and Diffs share the same selection.</p>
             <p>On macOS, unified and side-by-side diffs use the full file before and after a change for syntax highlighting. Multiline comments and strings retain their highlighting even if they start outside the visible hunk. The colors follow the light or dark appearance.</p>
-            <p class="tip">For a narrow window or long code lines, choose Unified or enable Wrap Long Lines under Settings → History and Diffs.</p>
+            <p class="tip">For a narrow window or long code lines, choose Unified or enable Wrap Long Lines under Settings → Appearance → Code Display.</p>
           </div>
           <figure class="manual-shot show-zh">
             <a class="manual-shot-light screenshot-wallpaper" href="assets/screenshots/main-zh-light@2x.webp?v=20261125-1" target="_blank" rel="noopener noreferrer">
@@ -338,7 +338,7 @@
             <h3>放弃未暂存的更改</h3>
             <p>右键未暂存文件选择「放弃更改」，或在更改块右键选择「放弃此更改块」，确认后只处理所选内容。已跟踪文件的未暂存修改会丢失，已暂存内容保留；未跟踪文件移入废纸篓。</p>
             <p class="tip">如果按代码块操作时收到 UTF-8 编码提示，请改用整文件暂存、取消暂存或放弃更改。</p>
-            <p class="tip">新安装的 FoldGit 默认隐藏提交和暂存控件。需要在本软件中暂存或提交时，在「设置 → 通用 → 提交操作」关闭「不在本软件执行提交相关操作」。从旧版本升级时保留原来的选择。</p>
+            <p class="tip">新安装的 FoldGit 默认隐藏提交和暂存控件。需要在本软件中暂存或提交时，在「设置 → 提交操作」关闭「不在本软件执行提交相关操作」。从旧版本升级时保留原来的选择。</p>
             <h3>确认后提交</h3>
             <ol>
               <li>检查「已暂存的更改」，展开文件确认本次要提交的内容。</li>
@@ -361,7 +361,7 @@
             <h3>Discard unstaged changes</h3>
             <p>Right-click unstaged files and choose Discard Changes, or right-click a hunk and choose Discard This Hunk. Confirm to discard only the selected content. Unstaged edits to tracked files are lost while staged content stays intact; untracked files move to the Trash.</p>
             <p class="tip">If a hunk operation shows a UTF-8 encoding warning, stage, unstage or discard changes for the whole file instead.</p>
-            <p class="tip">New installations hide the staging and commit controls by default. To stage or commit in FoldGit, turn off Disable Commit Operations in FoldGit under Settings → General → Commit Operations. Upgrades keep your previous choice.</p>
+            <p class="tip">New installations hide the staging and commit controls by default. To stage or commit in FoldGit, turn off Disable Commit Operations in FoldGit under Settings → Commit Operations. Upgrades keep your previous choice.</p>
             <h3>Review, then commit</h3>
             <ol>
               <li>Check Staged Changes and expand the files to confirm what belongs in this commit.</li>
@@ -373,10 +373,10 @@
           </div>
           <h3 id="commit-operations"><span class="show-zh">把提交交给其他工具</span><span class="show-en">Leave commits to another tool</span></h3>
           <div class="show-zh">
-            <p>新安装时，「设置 → 通用 → 提交操作」中的「不在本软件执行提交相关操作」默认开启，隐藏提交、修改提交、压缩、拣选、还原、重置、合并及暂存控件。仍可浏览已暂存和未暂存的更改、完整文件与历史；拉取仅允许快进，分支分叉时需在其他工具处理。关闭该选项即可在本软件中暂存和提交；从旧版本升级时保留原来的选择。该设置不限制终端、Agent 或其他应用的 Git 操作。</p>
+            <p>新安装时，「设置 → 提交操作」中的「不在本软件执行提交相关操作」默认开启，隐藏提交、修改提交、压缩、拣选、还原、重置、合并及暂存控件。仍可浏览已暂存和未暂存的更改、完整文件与历史；拉取仅允许快进，分支分叉时需在其他工具处理。关闭该选项即可在本软件中暂存和提交；从旧版本升级时保留原来的选择。该设置不限制终端、Agent 或其他应用的 Git 操作。</p>
           </div>
           <div class="show-en">
-            <p>On a new installation, Disable Commit Operations in FoldGit under Settings → General → Commit Operations is on by default. It hides commit, amend, squash, cherry-pick, revert, reset, merge and staging controls. Continue browsing staged and unstaged changes, full files and history. Pulls allow fast-forward updates only; use another tool for diverged branches. Turn it off to stage and commit in FoldGit. Upgrades keep your previous choice. This setting does not restrict Git operations in Terminal, agents or other applications.</p>
+            <p>On a new installation, Disable Commit Operations in FoldGit under Settings → Commit Operations is on by default. It hides commit, amend, squash, cherry-pick, revert, reset, merge and staging controls. Continue browsing staged and unstaged changes, full files and history. Pulls allow fast-forward updates only; use another tool for diverged branches. Turn it off to stage and commit in FoldGit. Upgrades keep your previous choice. This setting does not restrict Git operations in Terminal, agents or other applications.</p>
           </div>
         </section>
 
@@ -454,26 +454,29 @@
 
         <section class="m-section glass" id="browse" data-reveal>
           <span class="m-num">08</span>
-          <h2><span class="show-zh">目录视角与完整文件</span><span class="show-en">Directory View and full files</span></h2>
+          <h2><span class="show-zh">源码视角与完整文件</span><span class="show-en">Source View and full files</span></h2>
           <div class="show-zh">
-            <p>仓库有两种浏览方式。「提交视角」按提交查看改动，「目录视角」按文件夹浏览整个工作目录。需要通读 Agent 写的代码、了解某个文件的来龙去脉时，在工具栏右侧的视角下拉菜单中选择「目录视角」。</p>
-            <p>也可从「显示」菜单切换：<kbd>⌃</kbd><kbd>⌘</kbd><kbd>1</kbd> 打开提交视角，<kbd>⌃</kbd><kbd>⌘</kbd><kbd>2</kbd> 打开目录视角。</p>
+            <p>工具栏下方的仓库标签栏左端并排显示「Git 视角」和「源码视角」。「Git 视角」用于查看提交历史、未提交改动和差异。「源码视角」用于按文件夹浏览工作目录、阅读完整文件和预览文档。</p>
+            <p>点击视角会选中对应的已有标签页，或按需新开一个。也可通过「显示」菜单或快捷键切换。<kbd>⌃</kbd><kbd>⌘</kbd><kbd>1</kbd> 打开 Git 视角，<kbd>⌃</kbd><kbd>⌘</kbd><kbd>2</kbd> 打开源码视角。</p>
           </div>
           <div class="show-en">
-            <p>Commit View shows changes commit by commit. Directory View browses the whole working tree by folder. To read code an agent wrote or trace how a file evolved, choose Directory View from the view menu on the right of the toolbar.</p>
-            <p>The View menu also switches modes: <kbd>⌃</kbd><kbd>⌘</kbd><kbd>1</kbd> opens Commit View and <kbd>⌃</kbd><kbd>⌘</kbd><kbd>2</kbd> opens Directory View.</p>
+            <p>Git View and Source View appear side by side at the left end of the tab bar below the toolbar. Use Git View to see commit history, uncommitted changes, and diffs. Use Source View to browse the working tree by folder, read complete files, and preview documents.</p>
+            <p>Click a view to select its existing tab or open one as needed. You can also switch from the View menu or use <kbd>⌃</kbd><kbd>⌘</kbd><kbd>1</kbd> for Git View and <kbd>⌃</kbd><kbd>⌘</kbd><kbd>2</kbd> for Source View.</p>
           </div>
           <h3 id="tabs"><span class="show-zh">用两个标签页查看同一仓库</span><span class="show-en">View the same repository in two tabs</span></h3>
-          <p class="show-zh">在 macOS 上，工具栏下方只显示侧边栏当前仓库的标签页。首次打开仓库时，左侧的「提交视角」显示提交记录和改动，右侧的「目录视角」用来查看完整代码，并按「设置 → 通用 → 默认仓库视角」选中其中一个。标签标题显示分支和视角。切回仓库时，它的标签页和选中的视角会恢复。</p>
-          <p class="show-en">On macOS, the tab bar below the toolbar shows tabs for the repository selected in the sidebar. On first open, Commit View appears on the left for history and changes, and Directory View appears on the right for full source files. Default Repository View under Settings → General decides which one is selected. Tab titles show the branch and view. When you return to a repository, its tabs and selection are restored.</p>
+          <p class="show-zh">标签栏只显示侧边栏当前仓库的标签页。首次打开仓库时，应用会按「设置 → 工作区 → 视角与标签页 → 默认仓库视角」打开一个标签页，初始设置为「Git 视角」。仓库标签显示分支和视角，文件标签显示文件名，悬停可以查看相对路径。切回仓库时，它的标签页和选中的视角会恢复。</p>
+          <p class="show-en">The tab bar shows tabs for the repository selected in the sidebar. When you first open a repository, FoldGit opens one tab using Default Repository View under Settings → Workspace → Views and Tabs. The initial setting is Git View. Repository tabs show the branch and view. File tabs show the filename and reveal the relative path on hover. When you return to a repository, its tabs and selection are restored.</p>
           <p class="show-zh">按 <kbd>⌘</kbd><kbd>T</kbd> 或点击标签页栏右侧的「＋」可以再打开一个标签页。新标签页同样使用「默认仓库视角」。</p>
           <p class="show-en">Press <kbd>⌘</kbd><kbd>T</kbd> or click the plus button at the right end of the tab bar to open an additional tab. New tabs also use Default Repository View.</p>
+          <p class="show-zh">每个窗口中的每个仓库默认最多打开 12 个标签页，预览标签也计入上限。超出时会关闭最早打开的标签页。可在「设置 → 工作区 → 视角与标签页 → 每个仓库的标签页上限」调整为 2 到 30 个。调低上限时，应用也会从最早打开的标签页开始关闭。</p>
+          <p class="show-en">Each repository in a window can have up to 12 tabs by default, including the preview tab. Going over the limit closes the oldest tabs first. Set Maximum Tabs per Repository under Settings → Workspace → Views and Tabs to a value from 2 to 30. Lowering the limit also closes the oldest tabs first.</p>
           <div class="show-zh">
             <h3>浏览与查找文件</h3>
             <ul>
               <li><b>文件树</b>：左侧按文件夹列出已跟踪文件和未被忽略的未跟踪文件。底部「共 N 个文件」显示文件总数，搜索时仍显示总数；「折叠所有文件夹」可一次收起展开的目录。</li>
               <li><b>搜索文件</b>：在「搜索文件」中输入名称或路径的一部分，文件树只保留匹配的文件。</li>
-              <li><b>键盘与右键</b>：左右方向键展开、折叠目录或进入子项、返回上级；双击或回车展开目录、用默认应用打开文件。右键可在访达中显示、复制相对路径或完整路径。</li>
+              <li>打开第一个文件时会复用空的源码视角标签页。在源码视角单击文件，会打开斜体标记的预览标签页。单击另一个文件时，当前预览会被替换，或切到该文件已有的标签页。双击文件、按回车或右键选择「打开」可保留文件。默认将预览转为常驻标签页，也可在「设置 → 工作区 → 视角与标签页 → 打开源码文件」选择「在当前标签页」，复用打开预览前的标签页。</li>
+              <li>左右方向键可展开、折叠目录或进入子项、返回上级。也可双击目录或按回车切换展开状态。右键可选择「用默认应用打开」、在访达中显示或复制路径。</li>
             </ul>
             <h3>文件内容</h3>
             <ul>
@@ -494,14 +497,15 @@
               <a class="manual-shot-light screenshot-wallpaper" href="assets/screenshots/markdown-zh-light.webp?v=20261125-1"><img src="assets/screenshots/markdown-zh-light.webp?v=20261125-1" width="760" height="550" loading="lazy" alt="发布流程文档中的 Mermaid 图表、任务列表与命令表格"></a>
               <a class="manual-shot-dark screenshot-wallpaper" href="assets/screenshots/markdown-zh-dark.webp?v=20261125-1"><img src="assets/screenshots/markdown-zh-dark.webp?v=20261125-1" width="760" height="550" loading="lazy" alt="发布流程文档中的 Mermaid 图表、任务列表与命令表格"></a>
             </figure>
-            <p class="tip">文件内容读取的是磁盘上的当前版本。Agent 或编辑器修改文件后，目录视角会自动刷新文件树与内容。</p>
+            <p class="tip">文件内容读取的是磁盘上的当前版本。Agent 或编辑器修改文件后，源码视角会自动刷新文件树与内容。</p>
           </div>
           <div class="show-en">
             <h3>Browse and find files</h3>
             <ul>
               <li><b>File tree</b> — the left pane lists tracked files and untracked files that are not ignored, organized by folder. The file count at the bottom shows the total, even while searching. Collapse All Folders closes every expanded folder at once.</li>
               <li><b>Search Files</b> — type part of a name or path to keep only matching files in the tree.</li>
-              <li><b>Keyboard and context menu</b> — Left and Right collapse or expand folders and navigate to parents or children. Double-click or Return toggles a folder or opens a file in its default app. Right-click to Show in Finder, Copy Path or Copy Full Path.</li>
+              <li>The first file reuses the empty Source View tab. Click a file in Source View to open it in a preview tab with an italic title. Clicking another file replaces the preview or switches to the file’s existing tab. Double-click a file, press Return, or choose Open from the context menu to keep it open. By default, the preview becomes a regular tab. To reuse the tab you had open before previewing, go to Settings → Workspace → Views and Tabs and set Open Source Files to In the Current Tab.</li>
+              <li>Left and Right collapse or expand folders and navigate to parents or children. Double-click or press Return to toggle a folder. Right-click for Open in Default App, Show in Finder or the path commands.</li>
             </ul>
             <h3>File content</h3>
             <ul>
@@ -522,7 +526,7 @@
               <a class="manual-shot-light screenshot-wallpaper" href="assets/screenshots/markdown-en-light.webp?v=20261125-1"><img src="assets/screenshots/markdown-en-light.webp?v=20261125-1" width="760" height="550" loading="lazy" alt="Release workflow document with a Mermaid diagram, task list and command table"></a>
               <a class="manual-shot-dark screenshot-wallpaper" href="assets/screenshots/markdown-en-dark.webp?v=20261125-1"><img src="assets/screenshots/markdown-en-dark.webp?v=20261125-1" width="760" height="550" loading="lazy" alt="Release workflow document with a Mermaid diagram, task list and command table"></a>
             </figure>
-            <p class="tip">File content shows the current version on disk. When an agent or editor changes files, Directory View refreshes the tree and content automatically.</p>
+            <p class="tip">File content shows the current version on disk. When an agent or editor changes files, Source View refreshes the tree and content automatically.</p>
           </div>
         </section>
 
@@ -565,7 +569,7 @@
           <div class="show-zh">
             <p>工作树让同一个仓库同时检出多个分支，每个文件夹拥有独立的文件和暂存区，适合让多个 Agent 并行处理不同任务。</p>
             <ol>
-              <li>在仓库上右键「启用工作树」。（「设置 → 仓库」中的全局开关默认已打开。）</li>
+              <li>在仓库上右键「启用工作树」。（「设置 → 仓库」中的「启用工作树集成」默认已打开。）</li>
               <li>右键「新建工作树」，选新分支或已有分支。已在其他工作树中检出的分支不能重复使用。新工作树会折叠显示在仓库下方，并显示分支名。</li>
               <li>做完后右键「完成工作树」：选择目标分支，合并提交，再按需移除目录、删除源分支。</li>
             </ol>
@@ -596,7 +600,7 @@
           <div class="show-en">
             <p>Worktrees let one repository check out several branches at once. Each folder has its own files and staging area, which suits several agents working on different tasks in parallel.</p>
             <ol>
-              <li>Right-click a repository and choose Enable Worktrees. (The global switch under Settings → Repositories is on by default.)</li>
+              <li>Right-click a repository and choose Enable Worktrees. (Enable Worktree Integration under Settings → Repositories is on by default.)</li>
               <li>Right-click New Worktree and pick a new or existing branch. Branches already checked out in a worktree are unavailable. The new worktree appears folded beneath the repository with its branch name.</li>
               <li>When you are done, right-click Finish Worktree: choose the target branch, merge, then optionally remove the folder and delete the source branch.</li>
             </ol>
@@ -713,33 +717,33 @@
           <span class="m-num">14</span>
           <h2><span class="show-zh">设置</span><span class="show-en">Settings</span></h2>
           <div class="show-zh">
-            <p>按 <kbd>⌘</kbd><kbd>,</kbd> 打开，会回到上次查看的分类。常用的几项：</p>
+            <p>按 <kbd>⌘</kbd><kbd>,</kbd> 打开设置，会回到上次查看的分类。</p>
             <ul>
-              <li><b>通用</b>：选择界面语言，设置登录时启动、默认仓库视角、恢复上次的仓库和窗口状态、自动检查更新，以及关闭最后一个窗口时是否退出。语言更改后，点击页面中的「立即重新启动」应用更改。</li>
-              <li><b>提交操作开关</b>：「通用」中的「不在本软件执行提交相关操作」在新安装时默认开启，隐藏相关控件并将拉取限制为快进，详见<a href="#commit-operations">提交操作设置</a>。</li>
+              <li>在<b>通用</b>中选择界面语言，设置登录时启动、恢复上次的仓库和窗口状态、关闭最后一个窗口时是否退出，以及自动检查更新。语言更改后，点击「立即重新启动」应用更改。</li>
+              <li>在<b>工作区</b>中设置默认仓库视角、源码文件打开方式和每个仓库的标签页上限，也可选择在仓库边栏显示普通仓库分支。</li>
               <li><b>检查更新</b>：默认由内置更新器定期检查，仅发现新版本时提示。也可从「FoldGit → 检查更新」或「设置 → 关于」手动检查；选择「安装更新」，下载后点击「安装并重启应用」。应用会验证更新来源，并由内置更新器完成替换。更新说明跟随应用语言，中文界面显示中文，其余语言暂时显示英文。旧版若只提供发布页下载入口，需要先手动安装一次支持内置更新的版本。通过 Homebrew 安装的用户也可继续使用上方的升级命令。</li>
-              <li><b>外观</b>：选择浅色、深色或自动跟随系统；工具栏可显示「仅图标」或「图标和文字」。</li>
-              <li><b>历史与差异</b>：控制提交关系图、提交时间、差异布局、文件默认展开方式（默认折叠）、代码字号和长行自动换行。</li>
-              <li><b>提交操作</b>：维护快捷输入条目，拖动调整顺序；勾选的条目显示在提交信息编辑框下方，删除或移动条目后可撤销。</li>
-              <li><b>仓库</b>：启用工作树，选择「在边栏显示工作树状态」或「显示普通仓库分支」，设置全局及单仓库的自动获取间隔。自动获取只下载远程更新，不合并；这里也可查看上次成功获取的时间，点击错误提示查看详情，具体见<a href="#troubleshooting">操作失败与排查</a>。</li>
-              <li><b>外部应用</b>：勾选常用的编辑器或终端，即可固定到「用其他应用打开」菜单的置顶区。也可添加、移除自定义应用或刷新列表。</li>
-              <li><b>关于</b>：查看版本和构建号，检查更新，打开官方网站、GitHub 仓库、反馈入口和开源许可。</li>
-              <li><b>恢复默认</b>：在「通用」中点击「恢复默认设置」，先查看将被重置的选项，再确认恢复。</li>
+              <li>在<b>外观</b>中选择配色方案和工具栏显示方式，也可调整代码字号和长行自动换行，并实时预览效果。</li>
+              <li>在<b>历史与差异</b>中调整提交关系图、提交时间、差异布局及文件默认展开方式。</li>
+              <li>在<b>提交操作</b>中切换「不在本软件执行提交相关操作」，并管理快捷输入。勾选的条目显示在提交信息编辑框下方，删除或移动条目后可撤销。有关开关的默认值和影响，见<a href="#commit-operations">提交操作设置</a>。</li>
+              <li>在<b>仓库</b>中启用工作树集成、选择是否在边栏显示工作树状态，并设置全局和单仓库的自动获取间隔。也可查看上次成功获取的时间，点击错误提示查看详情。参见<a href="#troubleshooting">操作失败与排查</a>。</li>
+              <li>在<b>外部应用</b>中勾选常用编辑器或终端，将其固定到「用其他应用打开」菜单的置顶区。也可添加、移除自定义应用或刷新列表。</li>
+              <li>在<b>关于</b>中查看版本和构建号、手动检查更新，以及打开官方网站、GitHub 仓库、反馈入口和开源许可。</li>
+              <li>在「通用」中点击<b>恢复默认设置</b>，查看按分类列出的选项，再确认恢复。</li>
             </ul>
           </div>
           <div class="show-en">
-            <p>Press <kbd>⌘</kbd><kbd>,</kbd>; Settings reopens the category you viewed last. The ones you will likely touch:</p>
+            <p>Press <kbd>⌘</kbd><kbd>,</kbd> to open Settings. It reopens the category you viewed last.</p>
             <ul>
-              <li><b>General</b> — choose the interface language, launch at login, Default Repository View, restore the previous repository and window, automatically check for updates, and choose whether closing the last window quits the app. After changing the language, use Restart Now on the page to apply it.</li>
-              <li><b>Disable commit operations</b> — Disable Commit Operations in FoldGit under General is on by default for new installations. It hides the controls and allows fast-forward pulls only; see <a href="#commit-operations">commit operation settings</a>.</li>
+              <li><b>General</b> covers interface language, launch at login, session restoration, quitting when the last window closes, and automatic update checks. After changing the language, use Restart Now to apply it.</li>
+              <li><b>Workspace</b> holds the default repository view, how source files open, the tab limit for each repository, and whether ordinary repository branches appear in the sidebar.</li>
               <li><b>Check for Updates</b> — the built-in updater checks periodically by default and only notifies you when a newer version is available. Choose FoldGit → Check for Updates or use Settings → About to check manually. Select Install Update, then Install and Relaunch after downloading. The app authenticates the update and its built-in updater replaces it. Release notes follow the app language: Chinese for Chinese interfaces, and English for all other languages for now. Older builds that only open a release page need one manual installation of a version with built-in updates. Homebrew users can still use the upgrade command above.</li>
-              <li><b>Appearance</b> — choose Light, Dark or Automatic and set Toolbar Display to Icons Only or Icons and Text.</li>
-              <li><b>History and Diffs</b> — configure the commit graph, commit time, diff layout, Default File Expansion (Collapsed by default), code font size and line wrapping.</li>
-              <li><b>Commit Operations</b> — manage snippets and drag to reorder them; checked entries appear below the commit message editor. Deletion and movement can be undone.</li>
-              <li><b>Repositories</b> — enable worktrees, choose Show Worktree Status in Sidebar or Show Branch for Repositories Without Worktrees, and set default or per-repository auto-fetch intervals. Fetch downloads remote updates without merging them. You can also see Last Successful Fetch and click errors for details; see <a href="#troubleshooting">Troubleshoot failures</a>.</li>
-              <li><b>External Applications</b> — check an editor or terminal under Pin to the Open in Menu. You can also add or remove custom applications and refresh the list.</li>
-              <li><b>About</b> — see the version and build, check for updates, and open the official website, GitHub repository, feedback page and open source licenses.</li>
-              <li><b>Restore Defaults</b> — under General, review the settings that will be reset before confirming.</li>
+              <li><b>Appearance</b> covers the color scheme and toolbar display. Code Display contains the code font size, line wrapping, and a live preview.</li>
+              <li><b>History and Diffs</b> contains the commit graph, commit time, diff layout, and default file expansion.</li>
+              <li><b>Commit Operations</b> contains Disable Commit Operations in FoldGit and commit message snippets. Checked snippets appear below the commit message editor. Deletion and movement can be undone. See <a href="#commit-operations">commit operation settings</a> for the toggle’s default and effects.</li>
+              <li><b>Repositories</b> covers worktree integration, sidebar worktree status, and default and per-repository auto-fetch intervals. The Automatic Fetch section shows the last successful fetch and any errors. See <a href="#troubleshooting">Troubleshoot failures</a>.</li>
+              <li><b>External Applications</b> lets you pin editors or terminals to the Open in menu. You can also add or remove custom applications and refresh the list.</li>
+              <li><b>About</b> shows the version and build, offers a manual update check, and links to the official website, GitHub repository, feedback page, and open source licenses.</li>
+              <li>Use <b>Restore Defaults</b> under General to review the affected settings by category before confirming.</li>
             </ul>
           </div>
         </section>
@@ -771,8 +775,8 @@
             <div><dt><kbd>⇧</kbd><kbd>⌘</kbd><kbd>C</kbd></dt><dd><span class="show-zh">复制提交哈希</span><span class="show-en">Copy commit hash</span></dd></div>
             <div><dt><kbd>⌘</kbd><kbd>F</kbd></dt><dd><span class="show-zh">搜索提交</span><span class="show-en">Search commits</span></dd></div>
             <div><dt><kbd>⌘</kbd><kbd>1</kbd></dt><dd><span class="show-zh">未提交的更改</span><span class="show-en">Uncommitted changes</span></dd></div>
-            <div><dt><kbd>⌃</kbd><kbd>⌘</kbd><kbd>1</kbd></dt><dd><span class="show-zh">提交视角</span><span class="show-en">Commit View</span></dd></div>
-            <div><dt><kbd>⌃</kbd><kbd>⌘</kbd><kbd>2</kbd></dt><dd><span class="show-zh">目录视角</span><span class="show-en">Directory View</span></dd></div>
+            <div><dt><kbd>⌃</kbd><kbd>⌘</kbd><kbd>1</kbd></dt><dd><span class="show-zh">Git 视角</span><span class="show-en">Git View</span></dd></div>
+            <div><dt><kbd>⌃</kbd><kbd>⌘</kbd><kbd>2</kbd></dt><dd><span class="show-zh">源码视角</span><span class="show-en">Source View</span></dd></div>
             <div><dt><kbd>Space</kbd> / <kbd>↩</kbd></dt><dd><span class="show-zh">暂存或取消暂存所选文件（更改区域获得焦点时）</span><span class="show-en">Stage or unstage selected files in a focused changes pane</span></dd></div>
             <div><dt><kbd>⌘</kbd><kbd>0</kbd></dt><dd><span class="show-zh">定位到 HEAD</span><span class="show-en">Jump to HEAD</span></dd></div>
             <div><dt><kbd>⌃</kbd><kbd>⌘</kbd><kbd>S</kbd></dt><dd><span class="show-zh">显示或隐藏边栏</span><span class="show-en">Show or hide the sidebar</span></dd></div>

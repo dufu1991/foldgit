@@ -253,6 +253,62 @@ final class CommitGraphTests: XCTestCase {
     }
 
     @MainActor
+    func testGraphUpdatesScrollWidthWhenHistoryChangesInPlace() async throws {
+        let paneWidth: CGFloat = 320
+        let root = commit("root")
+        let head = commit("head", parents: [root.id])
+        let currentBranch = [head, root]
+        let branchBases = (0..<12).map { commit("base-\($0)", parents: [root.id]) }
+        let otherBranches = branchBases.map { commit("tip-\($0.id)", parents: [$0.id]) }
+        let allCommits = [head] + otherBranches + branchBases + [root]
+        let wideRows = CommitGraph().positionedCommits(allCommits)
+        let wideWidth = CommitGraphStyle.contentWidth(for: wideRows, viewportWidth: paneWidth)
+        XCTAssertGreaterThan(wideWidth, paneWidth)
+
+        let store = HistoryStore()
+        store.commits = currentBranch
+        var scrollGeometry: ScrollGeometry?
+        let view = NavigationSplitView(columnVisibility: .constant(.all)) {
+            Color.clear.navigationSplitViewColumnWidth(260)
+        } content: {
+            CommitGraphView(
+                logStore: store, selectionLogID: .constant(nil), subSelectionLogID: .constant(nil),
+                showing: .constant(RepositoryPresentation()), isRefresh: .constant(false)
+            )
+            .onScrollGeometryChange(for: ScrollGeometry.self, of: { $0 }) { _, geometry in
+                scrollGeometry = geometry
+            }
+            .navigationSplitViewColumnWidth(paneWidth)
+        } detail: {
+            Color.clear
+        }
+        .navigationSplitViewStyle(.balanced)
+        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 1000, height: 480),
+                              styleMask: [.titled, .resizable, .fullSizeContentView], backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        window.contentView = NSHostingView(rootView: view)
+        window.orderBack(nil)
+        defer { window.close() }
+
+        var initialLeadingEdge: CGFloat?
+        for (commits, expectedWidth) in [(currentBranch, paneWidth), (allCommits, wideWidth), (currentBranch, paneWidth)] {
+            store.commits = commits
+            for _ in 0..<50 {
+                if let scrollGeometry, abs(scrollGeometry.contentSize.width - expectedWidth) < 1 { break }
+                try await Task.sleep(for: .milliseconds(20))
+            }
+            let geometry = try XCTUnwrap(scrollGeometry)
+            XCTAssertEqual(geometry.containerSize.width, paneWidth, accuracy: 1)
+            XCTAssertEqual(geometry.contentSize.width, expectedWidth, accuracy: 1)
+            if let initialLeadingEdge {
+                XCTAssertEqual(geometry.visibleRect.minX, initialLeadingEdge, accuracy: 1)
+            } else {
+                initialLeadingEdge = geometry.visibleRect.minX
+            }
+        }
+    }
+
+    @MainActor
     func testGraphRendersAtNarrowAndWideWidthsInBothAppearances() async throws {
         let rows = CommitGraph().positionedHistory(nestedMerges, headHash: nestedMerges.first?.hash, showsWorkingTree: true)
         for width in [320.0, 520.0] {

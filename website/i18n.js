@@ -19,9 +19,9 @@ window.FOLDGIT_I18N = {
     "cta.source": "View source",
     "cta.star": "Follow on GitHub",
     "cta.manual": "User guide",
-    "shot.commit.view": "Commit View",
-    "shot.commit.alt": "FoldGit Commit View with repository groups and tabs, a commit graph and a side-by-side Swift diff",
-    "shot.directory.alt": "FoldGit Directory View with a file tree and a Markdown release guide with a Mermaid diagram",
+    "shot.commit.view": "Git View",
+    "shot.commit.alt": "FoldGit’s Git View with repository groups and tabs, a commit graph and a side-by-side Swift diff",
+    "shot.directory.alt": "FoldGit’s Source View with a file tree and a Markdown release guide with a Mermaid diagram",
 
     "fold.kicker": "What “Fold” means",
     "fold.s0.title": "Repositories everywhere",
@@ -33,8 +33,8 @@ window.FOLDGIT_I18N = {
     "fold.s3.title": "Fold the inactive, once more",
     "fold.s3.body": "Fold inactive repositories one level deeper so the active ones stay in sight. With filtering and sorting, dozens stay readable.",
     "fold.s4.title": "Unfold folders, read whole files",
-    "fold.s4.body": "Switch to Directory View to browse the entire project by folder. Select a file to read it in full, with syntax highlighting and in-file search for the context around each change.",
-    "fold.directory": "Directory View",
+    "fold.s4.body": "Switch to Source View to browse the entire project by folder. Select a file to read it in full, with syntax highlighting and in-file search for the context around each change.",
+    "fold.directory": "Source View",
     "fold.content": "File Content",
     "fold.search": "Search Repositories",
     "fold.infrequent": "Inactive",
@@ -50,7 +50,7 @@ window.FOLDGIT_I18N = {
 
     "rv.kicker": "Reading a repository",
     "rv.title": "Close the editor.<br>Open the repository.",
-    "rv.lede": "See what your agent changed, read some source code, or look up a detail in the docs. In FoldGit, you can jump from a Git diff to the full source file or browse the repository by folder. Keep Commit View and Directory View open as tabs of the same repository.",
+    "rv.lede": "See what your agent changed, read some source code, or look up a detail in the docs. In FoldGit, you can jump from a Git diff to the full source file or browse the repository by folder. Keep Git View and Source View open as tabs of the same repository.",
     "rv.docs.title": "Read the README, diagrams included",
     "rv.docs.body": "Open a Markdown file and switch between Preview and Source Code beside File Content. Read a Mermaid flowchart, then inspect the text that defines it.",
     "rv.docs.images": "Repository images can follow light and dark appearance. Common HTML links, centered content and line breaks render inline.",
@@ -62,7 +62,7 @@ window.FOLDGIT_I18N = {
     "rv.files.l1": "Syntax highlighting in full files and diffs handles multiline comments and strings. Use Find in File when reading a full file.",
     "rv.files.l3": "Search files by name or path to find one among thousands",
     "rv.files.l4": "Preview and zoom images, load large text on request, and open other binaries externally",
-    "rv.files.guide": "Read the Directory View guide ↗",
+    "rv.files.guide": "Read the Source View guide ↗",
     "rv.wt.mockClean": "No changes",
     "rv.wt.mockModified": "7 files changed",
     "rv.wt.mockConflicted": "Conflicted",
@@ -150,7 +150,7 @@ window.FOLDGIT_I18N = {
   zh: {
     "meta.title": "FoldGit｜Git 审查、代码阅读与 Markdown 预览",
     "meta.description": "用 FoldGit 在 macOS 上审查 Git 改动、阅读完整代码，预览 Markdown 文档和 Mermaid 图表。",
-    "shot.commit.alt": "FoldGit 提交视角中的仓库分组、视角标签页、提交图和 Swift 并排差异",
-    "shot.directory.alt": "FoldGit 目录视角中的文件树和带 Mermaid 流程图的 Markdown 发布指南"
+    "shot.commit.alt": "FoldGit Git 视角中的仓库分组、视角标签页、提交图和 Swift 并排差异",
+    "shot.directory.alt": "FoldGit 源码视角中的文件树和带 Mermaid 流程图的 Markdown 发布指南"
   }
 };

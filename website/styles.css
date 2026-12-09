@@ -684,13 +684,14 @@ html[data-scheme="dark"] .wt-row:has(.is-modified) .wt-note { color: #ffb340; }
 html[data-scheme="dark"] .wt-row:has(.is-conflicted) .wt-note { color: #ff6961; }
 html[data-scheme="dark"] .wt-row:has(.is-integrated) .wt-note { color: #4cd964; }
 
-/* ------------------------------------------------------------------ compare */
+/* ------------------------------------------------------------------ quick reference */
 .compare { margin-top: 28px; border-radius: 26px; padding: 10px 28px; scroll-margin-top: 92px; }
 .compare:target { opacity: 1; transform: none; }
-.cmp-summary { padding-top: 12px; font-weight: 650; }
+.cmp-summary { margin: 12px 0 0; font-weight: 650; }
+.cmp-list { margin: 0; }
 .cmp-row {
   display: grid;
-  grid-template-columns: 0.8fr 1.4fr 1.4fr;
+  grid-template-columns: 1fr 3fr;
   gap: 16px;
   padding: 16px 0;
   border-bottom: 1px solid var(--line);
@@ -698,13 +699,9 @@ html[data-scheme="dark"] .wt-row:has(.is-integrated) .wt-note { color: #4cd964; 
   align-items: center;
 }
 .cmp-row:last-child { border-bottom: 0; }
-.cmp-row > span:first-child { font-weight: 650; }
-.cmp-row > span:nth-child(2) { color: var(--text); }
-.cmp-row > span:nth-child(3) { color: var(--text-3); }
-.cmp-head { font-size: 13px; font-weight: 650; text-transform: uppercase; letter-spacing: 0.06em; color: var(--text-3); }
-.cmp-us { display: inline-flex; align-items: center; gap: 8px; color: var(--text) !important; text-transform: none; font-size: 15px; letter-spacing: 0; }
-.cmp-us img { width: 22px; height: 22px; }
-.cmp-row:not(.cmp-head) > span:nth-child(2)::before { content: "✓"; color: var(--accent); font-weight: 800; margin-right: 8px; }
+.cmp-row dt { font-weight: 650; }
+.cmp-row dd { margin: 0; color: var(--text-2); }
+.shortcut-chord { white-space: nowrap; }
 
 /* ------------------------------------------------------------------ downloads */
 .brew-install { display: grid; gap: 8px; max-width: 100%; min-width: 0; color: var(--text-2); font-size: 14px; }
@@ -937,9 +934,7 @@ html[data-scheme="dark"] .manual-shot .manual-shot-dark { display: block; }
   .section-lede { font-size: 16px; }
   .why-grid .card:last-child, .tile-wide, .tile-full { grid-column: auto; }
   .compare { padding: 6px 18px; }
-  .cmp-row { grid-template-columns: 1fr 1fr; font-size: 14px; }
-  .cmp-row > span:first-child { grid-column: span 2; }
-  .cmp-head > span:first-child { display: none; }
+  .cmp-row { grid-template-columns: 1fr; gap: 6px; font-size: 14px; }
   .windows-card { grid-template-columns: 1fr; }
   .win-mark { width: 60px; }
   .btn { height: 46px; padding: 0 20px; font-size: 15px; }

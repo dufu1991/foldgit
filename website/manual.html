@@ -11,14 +11,14 @@
   <meta property="og:url" content="https://foldgit.com/manual">
   <meta property="og:title" content="FoldGit User Guide">
   <meta property="og:description" content="Install FoldGit, review and commit changes, sync branches, manage worktrees, and troubleshoot failures with Git command logs.">
-  <meta property="og:image" content="https://foldgit.com/assets/og.png?v=20261125-1">
+  <meta property="og:image" content="https://foldgit.com/assets/og.png?v=20261209-1">
   <meta property="og:image:width" content="1200">
   <meta property="og:image:height" content="630">
   <meta property="og:image:alt" content="FoldGit on macOS showing a Swift diff in Git View and a Markdown guide with a Mermaid diagram in Source View.">
   <meta name="twitter:card" content="summary_large_image">
   <meta name="twitter:title" content="FoldGit User Guide">
   <meta name="twitter:description" content="Install FoldGit, review and commit changes, sync branches, manage worktrees, and troubleshoot failures with Git command logs.">
-  <meta name="twitter:image" content="https://foldgit.com/assets/og.png?v=20261125-1">
+  <meta name="twitter:image" content="https://foldgit.com/assets/og.png?v=20261209-1">
   <meta name="twitter:image:alt" content="FoldGit on macOS showing a Swift diff in Git View and a Markdown guide with a Mermaid diagram in Source View.">
   <meta name="color-scheme" content="light dark">
   <link rel="icon" href="assets/favicon.png" media="(prefers-color-scheme: light)">
@@ -48,7 +48,7 @@
       }
     };
   </script>
-  <link rel="stylesheet" href="styles.css?v=29">
+  <link rel="stylesheet" href="styles.css?v=32">
 </head>
 <body class="manual-page">
   <div class="backdrop" aria-hidden="true">
@@ -302,23 +302,28 @@
             <p>On macOS, unified and side-by-side diffs use the full file before and after a change for syntax highlighting. Multiline comments and strings retain their highlighting even if they start outside the visible hunk. The colors follow the light or dark appearance.</p>
             <p class="tip">For a narrow window or long code lines, choose Unified or enable Wrap Long Lines under Settings → Appearance → Code Display.</p>
           </div>
+          <h3><span class="show-zh">筛选差异与审阅进度</span><span class="show-en">Filter diffs and track review progress</span></h3>
+          <p class="show-zh">在提交详情底部点击「筛选差异内容」，按文件名或文本缩小范围。可开启「忽略空白字符更改」，集中查看实际代码改动。点击文件行右侧的圆圈标记为已阅，底部显示当前提交的已阅文件数。</p>
+          <p class="show-en">Use Filter Diff Content at the bottom of a commit to filter by file name or text. Turn on Ignore Whitespace Changes to focus on code edits. Click the circle beside a file to mark it as viewed. The bottom bar shows how many files in the commit you have reviewed.</p>
+          <p class="show-zh">SVG 差异可切换「源码」和「预览」。在预览中可放大图像，或更换背景以检查透明区域。</p>
+          <p class="show-en">Switch between Source Code and Preview when reviewing an SVG diff. Zoom in or change the preview background to inspect transparent areas.</p>
           <figure class="manual-shot show-zh">
-            <a class="manual-shot-light screenshot-wallpaper" href="assets/screenshots/main-zh-light@2x.webp?v=20261125-1" target="_blank" rel="noopener noreferrer">
-              <img src="assets/screenshots/main-zh-light.webp?v=20261125-1" srcset="assets/screenshots/main-zh-light.webp?v=20261125-1 1x, assets/screenshots/main-zh-light@2x.webp?v=20261125-1 2x" width="1920" height="988" alt="FoldGit 的 macOS 界面：目录树、展开的并排差异和暂存区" loading="lazy" decoding="async">
+            <a class="manual-shot-light screenshot-wallpaper" href="assets/screenshots/main-zh-light@2x.webp?v=20261209-1" target="_blank" rel="noopener noreferrer">
+              <img src="assets/screenshots/main-zh-light.webp?v=20261209-1" srcset="assets/screenshots/main-zh-light.webp?v=20261209-1 1x, assets/screenshots/main-zh-light@2x.webp?v=20261209-1 2x" width="1920" height="988" alt="FoldGit 的只读工作区，展示文件树和展开的并排差异" loading="lazy" decoding="async">
             </a>
-            <a class="manual-shot-dark screenshot-wallpaper" href="assets/screenshots/main-zh-dark@2x.webp?v=20261125-1" target="_blank" rel="noopener noreferrer">
-              <img src="assets/screenshots/main-zh-dark.webp?v=20261125-1" srcset="assets/screenshots/main-zh-dark.webp?v=20261125-1 1x, assets/screenshots/main-zh-dark@2x.webp?v=20261125-1 2x" width="1920" height="988" alt="FoldGit 的 macOS 界面：目录树、展开的并排差异和暂存区" loading="lazy" decoding="async">
+            <a class="manual-shot-dark screenshot-wallpaper" href="assets/screenshots/main-zh-dark@2x.webp?v=20261209-1" target="_blank" rel="noopener noreferrer">
+              <img src="assets/screenshots/main-zh-dark.webp?v=20261209-1" srcset="assets/screenshots/main-zh-dark.webp?v=20261209-1 1x, assets/screenshots/main-zh-dark@2x.webp?v=20261209-1 2x" width="1920" height="988" alt="FoldGit 的只读工作区，展示文件树和展开的并排差异" loading="lazy" decoding="async">
             </a>
-            <figcaption>演示仓库中的目录树、并排差异与暂存区。点击图片查看大图。</figcaption>
+            <figcaption>在全新安装的默认设置下，可查看演示仓库的未提交改动和并排差异。点击图片查看大图。</figcaption>
           </figure>
           <figure class="manual-shot show-en">
-            <a class="manual-shot-light screenshot-wallpaper" href="assets/screenshots/main-en-light@2x.webp?v=20261125-1" target="_blank" rel="noopener noreferrer">
-              <img src="assets/screenshots/main-en-light.webp?v=20261125-1" srcset="assets/screenshots/main-en-light.webp?v=20261125-1 1x, assets/screenshots/main-en-light@2x.webp?v=20261125-1 2x" width="1920" height="988" alt="FoldGit on macOS with directory trees, an expanded side-by-side diff and staging panes" loading="lazy" decoding="async">
+            <a class="manual-shot-light screenshot-wallpaper" href="assets/screenshots/main-en-light@2x.webp?v=20261209-1" target="_blank" rel="noopener noreferrer">
+              <img src="assets/screenshots/main-en-light.webp?v=20261209-1" srcset="assets/screenshots/main-en-light.webp?v=20261209-1 1x, assets/screenshots/main-en-light@2x.webp?v=20261209-1 2x" width="1920" height="988" alt="FoldGit’s read-only working tree with a file tree and an expanded side-by-side diff" loading="lazy" decoding="async">
             </a>
-            <a class="manual-shot-dark screenshot-wallpaper" href="assets/screenshots/main-en-dark@2x.webp?v=20261125-1" target="_blank" rel="noopener noreferrer">
-              <img src="assets/screenshots/main-en-dark.webp?v=20261125-1" srcset="assets/screenshots/main-en-dark.webp?v=20261125-1 1x, assets/screenshots/main-en-dark@2x.webp?v=20261125-1 2x" width="1920" height="988" alt="FoldGit on macOS with directory trees, an expanded side-by-side diff and staging panes" loading="lazy" decoding="async">
+            <a class="manual-shot-dark screenshot-wallpaper" href="assets/screenshots/main-en-dark@2x.webp?v=20261209-1" target="_blank" rel="noopener noreferrer">
+              <img src="assets/screenshots/main-en-dark.webp?v=20261209-1" srcset="assets/screenshots/main-en-dark.webp?v=20261209-1 1x, assets/screenshots/main-en-dark@2x.webp?v=20261209-1 2x" width="1920" height="988" alt="FoldGit’s read-only working tree with a file tree and an expanded side-by-side diff" loading="lazy" decoding="async">
             </a>
-            <figcaption>Directory trees, side-by-side diffs and staging in a demo repository. Click the image to view it at full size.</figcaption>
+            <figcaption>Uncommitted changes and a side-by-side diff in a demo repository, using the settings of a new installation. Click the image to view it at full size.</figcaption>
           </figure>
         </section>
 
@@ -332,6 +337,7 @@
               <li><b>按文件</b>：文件名左侧的 <b>+</b> 暂存整个文件，<b>−</b> 取消整个文件的暂存。未跟踪文件默认收在「未跟踪的文件」中，展开后也可以逐个暂存。</li>
               <li><b>多选与拖拽</b>：按住 <kbd>⌘</kbd> 多选，或按住 <kbd>⇧</kbd> 连选文件，再右键暂存或取消暂存。双击文件行、按空格或回车，也可切换暂存状态；在两个区域间拖拽可批量移动。</li>
               <li><b>按代码块</b>：展开文本差异后，代码块右侧的 <b>+</b> 只暂存该块，<b>−</b> 取消该块的暂存。部分暂存后，同一个文件可能同时出现在两个区域。</li>
+              <li>要处理所选行，可从代码块的右键菜单选择「按行暂存」或「按行取消暂存」，再勾选相应的新增行或删除行。未暂存的行也可在同一弹窗中丢弃。</li>
               <li><b>全部处理</b>：「全部暂存」（<kbd>⇧</kbd><kbd>⌘</kbd><kbd>S</kbd>）和「全部取消暂存」（<kbd>⌥</kbd><kbd>⇧</kbd><kbd>⌘</kbd><kbd>S</kbd>）分别操作所有未暂存或已暂存的更改。</li>
             </ul>
             <p class="tip">有已暂存文件时，可拖动两个区域之间的分隔线调整暂存区高度，双击分隔线恢复默认高度。</p>
@@ -355,6 +361,7 @@
               <li><b>By file</b> — <b>+</b> beside a filename stages the whole file; <b>−</b> unstages it. Expand Untracked Files to stage new files individually.</li>
               <li><b>Select and drag</b> — hold <kbd>⌘</kbd> to toggle files or <kbd>⇧</kbd> to select a range, then right-click to stage or unstage them. Double-click a file row, or use Space or Return in a focused pane, to change staging. Drag selected files between panes to move them in bulk.</li>
               <li><b>By hunk</b> — expand a text diff and use <b>+</b> on the right of a hunk to stage just that block, or <b>−</b> to unstage it. A partly staged file can appear in both panes.</li>
+              <li>To apply individual lines, choose Stage Lines or Unstage Lines from a hunk’s context menu, then select the added or removed lines. You can also discard selected unstaged lines from the same sheet.</li>
               <li><b>All changes</b> — Stage All (<kbd>⇧</kbd><kbd>⌘</kbd><kbd>S</kbd>) and Unstage All (<kbd>⌥</kbd><kbd>⇧</kbd><kbd>⌘</kbd><kbd>S</kbd>) act on all unstaged or staged changes respectively.</li>
             </ul>
             <p class="tip">With staged files present, drag the divider between the panes to adjust the staged pane’s height, or double-click it to restore the default height.</p>
@@ -391,6 +398,7 @@
               <li>提交列表底部的分支图标用来显示或隐藏提交图，也可以用「显示 → 提交关系图」。</li>
               <li><kbd>⌘</kbd><kbd>0</kbd> 定位到 HEAD：清空搜索并滚动到当前检出的提交，必要时自动加载更早的历史。</li>
               <li>选中提交后，<kbd>⇧</kbd><kbd>⌘</kbd><kbd>C</kbd> 复制提交哈希；菜单栏「提交」中还可以检出或还原所选提交。</li>
+              <li>从「仓库 → Reflog 恢复」打开本地引用日志。可按提交哈希、说明或操作筛选，并从所选条目创建恢复分支。</li>
               <li>按住 <kbd>⇧</kbd> 选择连续提交，按住 <kbd>⌘</kbd> 选择两个提交进行比较。默认从旧版本比较到新版本；比较工作区时包含未暂存修改，可用「交换提交」反转方向。</li>
               <li>在关系图中用上下方向键移动，Home、End 定位首尾，Page Up、Page Down 翻页；配合 <kbd>⇧</kbd> 可扩展选区，接近已加载历史底部时自动加载更多。</li>
               <li>提交时间可显示为「相对时间」「具体时间」或「混合显示」，在「设置 → 历史与差异」中切换。混合显示在最近 7 天内使用相对时间，更早的提交显示具体日期。</li>
@@ -412,6 +420,7 @@
               <li>The branch icon at the bottom of the list shows or hides the commit graph, as does View → Commit Graph.</li>
               <li><kbd>⌘</kbd><kbd>0</kbd> jumps to HEAD: it clears the search and scrolls to the checked-out commit, loading older history if needed.</li>
               <li>With a commit selected, <kbd>⇧</kbd><kbd>⌘</kbd><kbd>C</kbd> copies its hash; the Commit menu can also check out or revert the selected commit.</li>
+              <li>Choose Repository → Reflog Recovery to open the local reflog. Filter by commit hash, subject, or action and create a recovery branch from the entry you select.</li>
               <li>Hold <kbd>⇧</kbd> to select consecutive commits, or <kbd>⌘</kbd> to select two commits to compare. Diffs run from older to newer by default; comparisons with the working tree include unstaged edits. Swap Commits reverses the direction.</li>
               <li>In the graph, use Up and Down to move, Home and End for the first and last loaded rows, and Page Up and Page Down to page. Hold <kbd>⇧</kbd> to extend selection; older history preloads as you approach the end.</li>
               <li>Commit times can show as Relative Time, Absolute Time or Hybrid; switch under Settings → History and Diffs. Hybrid shows relative times for the last 7 days and exact dates for older commits.</li>
@@ -475,6 +484,7 @@
             <ul>
               <li><b>文件树</b>：左侧按文件夹列出已跟踪文件和未被忽略的未跟踪文件。底部「共 N 个文件」显示文件总数，搜索时仍显示总数；「折叠所有文件夹」可一次收起展开的目录。</li>
               <li><b>搜索文件</b>：在「搜索文件」中输入名称或路径的一部分，文件树只保留匹配的文件。</li>
+              <li>按 <kbd>⌘</kbd><kbd>P</kbd> 输入文件名，可追加 <code>:行号</code> 直接定位。按 <kbd>⌥</kbd><kbd>⇧</kbd><kbd>⌘</kbd><kbd>F</kbd> 搜索仓库内已跟踪文件。按 <kbd>⌘</kbd><kbd>K</kbd> 打开命令面板。</li>
               <li>打开第一个文件时会复用空的源码视角标签页。在源码视角单击文件，会打开斜体标记的预览标签页。单击另一个文件时，当前预览会被替换，或切到该文件已有的标签页。双击文件、按回车或右键选择「打开」可保留文件。默认将预览转为常驻标签页，也可在「设置 → 工作区 → 视角与标签页 → 打开源码文件」选择「在当前标签页」，复用打开预览前的标签页。</li>
               <li>左右方向键可展开、折叠目录或进入子项、返回上级。也可双击目录或按回车切换展开状态。右键可选择「用默认应用打开」、在访达中显示或复制路径。</li>
             </ul>
@@ -482,6 +492,7 @@
             <ul>
               <li>选中文件后，在顶部切换到「文件内容」，查看当前工作目录中的完整文件。查看器显示行号，并为 Swift、TypeScript、Python、Go、Rust 等语言提供语法高亮。</li>
               <li>点击放大镜进行「文件内查找」；右侧显示文件大小，「打开文件」用系统默认应用打开。</li>
+              <li>打开「显示 Git Blame」查看每行对应的提交。选中内容后右键选择「复制路径与行号引用」，可将位置分享给他人。</li>
               <li>PNG、WebP 等受支持图片直接显示预览，可缩放、适应窗口或按原始比例查看，同时显示像素尺寸、格式和文件体积。</li>
               <li>较大的文本文件会先提示「大文本文件」，点击「加载纯文本」后显示全文，此时关闭语法高亮和自动换行以保持流畅。超限或不支持预览的文件请用外部应用打开。</li>
             </ul>
@@ -492,10 +503,10 @@
               <li>右键提交记录，可复制提交哈希或完整提交信息。</li>
             </ul>
             <p>选中 Markdown 文件并打开「文件内容」，即可阅读排版后的文档。「预览」与「源码」可随时切换。仓库内的相对图片随文档显示，相对文档链接可在应用内打开。提交差异中的「预览此版本」会读取该版本的文档。</p>
-            <p>文档内的 Mermaid 代码块及独立的 <code>.mmd</code>、<code>.mermaid</code> 文件使用 NornaKit 本地绘图。右键点击图表可复制源码或导出 PNG、SVG。遇到不支持的语法时会显示源码。</p>
+            <p>用「大纲」跳到 Markdown 标题。文档内的 Mermaid 代码块与独立的 <code>.mmd</code>、<code>.mermaid</code> 文件由 NornaKit 本地渲染。双击图表可打开缩放预览，右键可复制源码或导出 PNG、SVG。</p>
             <figure class="manual-shot">
-              <a class="manual-shot-light screenshot-wallpaper" href="assets/screenshots/markdown-zh-light.webp?v=20261125-1"><img src="assets/screenshots/markdown-zh-light.webp?v=20261125-1" width="760" height="550" loading="lazy" alt="发布流程文档中的 Mermaid 图表、任务列表与命令表格"></a>
-              <a class="manual-shot-dark screenshot-wallpaper" href="assets/screenshots/markdown-zh-dark.webp?v=20261125-1"><img src="assets/screenshots/markdown-zh-dark.webp?v=20261125-1" width="760" height="550" loading="lazy" alt="发布流程文档中的 Mermaid 图表、任务列表与命令表格"></a>
+              <a class="manual-shot-light screenshot-wallpaper" href="assets/screenshots/markdown-zh-light.webp?v=20261209-1"><img src="assets/screenshots/markdown-zh-light.webp?v=20261209-1" width="760" height="550" loading="lazy" alt="发布流程文档中的 Mermaid 图表、任务列表与命令表格"></a>
+              <a class="manual-shot-dark screenshot-wallpaper" href="assets/screenshots/markdown-zh-dark.webp?v=20261209-1"><img src="assets/screenshots/markdown-zh-dark.webp?v=20261209-1" width="760" height="550" loading="lazy" alt="发布流程文档中的 Mermaid 图表、任务列表与命令表格"></a>
             </figure>
             <p class="tip">文件内容读取的是磁盘上的当前版本。Agent 或编辑器修改文件后，源码视角会自动刷新文件树与内容。</p>
           </div>
@@ -504,6 +515,7 @@
             <ul>
               <li><b>File tree</b> — the left pane lists tracked files and untracked files that are not ignored, organized by folder. The file count at the bottom shows the total, even while searching. Collapse All Folders closes every expanded folder at once.</li>
               <li><b>Search Files</b> — type part of a name or path to keep only matching files in the tree.</li>
+              <li>Press <kbd>⌘</kbd><kbd>P</kbd> and type a file name, optionally with a line number such as <code>Badge.swift:42</code>. Press <kbd>⌥</kbd><kbd>⇧</kbd><kbd>⌘</kbd><kbd>F</kbd> to search tracked files or <kbd>⌘</kbd><kbd>K</kbd> to open the command palette.</li>
               <li>The first file reuses the empty Source View tab. Click a file in Source View to open it in a preview tab with an italic title. Clicking another file replaces the preview or switches to the file’s existing tab. Double-click a file, press Return, or choose Open from the context menu to keep it open. By default, the preview becomes a regular tab. To reuse the tab you had open before previewing, go to Settings → Workspace → Views and Tabs and set Open Source Files to In the Current Tab.</li>
               <li>Left and Right collapse or expand folders and navigate to parents or children. Double-click or press Return to toggle a folder. Right-click for Open in Default App, Show in Finder or the path commands.</li>
             </ul>
@@ -511,6 +523,7 @@
             <ul>
               <li>Select a file and choose File Content at the top to read the complete file from the working tree. The viewer shows line numbers and highlights syntax in Swift, TypeScript, Python, Go, Rust and other languages.</li>
               <li>Click the magnifying glass for Find in File. The file size appears on the right, and Open File opens it in its default application.</li>
+              <li>Turn on Show Git Blame to see the commit for each line. Select text and choose Copy Path &amp; Line Reference from the context menu to share its location.</li>
               <li>Supported images such as PNG and WebP open directly in a preview with zoom, fit and original-size controls, plus pixel dimensions, format and file size.</li>
               <li>Larger text files first show Large Text File. Click Load Plain Text to see the whole file; syntax highlighting and line wrapping are turned off to keep it responsive. Use an external app for files beyond preview limits or unsupported formats.</li>
             </ul>
@@ -521,10 +534,10 @@
               <li>Right-click a history record to copy its commit hash or full message.</li>
             </ul>
             <p>Select a Markdown file and open File Content to read the formatted document. Switch between Preview and Source Code at any time. Relative images and document links resolve inside the repository. From a commit diff, choose Preview This Version to read the historical document.</p>
-            <p>NornaKit renders Mermaid fences and standalone <code>.mmd</code> or <code>.mermaid</code> files locally. Right-click a diagram to copy its source or export PNG or SVG. Unsupported syntax is shown as source.</p>
+            <p>Use Outline to jump to a Markdown heading. NornaKit renders Mermaid fences and standalone <code>.mmd</code> or <code>.mermaid</code> files locally. Double-click a diagram to open a zoomable preview, or right-click it to copy its source or export PNG or SVG.</p>
             <figure class="manual-shot">
-              <a class="manual-shot-light screenshot-wallpaper" href="assets/screenshots/markdown-en-light.webp?v=20261125-1"><img src="assets/screenshots/markdown-en-light.webp?v=20261125-1" width="760" height="550" loading="lazy" alt="Release workflow document with a Mermaid diagram, task list and command table"></a>
-              <a class="manual-shot-dark screenshot-wallpaper" href="assets/screenshots/markdown-en-dark.webp?v=20261125-1"><img src="assets/screenshots/markdown-en-dark.webp?v=20261125-1" width="760" height="550" loading="lazy" alt="Release workflow document with a Mermaid diagram, task list and command table"></a>
+              <a class="manual-shot-light screenshot-wallpaper" href="assets/screenshots/markdown-en-light.webp?v=20261209-1"><img src="assets/screenshots/markdown-en-light.webp?v=20261209-1" width="760" height="550" loading="lazy" alt="Release workflow document with a Mermaid diagram, task list and command table"></a>
+              <a class="manual-shot-dark screenshot-wallpaper" href="assets/screenshots/markdown-en-dark.webp?v=20261209-1"><img src="assets/screenshots/markdown-en-dark.webp?v=20261209-1" width="760" height="550" loading="lazy" alt="Release workflow document with a Mermaid diagram, task list and command table"></a>
             </figure>
             <p class="tip">File content shows the current version on disk. When an agent or editor changes files, Source View refreshes the tree and content automatically.</p>
           </div>
@@ -573,7 +586,7 @@
               <li>右键「新建工作树」，选新分支或已有分支。已在其他工作树中检出的分支不能重复使用。新工作树会折叠显示在仓库下方，并显示分支名。</li>
               <li>做完后右键「完成工作树」：选择目标分支，合并提交，再按需移除目录、删除源分支。</li>
             </ol>
-            <p class="tip">遇到冲突时，可以在弹窗里比较两侧版本、选择保留哪一边，或用外部编辑器处理后继续。</p>
+            <p class="tip">遇到冲突时，在「逐块解决」中采用目标版本、传入版本或保留双方。也可手工编辑文件。完成后点击「保存并标记已解决」。</p>
             <h3>在侧边栏查看状态</h3>
             <p>每个工作树的图标右下角用角标标出最需要注意的状态：</p>
             <ul>
@@ -604,7 +617,7 @@
               <li>Right-click New Worktree and pick a new or existing branch. Branches already checked out in a worktree are unavailable. The new worktree appears folded beneath the repository with its branch name.</li>
               <li>When you are done, right-click Finish Worktree: choose the target branch, merge, then optionally remove the folder and delete the source branch.</li>
             </ol>
-            <p class="tip">On conflicts, compare both sides in the sheet, keep one, or resolve in an external editor and continue.</p>
+            <p class="tip">In the Inline Resolver, accept the target, the incoming change, or both for each conflict block. You can also edit the file manually. Choose Save &amp; Mark Resolved when finished.</p>
             <h3>Status in the sidebar</h3>
             <p>A badge at the bottom right of each worktree’s icon marks the state that needs attention most:</p>
             <ul>
@@ -774,6 +787,10 @@
             <div><dt><kbd>⇧</kbd><kbd>⌘</kbd><kbd>H</kbd></dt><dd><span class="show-zh">贮藏更改</span><span class="show-en">Stash all changes</span></dd></div>
             <div><dt><kbd>⇧</kbd><kbd>⌘</kbd><kbd>C</kbd></dt><dd><span class="show-zh">复制提交哈希</span><span class="show-en">Copy commit hash</span></dd></div>
             <div><dt><kbd>⌘</kbd><kbd>F</kbd></dt><dd><span class="show-zh">搜索提交</span><span class="show-en">Search commits</span></dd></div>
+            <div><dt><kbd>⌘</kbd><kbd>P</kbd></dt><dd><span class="show-zh">快速打开文件</span><span class="show-en">Quick open file</span></dd></div>
+            <div><dt><kbd>⌥</kbd><kbd>⇧</kbd><kbd>⌘</kbd><kbd>F</kbd></dt><dd><span class="show-zh">在仓库中搜索</span><span class="show-en">Search in repository</span></dd></div>
+            <div><dt><kbd>⌘</kbd><kbd>K</kbd></dt><dd><span class="show-zh">打开命令面板</span><span class="show-en">Open command palette</span></dd></div>
+            <div><dt><kbd>⌥</kbd><kbd>⌘</kbd><kbd>F</kbd></dt><dd><span class="show-zh">筛选差异内容</span><span class="show-en">Filter diff content</span></dd></div>
             <div><dt><kbd>⌘</kbd><kbd>1</kbd></dt><dd><span class="show-zh">未提交的更改</span><span class="show-en">Uncommitted changes</span></dd></div>
             <div><dt><kbd>⌃</kbd><kbd>⌘</kbd><kbd>1</kbd></dt><dd><span class="show-zh">Git 视角</span><span class="show-en">Git View</span></dd></div>
             <div><dt><kbd>⌃</kbd><kbd>⌘</kbd><kbd>2</kbd></dt><dd><span class="show-zh">源码视角</span><span class="show-en">Source View</span></dd></div>
@@ -801,6 +818,6 @@
     <p><span class="show-zh">FoldGit 由 dufu 独立维护，采用 MIT 许可证开源。</span><span class="show-en">FoldGit is independently maintained by dufu and released under the MIT License.</span></p>
   </footer>
 
-  <script src="main.js?v=20"></script>
+  <script src="main.js?v=21"></script>
 </body>
 </html>

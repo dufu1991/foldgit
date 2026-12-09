@@ -21,14 +21,14 @@
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="website/assets/screenshots/commit-en-dark@2x.webp">
-  <img src="website/assets/screenshots/commit-en-light@2x.webp" alt="Repository groups and tabs alongside a commit graph and a side-by-side Swift diff">
+  <img src="website/assets/screenshots/commit-en-light@2x.webp" alt="FoldGit 0.7.0 Git View with repository groups, a commit graph, and a side-by-side Swift diff">
 </picture>
 
 **Source View · Markdown preview**
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="website/assets/screenshots/directory-en-dark@2x.webp">
-  <img src="website/assets/screenshots/directory-en-light@2x.webp" alt="File tree alongside a Markdown release guide with a Mermaid flowchart and code sample">
+  <img src="website/assets/screenshots/directory-en-light@2x.webp" alt="FoldGit 0.7.0 Source View with a file tree and a Markdown release guide containing a Mermaid flowchart">
 </picture>
 
 ## Why FoldGit
@@ -40,13 +40,14 @@ FoldGit is a small, quiet window for exactly that. It keeps all your repositorie
 ## Features
 
 - **Fold repositories, not folders.** Every repository stays in the sidebar. Import a folder and its repositories become a group, or create groups that gather repositories from anywhere. Groups never move anything on disk. Inactive repositories fold one level deeper.
-- **Worktrees, first-class.** Linked worktrees are discovered automatically and appear under their repository with the branch name. Create, move, lock, remove and prune them, and use *Finish Worktree* to merge into a target branch and clean up. The sidebar shows each worktree's status, and merged ones can be cleaned up in one pass. Conflicts are resolved in native sheets.
-- **Review and commit.** Commit graph for the current branch or all commits, unified and side-by-side diffs (switching automatically with the window width), hunk staging, amend, revert, commit message templates and snippets.
-- **Git View and Source View.** Review changes by commit, or browse complete files with syntax highlighting and jump to them from any diff (macOS).
-- **Markdown and Mermaid on macOS.** Read rendered documentation or switch to source in Source View. Choose *Preview This Version* in a commit diff to see the document and its diagrams as they were at that revision.
+- **Worktrees, first-class.** Enable linked worktrees per repository to see branch names and live status in the sidebar. Create, move, lock, remove and prune them, or use *Finish Worktree* to merge and clean up. On macOS, resolve conflicts one block at a time in the inline resolver.
+- **Review and commit on macOS.** Unified and side-by-side diffs adapt to the window width. Filter a diff, ignore whitespace, and mark files as reviewed. With commit operations enabled, stage or unstage files, hunks, or individual lines.
+- **Git View and Source View on macOS.** New workspaces start in Git View by default. From a diff, jump to the full source file, or browse files in a tree. Open files in tabs, see the commit behind each line with Git Blame, and copy file and line references.
+- **Markdown and Mermaid on macOS.** Jump to headings from the outline and double-click a Mermaid diagram to zoom. Choose *Preview This Version* in a commit diff to see a historical document.
 - **Branches, tags and comparison.** Switch, merge, rename and delete branches, manage tags, and compare any two branches or tags.
 - **Native menus and shortcuts.** Open recent repositories, run repository and commit actions, navigate to HEAD, and control diff views from the menu bar. Find the shortcut reference under Help.
-- **Fast search.** Filter history by author, email or message as you type. Search runs in the background, reuses its index, pages results and cancels stale queries. It works with CJK input methods.
+- **Find files, content, and commands on macOS.** Use the command palette, quickly open a file by name, or search the contents of tracked files. History search filters by author, email, or message.
+- **Recover and inspect changes.** Create a branch from a reflog entry on macOS. On macOS and Windows, preview SVG diffs with zoom and a choice of background.
 - **Sidebar that scales.** Filter by folder, repository or custom display name. Sort by name, recently opened, modified or added, or keep a manual order.
 - **Everyday extras.** Push and pull, stash, Auto Fetch (download only, never merge), *Open in* your editor or terminal, light and dark appearances, and eight interface languages.
 - **Native and small.** Written in SwiftUI and AppKit, no Electron. The installer stays small.
@@ -97,7 +98,7 @@ See the [user guide](https://foldgit.com/manual) on foldgit.com.
 
 ## Windows
 
-The repository also contains a Windows client built with C#, WinUI 3 and .NET 10 (Windows 11 24H2 or later, x64 and ARM64). It is only a minimal implementation, and the author has no Windows machine to polish it on. Contributions are very welcome: see the [Windows guide](Platforms/Windows/README.md).
+The Windows client is built with C#, WinUI 3, and .NET 10 for Windows 11 24H2 or later on x64 and ARM64. It includes repository groups, worktrees, commit squashing, and SVG diff previews. New installations start with commit operations off. See the [Windows guide](Platforms/Windows/README.md).
 
 Download the Windows x64 or ARM64 EXE from [Releases](https://github.com/dufu1991/foldgit/releases/latest), then open it to install. Required runtimes are included.
 
@@ -164,7 +165,7 @@ CI validates the shared core, the Windows core and the macOS app separately.
 
 ### macOS app
 
-Apple Silicon only, macOS 26 minimum. Verified with Xcode 27.1 and Swift 6.4. Open `Platforms/macOS/FoldGit.xcodeproj`.
+Apple Silicon only, macOS 26 minimum. Verified with Xcode 27.2 and Swift 6.4.2. Open `Platforms/macOS/FoldGit.xcodeproj`.
 
 Local Debug builds and tests use a fixed Apple Development certificate, so macOS keeps recognizing existing file access permissions across rebuilds. Copy `Platforms/macOS/Configuration/LocalSigning.xcconfig.example` to `LocalSigning.xcconfig` in the same folder and fill in your team ID (the `OU` field of the certificate subject). The file is git-ignored. You can set `CODE_SIGN_IDENTITY` to the certificate's SHA-1 fingerprint to pin a specific certificate. Keep the same bundle ID and app path while developing, and do not pass `CODE_SIGNING_ALLOWED=NO`; switching signing for the first time may ask for permission once. CI builds that never launch the app may still disable signing.
 

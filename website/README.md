@@ -109,10 +109,10 @@ python3 Scripts/changelog.py --release 0.2.0  # 输出指定版本的双语 Rele
 
 ## 重新生成截图
 
-截图取自当前代码的 macOS 签名构建。侧栏以两个分组展示四个示例仓库，并展开 `tide-api` 的关联工作树。主窗口选中名为 FoldGit 的演示仓库，仓库包含用于审查和预览的 Swift 与 Markdown 示例。
+截图取自当前代码的 macOS 签名构建。侧栏以两个分组展示四个示例仓库。主窗口选中名为 FoldGit 的演示仓库，仓库包含用于审查和预览的 Swift 与 Markdown 示例。取图使用全新安装的默认配置，提交操作关闭，差异布局为自动。
 
 1. 用 `defaults export com.dufu.foldgit <备份.plist>` 备份偏好。关闭旧实例，使用本机 Apple Development 证书在原有 Debug 路径构建并启动应用。
-2. 保持窗口尺寸为 1920 × 988 点，并保留「Git 视角」和「源码视角」两个标签页。Git 视角选中包含 `Badge.swift` 的历史提交并展开并排差异。源码视角选中对应语言的发布流程文档，确认 Mermaid 流程图、检查清单、表格和代码块已渲染。手册的工作树截图另外展示暂存区、未跟踪文件和 `GlassCard.swift` 差异。
+2. 保持窗口尺寸为 1920 × 988 点。Git 视角选中包含 `Badge.swift` 的历史提交，通过文件行展开并排差异。源码视角打开对应语言的发布流程文档，确认 Mermaid 流程图、检查清单、表格和代码块已渲染。手册截图展示只读的未提交改动、未跟踪文件和 `GlassCard.swift` 差异。
 3. 分别采集中文、英文与亮暗色组合。语言切换后重启应用，核对运行路径和构建版本，并确认截图使用原生标题栏。完整窗口以 3840 × 1976 像素导出为 `assets/screenshots/{commit,directory,main}-<zh|en>-<light|dark>@2x.webp`，构建时生成 1920 × 988 像素的版本。Markdown 特写从预览区裁切，导出为 `markdown-<zh|en>-<light|dark>.webp`。
 4. 导出分享卡片并更新截图和卡片的缓存版本参数。退出应用，清除截图会话的临时偏好，用 `defaults import com.dufu.foldgit <备份.plist>` 恢复并核对原有设置，再启动原路径的最新构建。
 

@@ -11,14 +11,14 @@
   <meta property="og:url" content="https://foldgit.com/">
   <meta property="og:title" content="FoldGit — Git review, code reading and Markdown preview">
   <meta property="og:description" content="Review Git changes, read full source files, and preview Markdown with Mermaid diagrams on macOS.">
-  <meta property="og:image" content="https://foldgit.com/assets/og.png?v=20261125-1">
+  <meta property="og:image" content="https://foldgit.com/assets/og.png?v=20261209-1">
   <meta property="og:image:width" content="1200">
   <meta property="og:image:height" content="630">
   <meta property="og:image:alt" content="FoldGit on macOS showing a Swift diff in Git View and a Markdown guide with a Mermaid diagram in Source View.">
   <meta name="twitter:card" content="summary_large_image">
   <meta name="twitter:title" content="FoldGit — Git review, code reading and Markdown preview">
   <meta name="twitter:description" content="Review Git changes, read full source files, and preview Markdown with Mermaid diagrams on macOS.">
-  <meta name="twitter:image" content="https://foldgit.com/assets/og.png?v=20261125-1">
+  <meta name="twitter:image" content="https://foldgit.com/assets/og.png?v=20261209-1">
   <meta name="twitter:image:alt" content="FoldGit on macOS showing a Swift diff in Git View and a Markdown guide with a Mermaid diagram in Source View.">
   <meta name="color-scheme" content="light dark">
   <meta name="theme-color" content="#eef1fb" media="(prefers-color-scheme: light)">
@@ -40,7 +40,7 @@
       root.dataset.scheme = root.dataset.theme || (window.matchMedia && matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light");
     })();
   </script>
-  <link rel="stylesheet" href="styles.css?v=31">
+  <link rel="stylesheet" href="styles.css?v=32">
 </head>
 <body>
   <div class="backdrop" aria-hidden="true">
@@ -159,7 +159,7 @@
             </li>
             <li>
               <h3 data-i18n="fold.s2.title">工作树收在仓库之下</h3>
-              <p data-i18n="fold.s2.body">自动发现工作树，带着分支名和实时状态折叠在仓库下方。新建、锁定、合并收尾、清理，一处完成。</p>
+              <p data-i18n="fold.s2.body">为仓库开启工作树后，关联工作树会自动显示在仓库下方，带着分支名和状态。新建、锁定、合并收尾和清理都在这里完成。</p>
             </li>
             <li>
               <h3 data-i18n="fold.s3.title">不活跃的，再折一层</h3>
@@ -195,18 +195,23 @@
           <div class="fs-browser code-mock">
             <div class="fs-file-tree">
               <div class="fs-file-root"><i class="chev"></i><i class="ic ic-dir"></i><b>foldgit</b></div>
-              <div class="fs-file-folder"><i class="chev"></i><i class="ic ic-group"></i><span>Platforms/macOS/Sources/App</span></div>
-              <div class="fs-file is-selected"><span>WindowID.swift</span></div>
+              <div class="fs-file-folder"><i class="chev"></i><i class="ic ic-group"></i><span>Sources/AuroraUI</span></div>
+              <div class="fs-file is-selected"><span>Badge.swift</span></div>
               <div class="fs-file"><span>LICENSE</span></div>
               <div class="fs-file"><span>README.md</span></div>
             </div>
             <div class="fs-file-content">
-              <div class="cm-bar"><span class="cm-seg is-on" data-i18n="fold.content">文件内容</span><span class="cm-path" title="Platforms/macOS/Sources/App/WindowID.swift">App/WindowID.swift</span></div>
+              <div class="cm-bar"><span class="cm-seg is-on" data-i18n="fold.content">文件内容</span><span class="cm-path" title="Sources/AuroraUI/Badge.swift">AuroraUI/Badge.swift</span></div>
               <ol class="cm-lines">
-                <li><i class="k">import</i> Foundation</li>
+                <li><i class="k">import</i> SwiftUI</li>
                 <li></li>
-                <li><i class="k">enum</i> <i class="t">WindowID</i>: <i class="t">String</i> {</li>
-                <li>    <i class="k">case</i> commitMessageSnippets</li>
+                <li><i class="k">public struct</i> <i class="t">Badge</i>: <i class="t">View</i> {</li>
+                <li>    <i class="k">public let</i> label: <i class="t">String</i></li>
+                <li>    <i class="k">public let</i> accent: <i class="t">Color</i></li>
+                <li></li>
+                <li>    <i class="k">public var</i> body: <i class="k">some</i> <i class="t">View</i> {</li>
+                <li>        <i class="t">Text</i>(label).font(.caption.weight(.semibold))</li>
+                <li>    }</li>
                 <li>}</li>
               </ol>
             </div>
@@ -230,7 +235,7 @@
         <article class="card glass" data-reveal="fold" style="--d:1">
           <span class="card-num">02</span>
           <h3 data-i18n="why.2.title">一个顺眼又轻快的窗口</h3>
-          <p data-i18n="why.2.body">所以需要一个打开即用、专注看清改动的 Git 界面：从提交图和文件目录树定位变化，展开差异，选择暂存，再提交。每一步都符合 macOS 的视觉习惯。</p>
+          <p data-i18n="why.2.body">在原生 macOS 窗口里，从提交图和文件树定位改动，展开差异并标记已阅。需要自己整理提交时，可在设置中开启提交操作。</p>
         </article>
         <article class="card glass" data-reveal="fold" style="--d:2">
           <span class="card-num">03</span>
@@ -245,34 +250,34 @@
       <div class="section-head">
         <p class="kicker" data-reveal data-i18n="rv.kicker">仓库阅读</p>
         <h2 data-reveal data-i18n="rv.title">合上编辑器，<br>打开仓库。</h2>
-        <p class="section-lede" data-reveal data-i18n="rv.lede">想看看 Agent 改了什么，或只是读一段源码、查一页文档，用 FoldGit 就够了。从 Git Diff 跳到完整源文件，也可以直接按目录浏览。同一仓库的「Git 视角」和「源码视角」可以作为两个标签页同时打开。</p>
+        <p class="section-lede" data-reveal data-i18n="rv.lede">FoldGit 默认从「Git 视角」开始。可从差异跳到完整源文件，也可在「源码视角」按目录浏览。同一仓库可以同时打开两个视角，源码文件默认在新标签页打开。</p>
       </div>
       <div class="feature-grid">
         <article class="feature document-feature glass" data-reveal="fold">
           <div class="document-copy">
             <h3 data-i18n="rv.docs.title">直接读 README 里的图和文</h3>
-            <p data-i18n="rv.docs.body">打开 Markdown 文件，在「文件内容」右侧切换「预览」和「源码」。先看 Mermaid 流程图，再核对生成它的那段文字。</p>
+            <p data-i18n="rv.docs.body">打开 Markdown 文件即可阅读预览。用大纲跳到指定标题，双击 Mermaid 图表可放大查看，也可切换到源码核对原文。</p>
             <ul class="feature-list">
               <li data-i18n="rv.docs.images">文档中的仓库图片可随深浅外观切换，常用 HTML 链接、居中和换行也能直接显示。</li>
               <li data-i18n="rv.docs.history">查看历史提交时，文档和配图都取自那次提交。</li>
             </ul>
           </div>
           <figure class="manual-shot document-shot show-zh">
-            <img class="manual-shot-light" src="assets/screenshots/markdown-zh-light.webp?v=20261125-1" width="760" height="550" loading="lazy" alt="包含 Mermaid 图表和任务列表的 Markdown 文档预览">
-            <img class="manual-shot-dark" src="assets/screenshots/markdown-zh-dark.webp?v=20261125-1" width="760" height="550" loading="lazy" alt="包含 Mermaid 图表和任务列表的 Markdown 文档预览">
+            <img class="manual-shot-light" src="assets/screenshots/markdown-zh-light.webp?v=20261209-1" width="760" height="550" loading="lazy" alt="包含 Mermaid 图表和任务列表的 Markdown 文档预览">
+            <img class="manual-shot-dark" src="assets/screenshots/markdown-zh-dark.webp?v=20261209-1" width="760" height="550" loading="lazy" alt="包含 Mermaid 图表和任务列表的 Markdown 文档预览">
           </figure>
           <figure class="manual-shot document-shot show-en">
-            <img class="manual-shot-light" src="assets/screenshots/markdown-en-light.webp?v=20261125-1" width="760" height="550" loading="lazy" alt="Markdown preview with a Mermaid diagram and task list">
-            <img class="manual-shot-dark" src="assets/screenshots/markdown-en-dark.webp?v=20261125-1" width="760" height="550" loading="lazy" alt="Markdown preview with a Mermaid diagram and task list">
+            <img class="manual-shot-light" src="assets/screenshots/markdown-en-light.webp?v=20261209-1" width="760" height="550" loading="lazy" alt="Markdown preview with a Mermaid diagram and task list">
+            <img class="manual-shot-dark" src="assets/screenshots/markdown-en-dark.webp?v=20261209-1" width="760" height="550" loading="lazy" alt="Markdown preview with a Mermaid diagram and task list">
           </figure>
         </article>
         <article class="feature glass" data-reveal="fold" style="--d:0">
           <h3 data-i18n="rv.files.title">打开完整代码，追溯它的改动</h3>
-          <p data-i18n="rv.files.body">在目录树中选中文件，默认打开「文件内容」。想知道某一行为什么这样写，可以切到同一文件的「提交记录」，查看当时的差异。</p>
+          <p data-i18n="rv.files.body">在文件树中选中文件即可预览。用 Git Blame 查看每行来自哪次提交，再打开文件的提交记录核对当时的差异。</p>
           <ul class="feature-list">
             <li data-i18n="rv.files.l1">完整文件和代码差异都支持语法高亮，可识别跨行注释和字符串。阅读完整文件时可在文件内查找。</li>
-            <li data-i18n="rv.files.l3">按名称或路径搜索文件，数千个文件也能快速定位</li>
-            <li data-i18n="rv.files.l4">图片直接预览与缩放，大文本按需加载，其他二进制文件交给外部应用</li>
+            <li data-i18n="rv.files.l3">按名称快速打开文件，可直接跳到指定行，也可搜索整个仓库的已跟踪文件。</li>
+            <li data-i18n="rv.files.l4">复制文件路径和行号引用。图片和 SVG 可直接预览和缩放，大文本可按需加载。</li>
           </ul>
           <a class="tile-link" href="manual.html#browse" data-i18n="rv.files.guide">查看源码视角说明 ↗</a>
         </article>
@@ -285,10 +290,10 @@
             <div class="wt-row"><span class="wt-ic is-integrated"></span><b>foldgit-manual</b><em>docs/manual</em><span class="wt-note" data-i18n="rv.wt.mockIntegrated">已并入 origin/main</span></div>
           </div>
           <h3 data-i18n="rv.wt.title">每个工作树的状态，一眼看清</h3>
-          <p data-i18n="rv.wt.body">一个仓库开多个工作树、让几个 Agent 并行工作时，侧边栏图标的角标直接告诉你：哪个有改动、哪个冲突了、哪个正在变基，哪个已经合并。</p>
+          <p data-i18n="rv.wt.body">为仓库开启工作树后，侧边栏角标会标出有改动、存在冲突、正在变基和已经合并的工作树。</p>
           <ul class="feature-list">
             <li data-i18n="rv.wt.l1">悬停查看已暂存、未暂存、未跟踪的数量，以及相对主干或上游领先、落后多少提交</li>
-            <li data-i18n="rv.wt.l2">文件一变就自动更新；只读取状态、不占用 Git 锁，不打断正在工作的 Agent 和终端</li>
+            <li data-i18n="rv.wt.l2">检测到文件变化后，自动刷新 Git 状态。</li>
             <li data-i18n="rv.wt.l3">「清理已合并的工作树」识别普通合并与 squash、rebase 合并，删除前再核对一次，从不强制</li>
             <li data-i18n="rv.wt.l4">被忽略的文件（如 node_modules、.env）会提前列出，需你确认才随目录删除</li>
           </ul>
@@ -300,19 +305,18 @@
     <!-- Differentiators -->
     <section class="section" id="compare">
       <div class="section-head">
-        <p class="kicker" data-reveal data-i18n="cmp.kicker">差异在哪里</p>
-        <h2 data-reveal data-i18n="cmp.title">少一点负担，<br>多一点秩序。</h2>
+        <h2 data-reveal data-i18n="cmp.title">工作区与 Git 操作</h2>
       </div>
       <div class="bento">
         <article class="tile glass tile-wide" data-reveal="fold" style="--d:0">
           <div class="tile-icon"><svg viewBox="0 0 24 24"><path d="M3 7.5A2.5 2.5 0 0 1 5.5 5H9l2 2h7.5A2.5 2.5 0 0 1 21 9.5v8a2.5 2.5 0 0 1-2.5 2.5h-13A2.5 2.5 0 0 1 3 17.5Z"/><path d="M7 12h10M7 15.5h6"/></svg></div>
           <h3 data-i18n="d.multi.title">为多项目而生</h3>
-          <p data-i18n="d.multi.body">按目录或分组折叠仓库，支持排序、过滤和分支显示。失效仓库可重新定位，移除侧栏条目也能撤销。</p>
+          <p data-i18n="d.multi.body">按目录导入仓库，或拖拽仓库到分组。支持排序、过滤和分支显示，也可重新定位失效仓库或撤销侧栏移除。</p>
         </article>
         <article class="tile glass" data-reveal="fold" style="--d:1">
           <div class="tile-icon"><svg viewBox="0 0 24 24"><circle cx="6" cy="5" r="2"/><circle cx="6" cy="19" r="2"/><circle cx="18" cy="9" r="2"/><path d="M6 7v10M18 11c0 4-6 3-12 6"/></svg></div>
           <h3 data-i18n="d.wt.title">工作树是一等公民</h3>
-          <p data-i18n="d.wt.body">自动发现，侧边栏实时显示每个工作树的状态；完成时合并，已合并的可安全批量清理，冲突在原生弹窗里处理。</p>
+          <p data-i18n="d.wt.body">在一个窗口里创建、合并和清理工作树。处理合并冲突时，可在内联视图按块接受目标版本、传入版本或两者。</p>
         </article>
         <article class="tile glass" data-reveal="fold" style="--d:2">
           <div class="tile-icon"><svg viewBox="0 0 24 24"><path d="M12 3 4 7v10l8 4 8-4V7Z"/><path d="M4 7l8 4 8-4M12 11v10"/></svg></div>
@@ -321,25 +325,25 @@
         </article>
         <article class="tile glass" data-reveal="fold" style="--d:0">
           <div class="tile-icon"><svg viewBox="0 0 24 24"><path d="M13 3 5 13.5h6L10 21l8-10.5h-6Z"/></svg></div>
-          <h3 data-i18n="d.perf.title">快，而且不打扰</h3>
-          <p data-i18n="d.perf.body">搜索在后台进行，复用索引、分页返回，新输入即取消旧查询；自动获取按仓库定时，只下载不合并。</p>
+          <h3 data-i18n="d.perf.title">搜索仓库与命令</h3>
+          <p data-i18n="d.perf.body">用命令面板打开常用操作，按文件名快速打开源码，或用文本与正则表达式搜索已跟踪文件。</p>
         </article>
         <article class="tile glass" data-reveal="fold" style="--d:1">
           <div class="tile-icon"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="M12 4v16M6.5 9h3M14.5 9h3M6.5 13h3M14.5 13h3"/></svg></div>
           <h3 data-i18n="d.flow.title">按改动组织提交</h3>
-          <p data-i18n="d.flow.body">按目录、文件或代码块暂存，也能多选、双击或拖拽文件。提交草稿留在当前会话，按需修改上次提交，把确认过的改动整理好。</p>
+          <p data-i18n="d.flow.body">开启提交操作后，可按目录、文件、代码块或选中的行暂存和取消暂存，也可丢弃选中的未暂存行。提交草稿会留在当前会话。</p>
           <a class="tile-link" href="manual.html#review" data-i18n="d.flow.guide">查看审查与暂存说明 ↗</a>
         </article>
         <article class="tile glass tile-wide" data-reveal="fold" style="--d:0">
           <div class="tile-icon"><svg viewBox="0 0 24 24"><circle cx="6" cy="5" r="2"/><circle cx="18" cy="5" r="2"/><circle cx="12" cy="19" r="2"/><path d="M6 7v3c0 3 6 2 6 7M18 7v3c0 3-6 2-6 7"/></svg></div>
           <h3 data-i18n="d.history.title">整理提交历史</h3>
-          <p data-i18n="d.history.body">将连续提交压缩为一个，也能拣选提交或按需重置分支。压缩前检查远程发布状态并备份历史，整理零散提交更安心。</p>
+          <p data-i18n="d.history.body">通过 Reflog 找回提交。开启提交操作后，可拣选、重置分支或压缩连续提交。压缩前会检查远程发布状态并备份历史。</p>
           <a class="tile-link" href="manual.html#squash" data-i18n="d.history.guide">查看提交压缩说明 ↗</a>
         </article>
         <article class="tile glass" data-reveal="fold" style="--d:1">
           <div class="tile-icon"><svg viewBox="0 0 24 24"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/></svg></div>
           <h3 data-i18n="d.reviewOnly.title">只看代码，也可以</h3>
-          <p data-i18n="d.reviewOnly.body">提交相关控件默认隐藏，提交交给 Agent 或终端，你专心浏览差异、完整文件和历史。拉取仅允许快进。需要时可在设置中开启提交操作。</p>
+          <p data-i18n="d.reviewOnly.body">全新安装默认关闭提交操作。你仍可浏览已暂存和未暂存的改动、筛选差异、忽略空白或按文件标记已阅。此时拉取仅允许快进。</p>
           <a class="tile-link" href="manual.html#commit-operations" data-i18n="d.reviewOnly.guide">查看提交操作设置 ↗</a>
         </article>
         <article class="tile glass tile-full" data-reveal="fold" style="--d:2">
@@ -350,21 +354,13 @@
       </div>
 
       <div class="compare glass" id="comparison-table" data-reveal>
-        <p class="cmp-summary" data-i18n="cmp.summary">一个窗口，查看 Diff、完整源码和文档。</p>
-        <div class="cmp-row cmp-head">
-          <span></span>
-          <span class="cmp-us"><img src="assets/icon.webp" data-app-icon alt="" width="22" height="22">FoldGit</span>
-          <span data-i18n="cmp.them">常见 Git 客户端</span>
-        </div>
-        <div class="cmp-row"><span data-i18n="cmp.diff">Diff 审查</span><span data-i18n="cmp.diff.foldgit">自动切换单栏与并排，按块暂存</span><span data-i18n="cmp.diff.other">手动切换单栏与并排，按行暂存</span></div>
-        <div class="cmp-row"><span data-i18n="cmp.source">完整源码</span><span data-i18n="cmp.source.foldgit">从 Diff 直达完整源码，可搜索</span><span data-i18n="cmp.source.other">展开 Diff 或另开编辑器</span></div>
-        <div class="cmp-row"><span data-i18n="cmp.docs">文档与图表</span><span data-i18n="cmp.docs.foldgit">直接预览 Markdown 和 Mermaid</span><span data-i18n="cmp.docs.other">从编辑界面预览 Markdown</span></div>
-        <div class="cmp-row"><span data-i18n="cmp.review">专注审查</span><span data-i18n="cmp.review.foldgit">可隐藏提交控件</span><span data-i18n="cmp.review.other">审查与提交同屏</span></div>
-        <div class="cmp-row"><span data-i18n="cmp.r1">多仓库</span><span data-i18n="cmp.r1a">目录分组，折叠常驻</span><span data-i18n="cmp.r1b">从仓库下拉列表切换</span></div>
-        <div class="cmp-row"><span data-i18n="cmp.r2">工作树</span><span data-i18n="cmp.r2a">自动发现，实时状态，批量清理</span><span data-i18n="cmp.r2b">在下拉菜单切换，逐个删除</span></div>
-        <div class="cmp-row"><span data-i18n="cmp.r3">安装包体积</span><span data-i18n="cmp.r3a">小巧轻量</span><span data-i18n="cmp.r3b">部分体积庞大</span></div>
-        <div class="cmp-row"><span data-i18n="cmp.r4">界面</span><span data-i18n="cmp.r4a">macOS 原生界面</span><span data-i18n="cmp.r4b">部分采用跨平台 Web 界面</span></div>
-        <div class="cmp-row"><span data-i18n="cmp.r5">价格</span><span data-i18n="cmp.r5a">免费，MIT 开源</span><span data-i18n="cmp.r5b">部分按人订阅，如每年 69 美元</span></div>
+        <h3 class="cmp-summary" data-i18n="cmp.summary">macOS 功能速查</h3>
+        <dl class="cmp-list">
+          <div class="cmp-row"><dt data-i18n="cmp.diff">审查改动</dt><dd data-i18n="cmp.diff.detail">随窗口宽度切换单栏与并排，可筛选差异和标记已阅。</dd></div>
+          <div class="cmp-row"><dt data-i18n="cmp.source">查找源码</dt><dd data-i18n="cmp.source.detail">用 <span class="shortcut-chord"><kbd>⌘</kbd><kbd>P</kbd></span> 快速打开文件，用 <span class="shortcut-chord"><kbd>⌥</kbd><kbd>⇧</kbd><kbd>⌘</kbd><kbd>F</kbd></span> 搜索仓库内容。</dd></div>
+          <div class="cmp-row"><dt data-i18n="cmp.docs">预览文档与图像</dt><dd data-i18n="cmp.docs.detail">浏览 Markdown 大纲，放大 Mermaid 图表，预览 SVG 源码与图像。</dd></div>
+          <div class="cmp-row"><dt data-i18n="cmp.worktrees">管理工作树</dt><dd data-i18n="cmp.worktrees.detail">按仓库启用工作树，查看状态并批量清理已合并的工作树。</dd></div>
+        </dl>
       </div>
     </section>
 
@@ -374,7 +370,7 @@
         <div class="win-mark" aria-hidden="true"><span></span><span></span><span></span><span></span></div>
         <div>
           <h2 data-i18n="win.title">Windows 版，现已可下载。</h2>
-          <p data-i18n="win.body">基于 C#、WinUI 3 和 .NET 10，支持连续提交压缩。提交相关操作默认关闭，可在设置中开启。目前仍是最简实现。作者没有 Windows 设备，欢迎一起参与建设。</p>
+          <p data-i18n="win.body">基于 C#、WinUI 3 和 .NET 10。支持仓库分组、工作树、提交压缩和 SVG 差异预览。全新安装默认关闭提交操作，可在设置中开启。</p>
           <div class="cta-row">
             <div class="download-option">
               <a class="btn btn-primary" href="https://github.com/dufu1991/foldgit/releases/latest/download/FoldGit-Windows-x64.exe" data-i18n="win.x64">下载 Windows x64 版</a>
@@ -440,7 +436,7 @@
     <p class="footer-note" data-i18n="footer.note">截图来自真实 macOS 界面，展示演示仓库。</p>
   </footer>
 
-  <script src="i18n.js?v=38"></script>
-  <script src="main.js?v=20"></script>
+  <script src="i18n.js?v=39"></script>
+  <script src="main.js?v=21"></script>
 </body>
 </html>

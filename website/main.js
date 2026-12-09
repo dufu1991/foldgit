@@ -105,8 +105,8 @@
       if (image.dataset.source === base) return;
       image.dataset.source = base;
       image.alt = dict[lang()]["shot." + view + ".alt"];
-      image.srcset = base + ".webp?v=20261125-1 1x, " + base + "@2x.webp?v=20261125-1 2x";
-      image.src = base + ".webp?v=20261125-1";
+      image.srcset = base + ".webp?v=20261209-1 1x, " + base + "@2x.webp?v=20261209-1 2x";
+      image.src = base + ".webp?v=20261209-1";
     });
   };
 

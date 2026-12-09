@@ -1,5 +1,25 @@
 [
   {
+    "version": "0.7.0",
+    "date": "2026-12-09",
+    "zh": [
+      "macOS 新增命令面板、快速打开文件和仓库内容搜索。源码默认在新标签页打开，可查看逐行提交来源并复制文件路径和行号。",
+      "macOS 可标记已审阅文件，按文件名或内容筛选差异，并忽略空白改动。启用提交操作后，可按行暂存、取消暂存或丢弃更改。",
+      "macOS 可从 Reflog 条目创建分支以找回提交，并在内联视图中逐块处理合并冲突。",
+      "macOS 新增 Markdown 大纲和可缩放的 Mermaid 图表预览。macOS 和 Windows 的差异视图支持 SVG 预览、缩放和背景切换。",
+      "macOS 和 Windows 改进仓库分组拖拽。macOS 在后台扫描工作区时优先显示提交历史。",
+      "macOS 优化多仓库的工作树状态刷新，并合并打包文件图标，减少应用的磁盘占用。"
+    ],
+    "en": [
+      "Add a command palette, quick file opening, and repository-wide search on macOS. Source files open in new tabs by default, with line-by-line blame and copyable file and line references.",
+      "On macOS, mark files as reviewed, filter diffs by file name or content, and ignore whitespace changes. With commit operations enabled, stage, unstage, or discard selected lines.",
+      "On macOS, recover commits by creating a branch from a reflog entry, and resolve merge conflicts one block at a time in the inline resolver.",
+      "Add a Markdown outline and zoomable Mermaid diagrams on macOS. Preview SVG diffs on macOS and Windows with zoom and selectable backgrounds.",
+      "Improve repository group drag and drop on macOS and Windows. On macOS, show commit history while the working tree scan runs.",
+      "On macOS, make worktree status refreshes more efficient across repositories and bundle file icons together to reduce the app’s disk footprint."
+    ]
+  },
+  {
     "version": "0.6.0",
     "date": "2026-11-25",
     "zh": [

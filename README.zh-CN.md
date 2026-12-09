@@ -21,14 +21,14 @@
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="website/assets/screenshots/commit-zh-dark@2x.webp">
-  <img src="website/assets/screenshots/commit-zh-light@2x.webp" alt="仓库分组、视角标签页、提交关系图和 Swift 并排差异">
+  <img src="website/assets/screenshots/commit-zh-light@2x.webp" alt="FoldGit 0.7.0 的 Git 视角，展示仓库分组、提交关系图和 Swift 并排差异">
 </picture>
 
 **源码视角 · Markdown 预览**
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="website/assets/screenshots/directory-zh-dark@2x.webp">
-  <img src="website/assets/screenshots/directory-zh-light@2x.webp" alt="文件树与打开的 Markdown 发布指南，包含 Mermaid 流程图和代码示例">
+  <img src="website/assets/screenshots/directory-zh-light@2x.webp" alt="FoldGit 0.7.0 的源码视角，展示文件树和带 Mermaid 流程图的 Markdown 发布指南">
 </picture>
 
 ## 为什么做 FoldGit
@@ -40,13 +40,14 @@ FoldGit 就是为此准备的一个轻巧、安静的窗口：所有仓库随手
 ## 功能
 
 - **折叠仓库，而不是移动文件夹。** 所有仓库常驻侧边栏。导入一个目录，其中的仓库自动成组；也可以新建分组，把不同位置的仓库收在一起。分组不会移动任何文件夹，不活跃的仓库可以再折一层。
-- **工作树是一等公民。** 自动发现关联工作树，带着分支名显示在所属仓库下方。支持新建、移动、锁定、移除和清理缺失记录；「完成工作树」可合并到目标分支并收尾清理。侧边栏显示各工作树状态，已合并的可一键清理。合并冲突在原生弹窗中处理。
-- **查看与提交。** 提交图（可查看当前分支或全部提交），单栏与双栏差异（随窗口宽度自动切换），代码块暂存，修改上次提交，撤销提交，提交信息模板与常用片段。
-- **Git 视角与源码视角。** 按提交查看改动，或浏览带语法高亮的完整文件，并可从任意差异直接跳转查看（macOS）。
-- **阅读 Markdown 与 Mermaid（macOS）。** 在源码视角打开文档，可切换预览与源码。在提交差异中选择「预览此版本」，可以读到当时的文档和图表。
+- **工作树是一等公民。** 按仓库启用工作树后，侧边栏显示分支名和状态。可新建、移动、锁定、移除和清理，也可用「完成工作树」合并到目标分支。macOS 支持在内联视图逐块解决冲突。
+- **审查与提交（macOS）。** 随窗口宽度切换单栏与并排差异，可筛选内容、忽略空白并按文件标记已阅。启用提交操作后，可按文件、代码块或所选行暂存与取消暂存。
+- **Git 视角与源码视角（macOS）。** 新工作区默认从 Git 视角开始。可从差异跳转到完整文件，也可按目录浏览。源码文件支持标签页、Git Blame 和文件行号引用。
+- **阅读 Markdown 与 Mermaid（macOS）。** 用大纲跳转标题，双击 Mermaid 图表放大。在提交差异中选择「预览此版本」，可以阅读历史文档。
 - **分支、标签与比较。** 切换、合并、重命名和删除分支，管理标签，比较任意两个分支或标签。
 - **原生菜单与快捷键。** 通过菜单栏打开最近使用的仓库、执行仓库与提交操作、定位 HEAD，以及控制差异显示。帮助菜单内提供快捷键说明。
-- **快速搜索。** 按作者、邮箱或提交信息实时筛选历史。搜索在后台进行，复用索引、分页返回，新输入会取消旧查询，支持中文输入法上屏后触发。
+- **查找文件、内容和命令（macOS）。** 支持命令面板、按文件名快速打开和仓库内容搜索，也可按作者、邮箱或提交信息查找历史。
+- **找回提交与预览图像。** macOS 可从 Reflog 条目创建分支。macOS 和 Windows 的 SVG 差异支持预览、缩放和切换背景。
 - **仓库多了也不乱。** 可按目录名、仓库文件夹名或自定义显示名称过滤；可按名称、最近打开、最近修改、最近添加排序，或保留手动顺序。
 - **日常所需。** 推送与拉取，Stash，自动获取（只下载、不合并），在编辑器或终端中打开，亮暗色外观，八种界面语言。
 - **原生且小巧。** SwiftUI 与 AppKit 原生实现，不含 Electron，安装包小巧。
@@ -97,7 +98,7 @@ xattr -dr com.apple.quarantine /Applications/FoldGit.app
 
 ## Windows 版
 
-仓库中还包含一个基于 C#、WinUI 3 和 .NET 10 的 Windows 客户端（Windows 11 24H2 及以上，x64 与 ARM64）。它目前只是最简实现，作者没有 Windows 设备，无法继续打磨。非常欢迎感兴趣的你参与建设，开发步骤见 [Windows 说明](Platforms/Windows/README.md)。
+Windows 客户端使用 C#、WinUI 3 和 .NET 10 构建，支持 Windows 11 24H2 及以上的 x64 和 ARM64 设备。支持仓库分组、工作树、提交压缩和 SVG 差异预览。全新安装默认关闭提交操作。详见 [Windows 说明](Platforms/Windows/README.md)。
 
 在 [Releases](https://github.com/dufu1991/foldgit/releases/latest) 下载 Windows x64 或 ARM64 的 EXE，双击安装即可，无需另行下载运行时。
 
@@ -164,7 +165,7 @@ CI 分别验证共享核心、Windows 共享核心和 macOS 应用。
 
 ### macOS 应用
 
-仅支持 Apple Silicon Mac，最低系统版本为 macOS 26，使用 Xcode 27.1、Swift 6.4 验证。打开 `Platforms/macOS/FoldGit.xcodeproj` 开发。
+仅支持 Apple Silicon Mac，最低系统版本为 macOS 26，使用 Xcode 27.2 和 Swift 6.4.2 验证。打开 `Platforms/macOS/FoldGit.xcodeproj` 开发。
 
 本地 Debug 构建和测试使用固定的 Apple Development 证书，以便 macOS 在重新构建后继续识别已有的文件访问授权。首次配置时，将 `Platforms/macOS/Configuration/LocalSigning.xcconfig.example` 复制为同目录下的 `LocalSigning.xcconfig`，填写证书的团队标识（证书主题中的 `OU` 字段）。该文件已加入 Git 忽略列表，可以把 `CODE_SIGN_IDENTITY` 设置为证书的 SHA-1 指纹以固定具体证书。开发时保持相同的 Bundle ID 和应用路径，构建命令不要传入 `CODE_SIGNING_ALLOWED=NO`；首次切换签名可能需要重新授权一次。CI 中不启动交互式应用的构建仍可显式禁用签名。
 

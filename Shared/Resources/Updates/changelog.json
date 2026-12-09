@@ -1,5 +1,15 @@
 [
   {
+    "version": "0.7.1",
+    "date": "2026-12-09",
+    "zh": [
+      "在 macOS 侧边栏使用「手动排序」时，可右键将仓库或分组上移一位、下移一位或移到首尾，并可撤销调整。"
+    ],
+    "en": [
+      "In Manual Order on macOS, right-click a sidebar repository or group to move it up or down one position or to either end of its list. Use Undo to restore the previous order."
+    ]
+  },
+  {
     "version": "0.7.0",
     "date": "2026-12-09",
     "zh": [

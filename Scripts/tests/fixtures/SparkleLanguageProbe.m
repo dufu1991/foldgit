@@ -14,8 +14,10 @@ int main(int argc, const char *argv[]) {
         NSError *error = nil;
         SUAppcast *feed = [[SUAppcast alloc] initWithXMLData:data relativeToURL:nil stateResolver:nil
                                   signingValidationStatus:SPUAppcastSigningValidationStatusSucceeded error:&error];
-        if (feed == nil || feed.items.count != 1 || feed.items.firstObject.itemDescription == nil) return 3;
-        puts(feed.items.firstObject.itemDescription.UTF8String);
+        SUAppcastItem *item = feed.items.firstObject;
+        if (feed.items.count != 1 || item.itemDescription == nil ||
+            ![item.itemDescriptionFormat isEqualToString:@"html"]) return 3;
+        puts(item.itemDescription.UTF8String);
     }
     return 0;
 }

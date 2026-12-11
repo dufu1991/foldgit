@@ -24,10 +24,12 @@ chmod 600 /安全位置/eddsa-private-key
 1. 按仓库约定更新软件版本、构建号和中英文更新日志。
 2. `Scripts/package-macos.sh` 归档 Release，对嵌套的 Mach-O 文件、更新器、框架与主应用由内到外签名，校验后生成 DMG。
 3. ad hoc 分发不启用 Hardened Runtime，避免其库校验拒绝无 Apple 身份的嵌入框架。本地 Debug 构建继续使用固定的 Apple Development 签名。
-4. `Scripts/sparkle.py` 从 `Shared/Resources/Updates/changelog.json` 读取对应版本，在构建时生成按应用语言选择的说明，使用 Sparkle 官方工具生成并验证带签名的 appcast 与 DMG。公钥不匹配时停止，不会输出可发布附件。
+4. `Scripts/sparkle.py` 从 `Shared/Resources/Updates/changelog.json` 读取自 `0.4.2` 起的日志，从历史发布标签读取各版本的 macOS 构建号，再生成并验证带签名的 appcast 与 DMG。本地生成前需获取历史发布标签。公钥不匹配时停止，不会输出可发布附件。
 5. CI 验证全部应用语言的日志选择、正常更新、篡改拒绝与错误密钥拒绝，再上传 `FoldGit-macOS-arm64.dmg` 和 `appcast.xml`。Windows 的 EXE 附件照常发布。
 
-简体、繁体中文界面显示现有中文日志，其余应用语言暂时显示英文日志。每种应用语言都有显式的 `xml:lang` 节点，防止系统的次选语言影响显示。说明使用原生纯文本格式，在写入全部语言节点后重新签名，所有语言内容都受 appcast 签名保护。
+更新弹窗按发布时间顺序展示已安装版本之后的日志，最后一项是目标版本。Sparkle 根据当前构建号在内嵌的 HTML 中定位已安装版本。更新源只指向目标版本的完整 DMG，一次安装即可跨过中间版本。
+
+简体、繁体中文界面显示现有中文日志，其余应用语言暂时显示英文日志。每种应用语言都有显式的 `xml:lang` 节点，防止系统的次选语言影响显示。写入全部语言节点后再签名，所有语言内容都受 appcast 签名保护。
 
 appcast 是构建产物，保存在 Release 附件中，不在源码或 Cloudflare Pages 中维护副本。CF Pages 的构建命令和输出目录保持不变；如果配置过自定义构建监控路径，需要包含 `Shared/Resources/Updates/**`。
 

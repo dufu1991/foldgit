@@ -21,13 +21,21 @@ CONFIGURED = all(os.environ.get(name) for name in (
 
 
 class SparkleLocalizationTests(unittest.TestCase):
-    def test_notes_use_existing_chinese_and_english_for_all_app_languages(self):
+    @staticmethod
+    def load_release():
         spec = importlib.util.spec_from_file_location("sparkle_release", ROOT / "Scripts/sparkle.py")
         release = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(release)
+        return release
+
+    def test_notes_use_existing_chinese_and_english_for_all_app_languages(self):
+        release = self.load_release()
         item = ET.fromstring('<item><description>old bilingual notes</description><enclosure length="42" /></item>')
-        entry = {"zh": ["支持复制仓库路径。"], "en": ["Copy repository paths.", "Keep <names> & symbols."]}
-        release.localize_notes(item, entry)
+        history = [
+            ({"version": "0.5.2", "zh": ["支持复制仓库路径。"], "en": ["Copy repository paths."]}, "10"),
+            ({"version": "0.6.0", "zh": ["支持仓库标签页。"], "en": ["Keep <names> & symbols."]}, "11"),
+        ]
+        release.localize_notes(item, history)
         item = ET.fromstring(ET.tostring(item, encoding="utf-8"))
         descriptions = item.findall("description")
         languages = {path.stem for path in (ROOT / "Shared/Resources/Localization").glob("*.json")}
@@ -36,10 +44,43 @@ class SparkleLocalizationTests(unittest.TestCase):
         self.assertEqual(descriptions[0].attrib[release.XML_LANGUAGE], "en")
         for node in descriptions:
             language = node.attrib[release.XML_LANGUAGE]
-            expected = entry["zh" if language.startswith("zh") else "en"]
-            self.assertEqual(node.text, "\n".join(f"• {text}" for text in expected))
-            self.assertEqual(node.attrib[f"{{{release.NAMESPACE['sparkle']}}}format"], "plain-text")
+            sections = ET.fromstring(node.text).findall("./body/section")
+            self.assertEqual(len(sections), len(history))
+            for section, (entry, build) in zip(sections, history):
+                self.assertEqual(section.get("data-sparkle-version"), build)
+                self.assertEqual(section.findtext("h2"), entry["version"])
+                expected = entry["zh" if language.startswith("zh") else "en"]
+                self.assertEqual([change.text for change in section.findall("./ul/li")], expected)
+            self.assertNotIn(f"{{{release.NAMESPACE['sparkle']}}}format", node.attrib)
         self.assertEqual(item.find("enclosure").attrib, {"length": "42"})
+
+    def test_release_history_orders_from_first_sparkle_release_and_rejects_earlier_versions(self):
+        release = self.load_release()
+        history = release.release_history("0.6.0", 99)
+        self.assertEqual([(entry["version"], build) for entry, build in history], [
+            ("0.4.2", "7"),
+            ("0.5.0", "8"),
+            ("0.5.1", "9"),
+            ("0.5.2", "10"),
+            ("0.6.0", "99"),
+        ])
+        with self.assertRaises(ValueError):
+            release.release_history("0.4.1", 6)
+
+    def test_release_build_reports_missing_tag(self):
+        release = self.load_release()
+        with self.assertRaisesRegex(ValueError, "v0.0.0-missing"):
+            release.release_build("0.0.0-missing")
+
+    def test_render_notes_supports_dark_mode_and_escapes_html(self):
+        release = self.load_release()
+        html = release.render_notes([
+            ({"version": "1.0<beta>", "zh": ["支持 <标签> & 符号"], "en": ["Support <tags> & symbols"]}, "42"),
+        ], "zh")
+        self.assertIn(":root { color-scheme: light dark; }", html)
+        self.assertIn('<html lang="zh-Hans">', html)
+        self.assertIn("<h2>1.0&lt;beta&gt;</h2>", html)
+        self.assertIn("<li>支持 &lt;标签&gt; &amp; 符号</li>", html)
 
 
 @unittest.skipUnless(CONFIGURED, "Requires a packaged app and Sparkle signing tools")
@@ -69,16 +110,21 @@ class SparkleReleaseTests(unittest.TestCase):
             self.prepare(output)
             feed = output / "appcast.xml"
             info = plistlib.loads((self.app / "Contents/Info.plist").read_bytes())
-            item = ET.parse(feed).find("./channel/item")
+            items = ET.parse(feed).findall("./channel/item")
+            self.assertEqual(len(items), 1)
+            item = items[0]
             self.assertEqual(item.findtext("sparkle:version", namespaces=self.release.NAMESPACE),
                              info["CFBundleVersion"])
-            entry = self.release.release_entry(self.release.read_entries(), info["CFBundleShortVersionString"])
+            self.assertEqual(item.findtext("sparkle:shortVersionString", namespaces=self.release.NAMESPACE),
+                             info["CFBundleShortVersionString"])
+            self.assertIsNone(item.find("sparkle:deltas", namespaces=self.release.NAMESPACE))
+            history = self.release.release_history(info["CFBundleShortVersionString"], info["CFBundleVersion"])
             descriptions = item.findall("description")
             self.assertEqual(len(descriptions), len(list((ROOT / "Shared/Resources/Localization").glob("*.json"))))
             for node in descriptions:
                 language = node.attrib[self.release.XML_LANGUAGE]
-                expected = entry["zh" if language.startswith("zh") else "en"]
-                self.assertEqual(node.text, "\n".join(f"• {text}" for text in expected))
+                expected = self.release.render_notes(history, "zh" if language.startswith("zh") else "en")
+                self.assertEqual(node.text, expected)
             self.assertEqual((output / "FoldGit-macOS-arm64.dmg").read_bytes(), self.archive.read_bytes())
             self.assertEqual(self.verify(feed), 0)
 
@@ -123,7 +169,7 @@ class SparkleReleaseTests(unittest.TestCase):
                             "-framework", "Foundation", f"-Wl,-rpath,{self.tools.parent}", "-o", str(probe)],
                            check=True, capture_output=True)
             info = plistlib.loads((self.app / "Contents/Info.plist").read_bytes())
-            entry = self.release.release_entry(self.release.read_entries(), info["CFBundleShortVersionString"])
+            history = self.release.release_history(info["CFBundleShortVersionString"], info["CFBundleVersion"])
             preferences = [([path.stem], "zh" if path.stem.startswith("zh") else "en")
                            for path in sorted((ROOT / "Shared/Resources/Localization").glob("*.json"))]
             preferences += [(["fr", "zh-Hans"], "en"), (["ja", "zh-Hant"], "en"),
@@ -133,7 +179,7 @@ class SparkleReleaseTests(unittest.TestCase):
                     result = subprocess.run([str(probe), str(output / "appcast.xml"), "-AppleLanguages",
                                              "(" + ", ".join(languages) + ")"], check=True,
                                             capture_output=True, text=True)
-                    expected = "\n".join(f"• {text}" for text in entry[expected_language])
+                    expected = self.release.render_notes(history, expected_language)
                     self.assertEqual(result.stdout.strip(), expected)
 
     def test_wrong_private_key_cannot_publish_an_update(self):

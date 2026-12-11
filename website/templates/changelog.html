@@ -48,7 +48,7 @@
       }
     };
   </script>
-  <link rel="stylesheet" href="styles.css?v=39">
+  <link rel="stylesheet" href="styles.css?v=69">
 </head>
 <body class="manual-page">
   <div class="backdrop" aria-hidden="true">
@@ -78,7 +78,6 @@
     <nav class="nav frosted-card" data-glass-card aria-label="Primary">
       <a class="brand" href="index.html" aria-label="FoldGit">
         <img class="brand-icon" src="assets/icon.webp" data-app-icon alt="" width="28" height="28">
-        <span>FoldGit</span>
       </a>
       <div class="nav-links">
         <a href="manual.html"><span class="show-zh">手册</span><span class="show-en">Guide</span></a>
@@ -90,9 +89,9 @@
           <span class="show-zh">EN</span><span class="show-en">中</span>
         </button>
         <button class="pill-btn icon-btn" id="theme-toggle" type="button" aria-label="Toggle appearance">
-          <svg class="i-sun" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4.2"/><path d="M12 2.5v2.2M12 19.3v2.2M4.6 4.6l1.6 1.6M17.8 17.8l1.6 1.6M2.5 12h2.2M19.3 12h2.2M4.6 19.4l1.6-1.6M17.8 6.2l1.6-1.6"/></svg>
-          <svg class="i-moon" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 14.6A8.2 8.2 0 0 1 9.4 4a8.2 8.2 0 1 0 10.6 10.6Z"/></svg>
-          <svg class="i-auto" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><path class="fill" d="M12 3.5a8.5 8.5 0 0 1 0 17Z"/></svg>
+          <svg class="lucide-icon i-sun" viewBox="0 0 24 24" aria-hidden="true"><use href="assets/vendor/lucide.svg?v=5#sun"></use></svg>
+          <svg class="lucide-icon i-moon" viewBox="0 0 24 24" aria-hidden="true"><use href="assets/vendor/lucide.svg?v=5#moon"></use></svg>
+          <svg class="lucide-icon i-auto" viewBox="0 0 24 24" aria-hidden="true"><use href="assets/vendor/lucide.svg?v=5#sun-moon"></use></svg>
         </button>
         <a class="pill-btn icon-btn" href="https://github.com/dufu1991/foldgit" aria-label="GitHub">
           <svg viewBox="0 0 24 24" aria-hidden="true" class="filled"><path d="M12 1.8a10.2 10.2 0 0 0-3.2 19.9c.5.1.7-.2.7-.5v-1.8c-2.8.6-3.4-1.2-3.4-1.2-.5-1.2-1.1-1.5-1.1-1.5-.9-.6.1-.6.1-.6 1 .1 1.6 1.1 1.6 1.1.9 1.6 2.4 1.1 3 .8.1-.7.4-1.1.6-1.4-2.3-.3-4.6-1.1-4.6-5 0-1.1.4-2 1-2.7-.1-.3-.4-1.3.1-2.7 0 0 .9-.3 2.8 1a9.6 9.6 0 0 1 5.1 0c1.9-1.3 2.8-1 2.8-1 .5 1.4.2 2.4.1 2.7.7.7 1 1.6 1 2.7 0 3.9-2.3 4.7-4.6 5 .4.3.7.9.7 1.9v2.8c0 .3.2.6.7.5A10.2 10.2 0 0 0 12 1.8Z"/></svg>
@@ -109,11 +108,17 @@
       <div class="glass-options release-filter" data-glass-value="latest" data-label-zh="版本范围" data-label-en="Release range" role="radiogroup" aria-label="版本范围" hidden>
         <button class="glass-option" data-view="latest" type="button" role="radio" aria-checked="true" aria-controls="release-list">
           <span class="glass-option-highlight" data-glass-highlight aria-hidden="true"></span>
-          <span class="glass-option-label"><span class="show-zh">最新版本</span><span class="show-en">Latest only</span></span>
+          <span class="icon-label">
+            <span class="glass-option-icon" aria-hidden="true"></span>
+            <span class="glass-option-label"><span class="show-zh">最新版本</span><span class="show-en">Latest only</span></span>
+          </span>
         </button>
         <button class="glass-option" data-view="all" type="button" role="radio" aria-checked="false" aria-controls="release-list" tabindex="-1">
           <span class="glass-option-highlight" aria-hidden="true"></span>
-          <span class="glass-option-label"><span class="show-zh">全部版本</span><span class="show-en">All releases</span></span>
+          <span class="icon-label">
+            <span class="glass-option-icon" aria-hidden="true"></span>
+            <span class="glass-option-label"><span class="show-zh">全部版本</span><span class="show-en">All releases</span></span>
+          </span>
         </button>
       </div>
     </header>
@@ -134,7 +139,7 @@
     <p><span class="show-zh">FoldGit 由 dufu 独立维护，采用 MIT 许可证开源。</span><span class="show-en">FoldGit is independently maintained by dufu and released under the MIT License.</span></p>
   </footer>
 
-  <script src="main.js?v=25"></script>
-  <script type="module" src="site-glass.js?v=6"></script>
+  <script src="main.js?v=40"></script>
+  <script type="module" src="site-glass.js?v=11"></script>
 </body>
 </html>

@@ -129,6 +129,41 @@ python3 Scripts/changelog.py --release 0.2.0  # 输出指定版本的双语 Rele
 - 微信赞赏：`assets/sponsor/wechat.png`，原图为 <https://any-tdf.dev/assets/fund/wp_code.png>。
 - 支付宝收款：`assets/sponsor/alipay.png`，原图为 <https://any-tdf.dev/assets/fund/ap_code.png>。
 
+## 网站图标
+
+首页的通用图标和公共命令复制按钮通过 `<use>` 引用站内的 `assets/vendor/lucide.svg`。仓库视角切换使用同版本的独立 SVG 遮罩，将图标绘制在玻璃过渡画布上方。许可证位于 `assets/vendor/lucide.LICENSE.txt`。[Lucide 1.90.0](https://github.com/lucide-icons/lucide/releases/tag/1.90.0)
+
+第三方产品图标存放在 `assets/product-icons/`。位图缩放为 64 × 64 像素，Meridian 使用官网下载的 SVG。
+
+| 产品 | 来源 |
+| --- | --- |
+| VS Code | [官方品牌图标](https://code.visualstudio.com/assets/branding/code-stable.png) |
+| GitHub Desktop | [官方仓库中的正式版图标](https://github.com/desktop/desktop/blob/development/app/static/logos/prod/icon-logo.ico) |
+| Fork | [官网标识](https://git-fork.com/images/logo.png) |
+| Changes | [v2.5 发布包中的应用图标](https://github.com/maoyama/Changes/releases/tag/v2.5) |
+| gitā | [官网品牌图标](https://getgita.app/media/brand/icon-96.webp) |
+| Heres | [官方仓库中的图标](https://github.com/trenchrun/heres/blob/main/plugin/.claude-plugin/icon.png) |
+| Grove | [官网发布包中的应用图标](https://houwert.dev/grove/updates/Grove-latest.dmg) |
+| Meridian | [官网图标](https://gitmeridian.com/favicon.svg) |
+| Snaily | [官网标识](https://snaily.app/assets/logo.png) |
+
+## 对比表核查资料
+
+数据核查日期为 2026 年 12 月 11 日。体积按核查日各产品官方可下载的最新 macOS 完整包计算，优先采用 Apple Silicon 专用包，按十进制 MB 四舍五入。
+
+| 产品 | 下载包与字节数 | 补充技术资料 |
+| --- | --- | --- |
+| FoldGit | [0.7.1 DMG](https://github.com/dufu1991/foldgit/releases/tag/v0.7.1)，7,948,652 | [应用架构](https://github.com/dufu1991/foldgit/blob/v0.7.1/README.md)、[大文本预览](https://foldgit.com/manual.html#browse) |
+| VS Code | [1.150.0 Apple Silicon ZIP](https://code.visualstudio.com/updates/v1_150)，353,217,240 | [应用源码](https://github.com/microsoft/vscode/blob/c1c08d4bc39acf595a956a93846b9cd257d466af/package.json)、[大文件支持](https://code.visualstudio.com/updates/v1_15#_large-file-support) |
+| GitHub Desktop | [3.7.2 Apple Silicon ZIP](https://github.com/desktop/desktop/releases/tag/release-3.7.2)，556,135,146 | [应用架构](https://github.com/desktop/desktop/blob/release-3.7.2/README.md)、[差异渲染](https://github.com/desktop/desktop/blob/release-3.7.2/app/src/ui/diff/index.tsx) |
+| Fork | [2.72.0 DMG](https://cdn.fork.dev/mac/Fork-2.72.0.dmg)，26,377,997 | [开发团队](https://git-fork.com/about)、[macOS 发布说明](https://fork.dev/releasenotes) |
+| Changes | [2.5 ZIP](https://github.com/maoyama/Changes/releases/tag/v2.5)，3,558,638 | [应用架构](https://github.com/maoyama/Changes/blob/v2.5/README.md)、[提交加载](https://github.com/maoyama/Changes/blob/v2.5/GitClient/Models/Observables/LogStore.swift) |
+| gitā | [0.3.1 通用 ZIP](https://github.com/clever-mechanisms/gita/releases/tag/v0.3.1)，30,949,789 | [应用架构](https://github.com/clever-mechanisms/gita/blob/v0.3.1/README.md)、[提交加载](https://github.com/clever-mechanisms/gita/blob/v0.3.1/Sources/GitaCore/Git/History/GitService%2BHistoryStream.swift) |
+| Heres | [0.3.1 Apple Silicon DMG](https://github.com/trenchrun/heres/releases/tag/v0.3.1)，2,329,748 | [应用架构](https://github.com/trenchrun/heres/blob/v0.3.1/CLAUDE.md)、[文件通知](https://github.com/trenchrun/heres/blob/v0.3.1/Sources/Heres/RepoWatcher.swift) |
+| Grove | [0.11.1 DMG](https://houwert.dev/grove/updates/Grove-latest.dmg)，13,131,594 | [应用架构与缓存](https://houwert.dev/grove/) |
+| Meridian | [1.6.0 通用 DMG](https://dl.gitmeridian.com/v1.6.0/Meridian_1.6.0_universal.dmg)，22,218,419 | [应用架构与差异渲染](https://gitmeridian.com/) |
+| Snaily | [0.11.0 Apple Silicon DMG](https://snailyapp.s3.eu-central-1.amazonaws.com/releases/snaily-0.11.0-darwin-arm64.dmg)，12,988,863 | [语法高亮](https://snaily.app/)、[变更检测](https://snaily.app/changelog) |
+
 ## 重新生成截图
 
 截图取自当前代码的 macOS 签名构建。侧栏以两个分组展示四个示例仓库。主窗口选中名为 FoldGit 的演示仓库，仓库包含用于审查和预览的 Swift 与 Markdown 示例。取图使用全新安装的默认配置，提交操作关闭，差异布局为自动。

@@ -48,7 +48,7 @@
       }
     };
   </script>
-  <link rel="stylesheet" href="styles.css?v=39">
+  <link rel="stylesheet" href="styles.css?v=69">
 </head>
 <body class="manual-page">
   <div class="backdrop" aria-hidden="true">
@@ -78,7 +78,6 @@
     <nav class="nav frosted-card" data-glass-card aria-label="Primary">
       <a class="brand" href="index.html" aria-label="FoldGit">
         <img class="brand-icon" src="assets/icon.webp" data-app-icon alt="" width="28" height="28">
-        <span>FoldGit</span>
       </a>
       <div class="nav-links">
         <a href="manual.html" aria-current="page"><span class="show-zh">手册</span><span class="show-en">Guide</span></a>
@@ -117,32 +116,86 @@
         <div class="toc-head">
           <h2 id="toc-heading" class="toc-heading"><span class="show-zh">目录</span><span class="show-en">On this page</span></h2>
           <button class="toc-close" id="toc-close" type="button" aria-label="关闭目录" data-label-zh="关闭目录" data-label-en="Close contents">
-            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6 18 18M18 6 6 18"/></svg>
+            <svg class="lucide-icon" viewBox="0 0 24 24" aria-hidden="true"><use href="assets/vendor/lucide.svg?v=5#x"></use></svg>
           </button>
         </div>
         <div class="toc-links">
-          <a href="#install"><span class="show-zh">安装</span><span class="show-en">Install</span></a>
-          <a href="#install-windows"><span class="show-zh">安装 Windows 版</span><span class="show-en">Install on Windows</span></a>
-          <a href="#add"><span class="show-zh">添加仓库</span><span class="show-en">Add repositories</span></a>
-          <a href="#organize"><span class="show-zh">整理侧边栏</span><span class="show-en">Organize the sidebar</span></a>
-          <a href="#sidebar-order"><span class="show-zh">手动排序</span><span class="show-en">Manual order</span></a>
-          <a href="#review"><span class="show-zh">目录树与差异</span><span class="show-en">Trees and diffs</span></a>
-          <a href="#commit"><span class="show-zh">暂存与提交</span><span class="show-en">Stage and commit</span></a>
-          <a href="#history"><span class="show-zh">浏览历史</span><span class="show-en">Browse history</span></a>
-          <a href="#squash"><span class="show-zh">压缩提交</span><span class="show-en">Squash commits</span></a>
-          <a href="#browse"><span class="show-zh">源码视角与完整文件</span><span class="show-en">Source View and full files</span></a>
-          <a href="#tabs"><span class="show-zh">标签页</span><span class="show-en">Tabs</span></a>
-          <a href="#branches"><span class="show-zh">分支与同步</span><span class="show-en">Branches and sync</span></a>
-          <a href="#worktrees"><span class="show-zh">工作树</span><span class="show-en">Worktrees</span></a>
-          <a href="#stash"><span class="show-zh">贮藏</span><span class="show-en">Stash</span></a>
-          <a href="#command-log"><span class="show-zh">Git 命令日志</span><span class="show-en">Git command logs</span></a>
-          <a href="#troubleshooting"><span class="show-zh">操作失败与排查</span><span class="show-en">Troubleshoot failures</span></a>
-          <a href="#settings"><span class="show-zh">设置</span><span class="show-en">Settings</span></a>
-          <a href="#shortcuts"><span class="show-zh">快捷键</span><span class="show-en">Shortcuts</span></a>
+          <a href="#install">
+            <svg class="lucide-icon" viewBox="0 0 24 24" aria-hidden="true"><use href="assets/vendor/lucide.svg?v=5#download"></use></svg>
+            <span class="show-zh">安装</span><span class="show-en">Install</span>
+          </a>
+          <a href="#install-windows">
+            <svg class="filled" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 3h8v8H3z M13 3h8v8h-8z M3 13h8v8H3z M13 13h8v8h-8z"/></svg>
+            <span class="show-zh">安装 Windows 版</span><span class="show-en">Install on Windows</span>
+          </a>
+          <a href="#add">
+            <svg class="lucide-icon" viewBox="0 0 24 24" aria-hidden="true"><use href="assets/vendor/lucide.svg?v=5#folder-plus"></use></svg>
+            <span class="show-zh">添加仓库</span><span class="show-en">Add repositories</span>
+          </a>
+          <a href="#organize">
+            <svg class="lucide-icon" viewBox="0 0 24 24" aria-hidden="true"><use href="assets/vendor/lucide.svg?v=5#panel-left"></use></svg>
+            <span class="show-zh">整理侧边栏</span><span class="show-en">Organize the sidebar</span>
+          </a>
+          <a href="#sidebar-order">
+            <svg class="lucide-icon" viewBox="0 0 24 24" aria-hidden="true"><use href="assets/vendor/lucide.svg?v=5#list-ordered"></use></svg>
+            <span class="show-zh">手动排序</span><span class="show-en">Manual order</span>
+          </a>
+          <a href="#review">
+            <svg class="lucide-icon" viewBox="0 0 24 24" aria-hidden="true"><use href="assets/vendor/lucide.svg?v=5#file-diff"></use></svg>
+            <span class="show-zh">目录树与差异</span><span class="show-en">Trees and diffs</span>
+          </a>
+          <a href="#commit">
+            <svg class="lucide-icon" viewBox="0 0 24 24" aria-hidden="true"><use href="assets/vendor/lucide.svg?v=5#git-commit-vertical"></use></svg>
+            <span class="show-zh">暂存与提交</span><span class="show-en">Stage and commit</span>
+          </a>
+          <a href="#history">
+            <svg class="lucide-icon" viewBox="0 0 24 24" aria-hidden="true"><use href="assets/vendor/lucide.svg?v=5#clock"></use></svg>
+            <span class="show-zh">浏览历史</span><span class="show-en">Browse history</span>
+          </a>
+          <a href="#squash">
+            <svg class="lucide-icon" viewBox="0 0 24 24" aria-hidden="true"><use href="assets/vendor/lucide.svg?v=5#minimize-2"></use></svg>
+            <span class="show-zh">压缩提交</span><span class="show-en">Squash commits</span>
+          </a>
+          <a href="#browse">
+            <svg class="lucide-icon" viewBox="0 0 24 24" aria-hidden="true"><use href="assets/vendor/lucide.svg?v=5#file-code"></use></svg>
+            <span class="show-zh">源码视角与完整文件</span><span class="show-en">Source View and full files</span>
+          </a>
+          <a href="#tabs">
+            <svg class="lucide-icon" viewBox="0 0 24 24" aria-hidden="true"><use href="assets/vendor/lucide.svg?v=5#app-window"></use></svg>
+            <span class="show-zh">标签页</span><span class="show-en">Tabs</span>
+          </a>
+          <a href="#branches">
+            <svg class="lucide-icon" viewBox="0 0 24 24" aria-hidden="true"><use href="assets/vendor/lucide.svg?v=5#git-branch"></use></svg>
+            <span class="show-zh">分支与同步</span><span class="show-en">Branches and sync</span>
+          </a>
+          <a href="#worktrees">
+            <svg class="lucide-icon" viewBox="0 0 24 24" aria-hidden="true"><use href="assets/vendor/lucide.svg?v=5#folder-tree"></use></svg>
+            <span class="show-zh">工作树</span><span class="show-en">Worktrees</span>
+          </a>
+          <a href="#stash">
+            <svg class="lucide-icon" viewBox="0 0 24 24" aria-hidden="true"><use href="assets/vendor/lucide.svg?v=5#archive"></use></svg>
+            <span class="show-zh">贮藏</span><span class="show-en">Stash</span>
+          </a>
+          <a href="#command-log">
+            <svg class="lucide-icon" viewBox="0 0 24 24" aria-hidden="true"><use href="assets/vendor/lucide.svg?v=5#terminal"></use></svg>
+            <span class="show-zh">Git 命令日志</span><span class="show-en">Git command logs</span>
+          </a>
+          <a href="#troubleshooting">
+            <svg class="lucide-icon" viewBox="0 0 24 24" aria-hidden="true"><use href="assets/vendor/lucide.svg?v=5#wrench"></use></svg>
+            <span class="show-zh">操作失败与排查</span><span class="show-en">Troubleshoot failures</span>
+          </a>
+          <a href="#settings">
+            <svg class="lucide-icon" viewBox="0 0 24 24" aria-hidden="true"><use href="assets/vendor/lucide.svg?v=5#settings"></use></svg>
+            <span class="show-zh">设置</span><span class="show-en">Settings</span>
+          </a>
+          <a href="#shortcuts">
+            <svg class="lucide-icon" viewBox="0 0 24 24" aria-hidden="true"><use href="assets/vendor/lucide.svg?v=5#keyboard"></use></svg>
+            <span class="show-zh">快捷键</span><span class="show-en">Shortcuts</span>
+          </a>
         </div>
       </aside>
       <button class="toc-toggle" id="toc-toggle" type="button" aria-controls="manual-toc" aria-expanded="false">
-        <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="M9 4v16M13 9h4M13 13h4"/></svg>
+        <svg class="lucide-icon" viewBox="0 0 24 24" aria-hidden="true"><use href="assets/vendor/lucide.svg?v=5#panel-left"></use></svg>
         <span class="show-zh">目录</span><span class="show-en">Contents</span>
       </button>
 
@@ -216,7 +269,7 @@ brew upgrade --cask dufu1991/tap/foldgit</code></pre>
               <li>安装后从开始菜单打开 FoldGit。可在 Windows 设置中卸载。</li>
             </ol>
             <div class="cta-row manual-downloads">
-              <a class="btn btn-primary" href="https://github.com/dufu1991/foldgit/releases/latest/download/FoldGit-Windows-x64.exe">下载 Windows x64 版</a>
+              <a class="btn btn-glass" href="https://github.com/dufu1991/foldgit/releases/latest/download/FoldGit-Windows-x64.exe">下载 Windows x64 版</a>
               <a class="btn btn-glass" href="https://github.com/dufu1991/foldgit/releases/latest/download/FoldGit-Windows-ARM64.exe">下载 Windows ARM64 版</a>
             </div>
             <p>Windows 版也支持<a href="#squash">连续提交压缩</a>，以及在「设置 → 提交操作」中关闭提交相关操作；本手册其余操作说明以 macOS 界面为准。</p>
@@ -229,7 +282,7 @@ brew upgrade --cask dufu1991/tap/foldgit</code></pre>
               <li>Open FoldGit from the Start menu. Uninstall it through Windows Settings.</li>
             </ol>
             <div class="cta-row manual-downloads">
-              <a class="btn btn-primary" href="https://github.com/dufu1991/foldgit/releases/latest/download/FoldGit-Windows-x64.exe">Download for Windows x64</a>
+              <a class="btn btn-glass" href="https://github.com/dufu1991/foldgit/releases/latest/download/FoldGit-Windows-x64.exe">Download for Windows x64</a>
               <a class="btn btn-glass" href="https://github.com/dufu1991/foldgit/releases/latest/download/FoldGit-Windows-ARM64.exe">Download for Windows ARM64</a>
             </div>
             <p>Windows also supports <a href="#squash">consecutive commit squashing</a> and disabling commit operations under Settings → Commit Operations. Other instructions in this guide follow the macOS interface.</p>
@@ -535,7 +588,8 @@ brew upgrade --cask dufu1991/tap/foldgit</code></pre>
               <li>点击某次提交，即可看到这次提交对该文件的修改；合并提交与第一个父提交对比。</li>
               <li>右键提交记录，可复制提交哈希或完整提交信息。</li>
             </ul>
-            <p>选中 Markdown 文件并打开「文件内容」，即可阅读排版后的文档。「预览」与「源码」可随时切换。仓库内的相对图片随文档显示，相对文档链接可在应用内打开。提交差异中的「预览此版本」会读取该版本的文档。</p>
+            <p>选中 Markdown 文件并打开「文件内容」，即可阅读排版后的文档。「预览」与「源码」可随时切换。仓库内的相对图片随文档显示，相对文档链接可在应用内打开。常见的 HTML 链接、居中和换行也可直接显示。提交差异中的「预览此版本」会读取该版本的文档和仓库内的配图。</p>
+            <p>Markdown 预览默认加载 HTTPS 图片和带链接的徽章，也能播放 GIF 和 WebP 动图。图片加载失败时会显示原因，可点击「重试」重新加载。可在「设置 → 通用 → Markdown 预览」关闭「加载远程图片」。</p>
             <p>用「大纲」跳到 Markdown 标题。文档内的 Mermaid 代码块与独立的 <code>.mmd</code>、<code>.mermaid</code> 文件由 NornaKit 本地渲染。双击图表可打开缩放预览，右键可复制源码或导出 PNG、SVG。</p>
             <figure class="manual-shot">
               <a class="manual-shot-light screenshot-wallpaper" href="assets/screenshots/markdown-zh-light.webp?v=20261209-1"><img src="assets/screenshots/markdown-zh-light.webp?v=20261209-1" width="760" height="550" loading="lazy" alt="发布流程文档中的 Mermaid 图表、任务列表与命令表格"></a>
@@ -566,7 +620,8 @@ brew upgrade --cask dufu1991/tap/foldgit</code></pre>
               <li>Click a commit to see what it changed in that file. Merge commits are compared with their first parent.</li>
               <li>Right-click a history record to copy its commit hash or full message.</li>
             </ul>
-            <p>Select a Markdown file and open File Content to read the formatted document. Switch between Preview and Source Code at any time. Relative images and document links resolve inside the repository. From a commit diff, choose Preview This Version to read the historical document.</p>
+            <p>Select a Markdown file and open File Content to read the formatted document. Switch between Preview and Source Code at any time. Relative images and document links resolve inside the repository. Common HTML links, centered content, and line breaks render inline. From a commit diff, choose Preview This Version to see the document and its repository images as they were in that commit.</p>
+            <p>Markdown previews load HTTPS images and linked badges by default, and play animated GIF and WebP images. If an image fails to load, the preview shows why and lets you retry. To turn off remote images, go to Settings → General → Markdown Preview and turn off Load Remote Images.</p>
             <p>Use Outline to jump to a Markdown heading. NornaKit renders Mermaid fences and standalone <code>.mmd</code> or <code>.mermaid</code> files locally. Double-click a diagram to open a zoomable preview, or right-click it to copy its source or export PNG or SVG.</p>
             <figure class="manual-shot">
               <a class="manual-shot-light screenshot-wallpaper" href="assets/screenshots/markdown-en-light.webp?v=20261209-1"><img src="assets/screenshots/markdown-en-light.webp?v=20261209-1" width="760" height="550" loading="lazy" alt="Release workflow document with a Mermaid diagram, task list and command table"></a>
@@ -761,7 +816,7 @@ brew upgrade --cask dufu1991/tap/foldgit</code></pre>
             <ul>
               <li>在<b>通用</b>中选择界面语言，设置登录时启动、恢复上次的仓库和窗口状态、关闭最后一个窗口时是否退出，以及自动检查更新。语言更改后，点击「立即重新启动」应用更改。</li>
               <li>在<b>工作区</b>中设置默认仓库视角、源码文件打开方式和每个仓库的标签页上限，也可选择在仓库边栏显示普通仓库分支。</li>
-              <li><b>检查更新</b>：默认由内置更新器定期检查，仅发现新版本时提示。也可从「FoldGit → 检查更新」或「设置 → 关于」手动检查；选择「安装更新」，下载后点击「安装并重启应用」。应用会验证更新来源，并由内置更新器完成替换。更新说明跟随应用语言，中文界面显示中文，其余语言暂时显示英文。旧版若只提供发布页下载入口，需要先手动安装一次支持内置更新的版本。通过 Homebrew 安装的用户也可继续使用上方的升级命令。</li>
+              <li>内置更新器默认定期<b>检查更新</b>，发现新版本时才提示。也可从「FoldGit → 检查更新」或「设置 → 关于」手动检查。选择「安装更新」，下载后点击「安装并重启应用」。应用会验证更新来源，并由内置更新器完成替换。跨版本升级时，更新弹窗会依次显示中间版本和目标版本的更新说明。中文界面显示中文说明，其余语言暂时显示英文。旧版若只提供发布页下载入口，需要先手动安装一次支持内置更新的版本。通过 Homebrew 安装的用户也可继续使用上方的升级命令。</li>
               <li>在<b>外观</b>中选择配色方案和工具栏显示方式，也可调整代码字号和长行自动换行，并实时预览效果。</li>
               <li>在<b>历史与差异</b>中调整提交关系图、提交时间、差异布局及文件默认展开方式。</li>
               <li>在<b>提交操作</b>中切换「不在本软件执行提交相关操作」，并管理快捷输入。勾选的条目显示在提交信息编辑框下方，删除或移动条目后可撤销。有关开关的默认值和影响，见<a href="#commit-operations">提交操作设置</a>。</li>
@@ -776,7 +831,7 @@ brew upgrade --cask dufu1991/tap/foldgit</code></pre>
             <ul>
               <li><b>General</b> covers interface language, launch at login, session restoration, quitting when the last window closes, and automatic update checks. After changing the language, use Restart Now to apply it.</li>
               <li><b>Workspace</b> holds the default repository view, how source files open, the tab limit for each repository, and whether ordinary repository branches appear in the sidebar.</li>
-              <li><b>Check for Updates</b> — the built-in updater checks periodically by default and only notifies you when a newer version is available. Choose FoldGit → Check for Updates or use Settings → About to check manually. Select Install Update, then Install and Relaunch after downloading. The app authenticates the update and its built-in updater replaces it. Release notes follow the app language: Chinese for Chinese interfaces, and English for all other languages for now. Older builds that only open a release page need one manual installation of a version with built-in updates. Homebrew users can still use the upgrade command above.</li>
+              <li>The built-in updater checks periodically by default and only notifies you when a newer version is available. Choose <b>Check for Updates</b> from the FoldGit menu or Settings → About to check manually. Select Install Update, then Install and Relaunch after downloading. The app authenticates the update and its built-in updater replaces it. If you skip versions, the update dialog shows the release notes from the next version through the one you’re installing. Chinese interfaces show the notes in Chinese, and all other interfaces show them in English for now. Older builds that only open a release page need one manual installation of a version with built-in updates. Homebrew users can still use the upgrade command above.</li>
               <li><b>Appearance</b> covers the color scheme and toolbar display. Code Display contains the code font size, line wrapping, and a live preview.</li>
               <li><b>History and Diffs</b> contains the commit graph, commit time, diff layout, and default file expansion.</li>
               <li><b>Commit Operations</b> contains Disable Commit Operations in FoldGit and commit message snippets. Checked snippets appear below the commit message editor. Deletion and movement can be undone. See <a href="#commit-operations">commit operation settings</a> for the toggle’s default and effects.</li>
@@ -845,7 +900,7 @@ brew upgrade --cask dufu1991/tap/foldgit</code></pre>
     <p><span class="show-zh">FoldGit 由 dufu 独立维护，采用 MIT 许可证开源。</span><span class="show-en">FoldGit is independently maintained by dufu and released under the MIT License.</span></p>
   </footer>
 
-  <script src="main.js?v=25"></script>
-  <script type="module" src="site-glass.js?v=6"></script>
+  <script src="main.js?v=40"></script>
+  <script type="module" src="site-glass.js?v=11"></script>
 </body>
 </html>

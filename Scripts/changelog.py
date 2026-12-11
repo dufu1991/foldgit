@@ -68,18 +68,26 @@ def release_entry(entries, version):
     return entry
 
 
+def render_icon(name):
+    return ('<svg class="lucide-icon" viewBox="0 0 24 24" aria-hidden="true">'
+            f'<use href="assets/vendor/lucide.svg?v=5#{name}"></use></svg>')
+
+
 def render_entries(entries):
     articles = []
     for index, entry in enumerate(entries):
         number = entry["version"]
+        day = entry["date"]
         latest = ('<span class="release-latest"><span class="show-zh">最新版本</span>'
                   '<span class="show-en">Latest</span></span>') if index == 0 else ""
         lines = [
             f'    <article class="release frosted-card" id="v{number}" aria-labelledby="title-{number}">',
             '      <header class="release-head">',
-            f'        <h2 id="title-{number}"><a href="#v{number}">{number}</a></h2>',
+            f'        <h2 id="title-{number}">',
+            f'          <a class="icon-label" href="#v{number}">{render_icon("tag")}<span>{number}</span></a>',
+            '        </h2>',
             f'        {latest}' if latest else None,
-            f'        <time datetime="{entry["date"]}">{entry["date"]}</time>',
+            f'        <time class="icon-label" datetime="{day}">{render_icon("calendar-days")}<span>{day}</span></time>',
             '      </header>',
         ]
         for language in ("zh", "en"):
@@ -87,12 +95,7 @@ def render_entries(entries):
             lines.append(f'      <ul class="show-{language}" lang="{html_language}">')
             lines.extend(f'        <li>{escape(item)}</li>' for item in entry[language])
             lines.append('      </ul>')
-        lines.extend([
-            f'      <a class="release-link" href="https://github.com/dufu1991/foldgit/releases/tag/v{number}">',
-            '        <span class="show-zh">下载此版本</span><span class="show-en">Download this release</span><span aria-hidden="true"> ↗</span>',
-            '      </a>',
-            '    </article>',
-        ])
+        lines.append('    </article>')
         articles.append("\n".join(line for line in lines if line is not None))
     return "\n\n".join(articles)
 

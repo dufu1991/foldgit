@@ -105,6 +105,89 @@
     applyLanguage();
   });
 
+  const comparisonControls = document.getElementById("tool-comparison-controls");
+  if (comparisonControls) {
+    const table = document.getElementById("tool-comparison-matrix");
+    const scrollArea = table.parentElement;
+    const scrollHint = document.getElementById("tool-comparison-hint");
+    const productOptions = document.getElementById("tool-comparison-products");
+    const optionMark = document.getElementById("tool-comparison-option-mark").content.firstElementChild;
+    const rows = [...table.rows];
+    const selectableHeaders = table.tHead.rows[0].querySelectorAll("th[data-product]:not([data-reference])");
+    const selectableColumns = [...selectableHeaders].map((header) => {
+      const input = document.createElement("input");
+      input.type = "checkbox";
+      input.value = header.dataset.product;
+      input.defaultChecked = header.hasAttribute("data-default");
+      input.className = "sr-only";
+      const label = document.createElement("label");
+      label.className = "btn-glass tool-comparison-option";
+      const mark = optionMark.cloneNode(true);
+      const name = document.createElement("span");
+      name.textContent = header.textContent.trim();
+      label.append(input, mark, name);
+      productOptions.append(label);
+      return { input, label, cells: rows.map((row) => row.cells[header.cellIndex]) };
+    });
+    const maxSelectedProducts = 4;
+    const selectedInputs = new Set();
+
+    const updateScrollHint = () => {
+      scrollHint.hidden = scrollArea.scrollWidth <= scrollArea.clientWidth;
+    };
+
+    const updateComparison = () => {
+      for (const { input } of selectableColumns) {
+        if (input.checked) selectedInputs.add(input);
+        else selectedInputs.delete(input);
+      }
+
+      while (selectedInputs.size > maxSelectedProducts) {
+        const oldest = selectedInputs.values().next().value;
+        oldest.checked = false;
+        selectedInputs.delete(oldest);
+      }
+
+      for (const { input, label, cells } of selectableColumns) {
+        label.classList.toggle("is-selected", input.checked);
+        for (const cell of cells) cell.hidden = !input.checked;
+      }
+
+      setStyle(table, "--visible-products", String(selectedInputs.size + 1));
+      scrollArea.scrollLeft = 0;
+      updateScrollHint();
+    };
+
+    comparisonControls.addEventListener("change", updateComparison);
+    table.dataset.comparisonReady = "";
+    updateComparison();
+    comparisonControls.hidden = false;
+    if ("ResizeObserver" in window) new ResizeObserver(updateScrollHint).observe(scrollArea);
+
+    const sizeInfo = table.querySelector(".tool-comparison-size-info");
+    const sizeTip = sizeInfo?.querySelector("[popover]");
+    if (typeof sizeTip?.showPopover === "function" && CSS.supports("position-area", "block-start span-inline-end")) {
+      const sizeTrigger = sizeInfo.querySelector("button");
+      let openedByHover = false;
+      sizeInfo.addEventListener("pointerenter", (event) => {
+        if (event.pointerType !== "mouse" || sizeTip.matches(":popover-open")) return;
+        sizeTip.showPopover({ source: sizeTrigger });
+        openedByHover = true;
+      });
+      sizeInfo.addEventListener("pointerleave", () => {
+        if (openedByHover) sizeTip.hidePopover();
+      });
+      sizeTrigger.addEventListener("click", (event) => {
+        if (!openedByHover) return;
+        event.preventDefault();
+        openedByHover = false;
+      });
+      sizeTip.addEventListener("beforetoggle", (event) => {
+        if (event.newState === "closed") openedByHover = false;
+      });
+    }
+  }
+
   // ---------------------------------------------------------------- appearance
   function scheme() {
     if (root.dataset.theme === "light" || root.dataset.theme === "dark") return root.dataset.theme;

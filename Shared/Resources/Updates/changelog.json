@@ -1,5 +1,21 @@
 [
   {
+    "version": "0.7.2",
+    "date": "2026-12-11",
+    "zh": [
+      "macOS 的 Markdown 预览可加载 HTTPS 图片和徽章。加载失败时会显示原因，并可重试。可在「设置 → 通用」关闭远程图片加载。",
+      "macOS 的 Markdown 预览可播放 GIF 和 WebP 动图，并遵循系统减弱动态效果的设置。",
+      "macOS 的 Markdown 预览会按窗口宽度和屏幕像素密度选择响应式图片，图片加载时保留当前阅读位置。",
+      "在 macOS 上跨版本升级时，更新弹窗会依次显示中间版本和目标版本的更新说明。"
+    ],
+    "en": [
+      "Markdown previews on macOS load HTTPS images and badges. If an image fails to load, you can see why and retry. You can turn off remote image loading under Settings → General.",
+      "Markdown previews on macOS play animated GIF and WebP images and respect the system’s Reduce Motion setting.",
+      "Markdown previews on macOS select responsive images based on window width and display density, and keep your place as images load.",
+      "When you skip versions on macOS, the update dialog shows release notes for the intervening releases and the version you’re installing."
+    ]
+  },
+  {
     "version": "0.7.1",
     "date": "2026-12-09",
     "zh": [

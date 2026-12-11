@@ -68,7 +68,27 @@ final class DiagramAttachment: NSTextAttachment {
 
 @MainActor final class MarkdownTextView: NSTextView {
     var hasPendingDiagrams = true
+    var animatesImages = true {
+        didSet { if oldValue != animatesImages { needsDisplay = true } }
+    }
     var onInspectDiagram: ((MermaidDiagramInspection) -> Void)?
+
+    deinit { NotificationCenter.default.removeObserver(self) }
+
+    override func viewDidMoveToWindow() {
+        super.viewDidMoveToWindow()
+        NotificationCenter.default.removeObserver(self, name: NSWindow.didChangeOcclusionStateNotification, object: nil)
+        if let window {
+            NotificationCenter.default.addObserver(self, selector: #selector(windowOcclusionDidChange),
+                                                   name: NSWindow.didChangeOcclusionStateNotification, object: window)
+        }
+    }
+
+    @objc private func windowOcclusionDidChange(_ notification: Notification) {
+        if window?.occlusionState.contains(.visible) == true, animatesImages {
+            needsDisplay = true
+        }
+    }
 
     override func draw(_ dirtyRect: NSRect) {
         super.draw(dirtyRect)

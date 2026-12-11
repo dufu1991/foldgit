@@ -46,6 +46,7 @@ struct SettingsResetTests {
                 "NSWindow Frame FoldGitSettingsWindow": "original frame",
             ]
             for (key, value) in workspaceValues { defaults.set(value, forKey: key) }
+            defaults.set(false, forKey: PreferenceKey.loadRemoteMarkdownImages.rawValue)
             var loginRegistrations = 0
             try SettingsReset.restore(in: defaults) { loginRegistrations += 1 }
             #expect(loginRegistrations == 1)
@@ -58,6 +59,8 @@ struct SettingsResetTests {
                 #expect(NSDictionary(dictionary: [key: domain[key]!]).isEqual(to: [key: value]))
             }
             #expect(AppPreferences.restoresSession(in: defaults))
+            #expect(AppStorage(wrappedValue: PreferenceDefaults.loadRemoteMarkdownImages,
+                               PreferenceKey.loadRemoteMarkdownImages.rawValue, store: defaults).wrappedValue)
             #expect(AppPreferences.initialRepositoryView(in: defaults) == .commits)
             #expect(PreferenceDefaults.commitOperationsDisabled(in: defaults))
             #expect(AppStorage(wrappedValue: PreferenceDefaults.disableCommitOperations,

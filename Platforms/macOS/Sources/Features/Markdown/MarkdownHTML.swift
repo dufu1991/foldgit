@@ -2,15 +2,142 @@ import Foundation
 import Markdown
 
 struct MarkdownImage: Sendable {
+    struct Target: Hashable, Sendable {
+        let url: String
+        let density: CGFloat
+    }
+
     let source: String
     let alt: String
-    var lightSource: String?
-    var darkSource: String?
     var width: String?
+    var height: String?
+    var sourceSet: MarkdownImageSourceSet?
+    var lightSourceSet: MarkdownImageSourceSet?
+    var darkSourceSet: MarkdownImageSourceSet?
 
-    func targets(dark: Bool) -> [String] {
-        let preferred = dark ? darkSource : lightSource
-        return [preferred == source ? nil : preferred, source].compactMap { $0 }.filter { !$0.isEmpty }
+    func resolvedTargets(dark: Bool, width availableWidth: CGFloat, scale: CGFloat) -> [Target] {
+        let displayWidth = min(availableWidth, dimension(width, relativeTo: availableWidth) ?? availableWidth)
+        let art = dark ? darkSourceSet : lightSourceSet
+        var seen = Set<String>()
+        let candidates: [(url: String, density: CGFloat)?] = [
+            art?.target(width: displayWidth, scale: scale),
+            sourceSet?.target(width: displayWidth, scale: scale, fallback: source),
+            (source, 1),
+        ]
+        return candidates.compactMap { candidate -> Target? in
+            guard let candidate, !candidate.url.isEmpty, seen.insert(candidate.url).inserted else { return nil }
+            return Target(url: candidate.url, density: candidate.density)
+        }
+    }
+
+    func targets(dark: Bool, width availableWidth: CGFloat, scale: CGFloat) -> [String] {
+        resolvedTargets(dark: dark, width: availableWidth, scale: scale).map(\.url)
+    }
+
+    func displaySize(for intrinsic: CGSize, availableWidth: CGFloat, density: CGFloat = 1) -> CGSize {
+        let safeDensity = density.isFinite && density > 0 ? density : 1
+        let intrinsicWidth = max(1, intrinsic.width) / safeDensity
+        let intrinsicHeight = max(1, intrinsic.height) / safeDensity
+        let width = dimension(self.width, relativeTo: availableWidth)
+        let height = dimension(self.height)
+        let aspect = intrinsicWidth / intrinsicHeight
+        let preferredWidth = width ?? height.map { $0 * aspect } ?? intrinsicWidth
+        let preferredHeight = height ?? preferredWidth / aspect
+        let safeAvailableWidth = max(1, availableWidth)
+        let scale = min(1, safeAvailableWidth / preferredWidth, 16_384 / preferredHeight)
+        return CGSize(width: max(1, preferredWidth * scale), height: max(1, preferredHeight * scale))
+    }
+
+    func placeholderSize(availableWidth: CGFloat, inline: Bool) -> CGSize {
+        let maxWidth = max(1, availableWidth)
+        let explicitWidth = dimension(width, relativeTo: maxWidth)
+        let explicitHeight = dimension(height)
+        if let explicitWidth, let explicitHeight {
+            let scale = min(1, maxWidth / explicitWidth, 16_384 / explicitHeight)
+            return CGSize(width: max(1, explicitWidth * scale), height: max(1, explicitHeight * scale))
+        }
+        if let explicitWidth {
+            let width = min(maxWidth, explicitWidth)
+            let height = inline ? min(width, 28) : (width <= 120 ? width : min(300, max(60, (width * 9 / 16).rounded())))
+            return CGSize(width: max(1, width), height: max(1, height))
+        }
+        if let explicitHeight {
+            let height = min(16_384, explicitHeight)
+            let preferredWidth = height <= 36 ? max(height * 3, 72) : height * 16 / 9
+            return CGSize(width: max(1, min(maxWidth, preferredWidth.rounded())), height: max(1, height))
+        }
+        if inline {
+            let width = min(maxWidth, max(64, min(160, CGFloat(max(4, min(20, alt.count))) * 7 + 36)))
+            return CGSize(width: max(1, width), height: 22)
+        }
+        let width = min(maxWidth, 480)
+        let height = min(240, max(120, (width * 9 / 16).rounded()))
+        return CGSize(width: max(1, width), height: max(1, height))
+    }
+
+    private func dimension(_ attribute: String?, relativeTo reference: CGFloat? = nil) -> CGFloat? {
+        guard let attribute else { return nil }
+        let value = attribute.trimmingCharacters(in: .whitespacesAndNewlines)
+        let percent = value.hasSuffix("%")
+        let number = percent ? value.dropLast() : value.lowercased().hasSuffix("px") ? value.dropLast(2) : value[...]
+        guard let amount = Double(number), amount.isFinite, amount > 0 else { return nil }
+        if percent, let reference { return max(1, min(16_384, reference * amount / 100)) }
+        return percent ? nil : max(1, min(16_384, amount))
+    }
+}
+
+struct MarkdownImageSourceSet: Sendable {
+    private struct Candidate: Sendable {
+        let url: String
+        let resolution: CGFloat
+        let usesWidth: Bool
+    }
+
+    private let candidates: [Candidate]
+
+    init?(_ source: String?) {
+        guard var remaining = source?[...] else { return nil }
+        var candidates: [Candidate] = []
+        while !remaining.isEmpty {
+            remaining = remaining.drop(while: { $0.isWhitespace || $0 == "," })
+            guard !remaining.isEmpty else { break }
+            var url = remaining.prefix(while: { !$0.isWhitespace })
+            remaining = remaining[url.endIndex...]
+            if url.last == "," {
+                while url.last == "," { url = url.dropLast() }
+                candidates.append(Candidate(url: String(url), resolution: 1, usesWidth: false))
+                continue
+            }
+            let descriptors = remaining.prefix(while: { $0 != "," })
+            remaining = remaining[descriptors.endIndex...]
+            let tokens = descriptors.split(whereSeparator: \.isWhitespace)
+            guard tokens.count <= 1 else { continue }
+            guard let token = tokens.first else {
+                candidates.append(Candidate(url: String(url), resolution: 1, usesWidth: false))
+                continue
+            }
+            let usesWidth = token.hasSuffix("w")
+            guard usesWidth || token.hasSuffix("x"),
+                  let value = Double(token.dropLast()), value.isFinite, value > 0,
+                  !usesWidth || value.rounded(.down) == value else { continue }
+            candidates.append(Candidate(url: String(url), resolution: value, usesWidth: usesWidth))
+        }
+        guard !candidates.isEmpty else { return nil }
+        self.candidates = candidates
+    }
+
+    func target(width: CGFloat, scale: CGFloat, fallback: String? = nil) -> (url: String, density: CGFloat)? {
+        let usesWidth = candidates.contains(where: \.usesWidth)
+        var candidates = candidates.filter { $0.usesWidth == usesWidth }
+        if !usesWidth, let fallback, !fallback.isEmpty, !candidates.contains(where: { $0.resolution == 1 }) {
+            candidates.append(Candidate(url: fallback, resolution: 1, usesWidth: false))
+        }
+        let resolution = usesWidth ? width * scale : scale
+        guard let selected = candidates.filter({ $0.resolution >= resolution }).min(by: { $0.resolution < $1.resolution })
+                ?? candidates.max(by: { $0.resolution < $1.resolution }) else {
+            return nil
+        }
+        return (selected.url, usesWidth ? 1 : selected.resolution)
     }
 }
 
@@ -69,14 +196,15 @@ extension MarkdownDocument {
                     guard let img = tag == "img" ? element : element.firstDescendant(named: "img") else { return }
                     var image = MarkdownImage(source: img.attributes["src"] ?? "",
                                               alt: img.attributes["alt"] ?? "",
-                                              width: img.attributes["width"])
+                                              width: img.attributes["width"],
+                                              height: img.attributes["height"],
+                                              sourceSet: MarkdownImageSourceSet(img.attributes["srcset"]))
                     if tag == "picture" {
                         for source in element.descendants(named: "source") {
-                            guard let srcset = source.attributes["srcset"] else { continue }
+                            guard let srcset = MarkdownImageSourceSet(source.attributes["srcset"]) else { continue }
                             let media = (source.attributes["media"] ?? "").lowercased().filter { !$0.isWhitespace }
-                            guard let url = srcset.split(separator: ",").first?.split(whereSeparator: \.isWhitespace).first else { continue }
-                            if image.lightSource == nil && (media.isEmpty || media == "(prefers-color-scheme:light)") { image.lightSource = String(url) }
-                            if image.darkSource == nil && (media.isEmpty || media == "(prefers-color-scheme:dark)") { image.darkSource = String(url) }
+                            if image.lightSourceSet == nil && (media.isEmpty || media == "(prefers-color-scheme:light)") { image.lightSourceSet = srcset }
+                            if image.darkSourceSet == nil && (media.isEmpty || media == "(prefers-color-scheme:dark)") { image.darkSourceSet = srcset }
                         }
                     }
                     parts.append(.image(image, style)); return

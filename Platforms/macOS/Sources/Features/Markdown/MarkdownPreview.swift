@@ -33,9 +33,10 @@ struct MarkdownLocation: Hashable {
     }
 
     func relativePath(_ target: String) -> String? {
+        let target = target.trimmingCharacters(in: .whitespacesAndNewlines)
         guard let components = URLComponents(string: target), components.scheme == nil, components.host == nil,
-              !components.path.isEmpty, !components.path.hasPrefix("/") else { return nil }
-        var parts = path.split(separator: "/").dropLast().map(String.init)
+              !components.path.isEmpty else { return nil }
+        var parts = components.path.hasPrefix("/") ? [] : path.split(separator: "/").dropLast().map(String.init)
         for component in components.path.split(separator: "/") {
             switch component {
             case ".": continue
@@ -57,8 +58,13 @@ struct MarkdownLocation: Hashable {
     }
 
     /// Decodes a repository image once per file version, so re-rendering on resize or appearance changes reuses it.
-    func image(_ target: String) async -> DiffImage? {
-        guard let path = relativePath(target), DiffImage.supportsPreview(path: path) else { return nil }
+    func image(_ target: String) async -> Result<DiffImage, MarkdownImageFailure> {
+        let target = target.trimmingCharacters(in: .whitespacesAndNewlines)
+        if let components = URLComponents(string: target), components.scheme != nil || components.host != nil {
+            return .failure(.unsupportedAddress)
+        }
+        guard let path = relativePath(target) else { return .failure(.missing) }
+        guard DiffImage.supportsPreview(path: path) else { return .failure(.invalidImage) }
         let url = directory.appendingPathComponent(path)
         var key = "\(directory.path)\n\(version)\n\(path)"
         if version == .workingTree {
@@ -66,28 +72,37 @@ struct MarkdownLocation: Hashable {
             let modified = (try? url.resourceValues(forKeys: [.contentModificationDateKey]))?.contentModificationDate
             key += "\n\(modified?.timeIntervalSinceReferenceDate ?? 0)"
         }
-        if let cached = MarkdownImageCache.shared.object(forKey: key as NSString) { return cached.image }
+        if let cached = MarkdownImageCache.shared.object(forKey: key as NSString) { return .success(cached.image) }
         let isSVG = DiffImage.isSVG(path: path)
-        let image: DiffImage?
+        let result: Result<DiffImage, MarkdownImageFailure>
         if version == .workingTree {
-            image = await Task.detached {
-                guard let file = try? FileContentReader.read(url, allowLarge: false) else { return nil as DiffImage? }
-                if isSVG {
-                    guard case let .text(source, _, _) = file.content else { return nil as DiffImage? }
-                    return try? DiffImage.decodeSVG(Data(source.utf8))
+            result = await Task.detached {
+                Self.decodeImage {
+                    let file = try FileContentReader.read(url, allowLarge: isSVG, animatesImages: true)
+                    switch file.content {
+                    case let .text(source, _, _) where isSVG: return try DiffImage.decodeSVG(Data(source.utf8))
+                    case let .image(image): return image
+                    case .unavailable(.tooLarge), .unavailable(.imageTooLarge): throw DiffImageError.tooLarge
+                    default: throw DiffImageError.invalidImage
+                    }
                 }
-                guard case let .image(image) = file.content else { return nil as DiffImage? }
-                return image
             }.value
         } else if let data = try? await GitFileContent.read(at: directory, path: path, version: version) {
-            image = try? await Task.detached {
-                isSVG ? try DiffImage.decodeSVG(data) : try DiffImage.decode(data)
+            result = await Task.detached {
+                Self.decodeImage { isSVG ? try DiffImage.decodeSVG(data) : try DiffImage.decode(data, animates: true) }
             }.value
-        } else { image = nil }
-        if let image {
+        } else { result = .failure(.missing) }
+        if case let .success(image) = result {
             MarkdownImageCache.shared.setObject(.init(image), forKey: key as NSString, cost: image.byteCount)
         }
-        return image
+        return result
+    }
+
+    private static func decodeImage(_ read: () throws -> DiffImage) -> Result<DiffImage, MarkdownImageFailure> {
+        Result(catching: read).mapError { error in
+            if case .tooLarge = error as? DiffImageError { return .tooLarge }
+            return .invalidImage
+        }
     }
 }
 
@@ -109,6 +124,12 @@ struct HeadingScrollRequest: Equatable {
     let heading: MarkdownHeading
 }
 
+private let markdownImageRetryLink = "foldgit:retry-image"
+
+private extension NSAttributedString.Key {
+    static let markdownImageRetry = Self("FoldGitMarkdownImageRetry")
+}
+
 struct MarkdownPreview: View {
     let document: FileContentDocument
     let kind: PreviewDocumentKind
@@ -118,29 +139,177 @@ struct MarkdownPreview: View {
     var onHeadingsChange: (([MarkdownHeading]) -> Void)? = nil
     let openDocument: (String, Int?) -> Void
     @AppStorage(PreferenceKey.codeFontSize.rawValue) private var fontSize = AppPreferences.defaultCodeFontSize
+    @AppStorage(PreferenceKey.loadRemoteMarkdownImages.rawValue) private var loadsRemoteImages = PreferenceDefaults.loadRemoteMarkdownImages
     @Environment(\.colorScheme) private var scheme
+    @Environment(\.displayScale) private var displayScale
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.markdownImageSession) private var imageSession
     @State private var content: RenderedMarkdown?
     @State private var inspectedDiagram: MermaidDiagramInspection?
 
     private struct ParsedMarkdown {
         let id: UUID
         let parts: [MarkdownPart]
+        let images: [MarkdownImage]
+        let inlineImageIndices: Set<Int>
         let hasDynamicWidthContent: Bool
 
         init(id: UUID, parts: [MarkdownPart]) {
             self.id = id
             self.parts = parts
-            self.hasDynamicWidthContent = parts.contains { part in
+            self.images = parts.compactMap {
+                guard case let .image(image, _) = $0 else { return nil }
+                return image
+            }
+            self.inlineImageIndices = Self.detectInlineImages(in: parts)
+            self.hasDynamicWidthContent = !images.isEmpty || parts.contains { part in
+                if case let .code(_, language, _) = part { return language?.lowercased() == "mermaid" }
+                return false
+            }
+        }
+
+        private static func detectInlineImages(in parts: [MarkdownPart]) -> Set<Int> {
+            var inlineIndices: Set<Int> = []
+            var inTable = false
+            for (index, part) in parts.enumerated() {
                 switch part {
+                case .table: inTable = true
+                case .endTable: inTable = false
+                case .image:
+                    if inTable || hasSameLineSibling(around: index, in: parts) {
+                        inlineIndices.insert(index)
+                    }
+                default: break
+                }
+            }
+            return inlineIndices
+        }
+
+        private static func hasSameLineSibling(around index: Int, in parts: [MarkdownPart]) -> Bool {
+            backward: for candidate in stride(from: index - 1, through: 0, by: -1) {
+                switch parts[candidate] {
+                case let .text(value, _):
+                    if let newline = value.lastIndex(of: "\n") {
+                        if value[value.index(after: newline)...].contains(where: { !$0.isWhitespace }) { return true }
+                        break backward
+                    }
+                    if value.contains(where: { !$0.isWhitespace }) { return true }
                 case .image: return true
-                case let .code(_, language, _): return language?.lowercased() == "mermaid"
-                default: return false
+                case .heading, .code, .table, .cell, .endTable: break backward
+                }
+            }
+            forward: for candidate in (index + 1)..<parts.count {
+                switch parts[candidate] {
+                case let .text(value, _):
+                    if let newline = value.firstIndex(of: "\n") {
+                        if value[..<newline].contains(where: { !$0.isWhitespace }) { return true }
+                        break forward
+                    }
+                    if value.contains(where: { !$0.isWhitespace }) { return true }
+                case .image: return true
+                case .heading, .code, .table, .cell, .endTable: break forward
+                }
+            }
+            return false
+        }
+
+        func imageTargets(_ key: RenderKey) -> [String] {
+            var seen = Set<String>()
+            return images.flatMap { key.targets(for: $0) }.filter { seen.insert($0).inserted }
+        }
+    }
+
+    private typealias ImageResult = Result<DiffImage, MarkdownImageFailure>
+
+    @MainActor private final class RemoteImageLoader {
+        private static let cacheLimit = 64 * 1024 * 1024
+        private static let maxConcurrent = 6
+
+        private var documentID: UUID?
+        private(set) var results: [String: ImageResult] = [:]
+        private(set) var knownSizes: [String: NSSize] = [:]
+        private var order: [String] = []
+        private var totalBytes = 0
+        private var inFlight: [String: Task<Void, Never>] = [:]
+        private var queue: [(target: String, url: URL, reload: Bool)] = []
+
+        func reset(for documentID: UUID) {
+            guard self.documentID != documentID else { return }
+            cancelAll()
+            results.removeAll()
+            knownSizes.removeAll()
+            order.removeAll()
+            totalBytes = 0
+            self.documentID = documentID
+        }
+
+        func cancelAll() {
+            for task in inFlight.values { task.cancel() }
+            inFlight.removeAll()
+            queue.removeAll()
+        }
+
+        func request(_ targets: [String], session: URLSession, reload: Bool = false, onUpdate: @escaping @MainActor () -> Void) {
+            for target in targets {
+                guard let url = MarkdownRemoteImage.url(for: target) else { continue }
+                if reload {
+                    if case .failure = results[target] {
+                        results.removeValue(forKey: target)
+                        order.removeAll { $0 == target }
+                    }
+                    inFlight.removeValue(forKey: target)?.cancel()
+                    queue.removeAll { $0.target == target }
+                    queue.append((target, url, true))
+                } else {
+                    guard results[target] == nil,
+                          inFlight[target] == nil,
+                          !queue.contains(where: { $0.target == target }) else { continue }
+                    queue.append((target, url, false))
+                }
+            }
+            drain(session: session, onUpdate: onUpdate)
+        }
+
+        private func drain(session: URLSession, onUpdate: @escaping @MainActor () -> Void) {
+            let activeDocument = documentID
+            while inFlight.count < Self.maxConcurrent, !queue.isEmpty {
+                let item = queue.removeFirst()
+                let task = Task { [weak self] in
+                    let result = await MarkdownRemoteImage.load(item.url, session: session, reload: item.reload)
+                    guard let self, !Task.isCancelled, self.documentID == activeDocument else { return }
+                    self.inFlight.removeValue(forKey: item.target)
+                    self.store(result, for: item.target)
+                    onUpdate()
+                    self.drain(session: session, onUpdate: onUpdate)
+                }
+                inFlight[item.target] = task
+            }
+        }
+
+        private func store(_ result: ImageResult, for target: String) {
+            if case let .success(previous) = results[target] {
+                totalBytes -= previous.byteCount
+            }
+            order.removeAll { $0 == target }
+            results[target] = result
+            order.append(target)
+            if case let .success(image) = result {
+                totalBytes += image.byteCount
+                knownSizes[target] = NSSize(width: image.pixelWidth, height: image.pixelHeight)
+            }
+            while totalBytes > Self.cacheLimit, let oldest = order.first {
+                order.removeFirst()
+                if case let .success(evicted) = results.removeValue(forKey: oldest) {
+                    totalBytes -= evicted.byteCount
                 }
             }
         }
     }
 
     @State private var parsed: ParsedMarkdown?
+    @State private var remoteLoader = RemoteImageLoader()
+    @State private var remoteRevision = UUID()
+    @State private var retry = 0
     @State private var renderedAppearance: (dark: Bool, size: Double)?
 
     private struct RenderKey: Hashable {
@@ -148,18 +317,42 @@ struct MarkdownPreview: View {
         let width: Int
         let dark: Bool
         let size: Double
+        let scale: CGFloat
+        let loadsRemoteImages: Bool
+        let imageRevision: UUID
+        let retry: Int
+
+        func targets(for image: MarkdownImage) -> [String] {
+            image.targets(dark: dark, width: CGFloat(width), scale: scale)
+        }
+
+        func resolvedTargets(for image: MarkdownImage) -> [MarkdownImage.Target] {
+            image.resolvedTargets(dark: dark, width: CGFloat(width), scale: scale)
+        }
     }
 
     var body: some View {
         GeometryReader { geometry in
-            let key = RenderKey(id: document.id, width: max(64, Int(geometry.size.width) - 48), dark: scheme == .dark, size: fontSize)
-            Group {
+            let key = RenderKey(id: document.id, width: max(64, Int(geometry.size.width) - 48), dark: scheme == .dark,
+                                size: fontSize, scale: displayScale, loadsRemoteImages: loadsRemoteImages,
+                                imageRevision: remoteRevision, retry: retry)
+            ZStack {
                 if let content {
                     MarkdownReader(
                         content: content,
                         findRequest: findRequest,
                         scrollToHeading: scrollToHeading,
+                        animatesImages: !reduceMotion,
                         onInspectDiagram: { inspectedDiagram = $0 },
+                        retryImages: { targets in
+                            let remoteRetryTargets = targets.filter { MarkdownRemoteImage.url(for: $0) != nil }
+                            if loadsRemoteImages, !remoteRetryTargets.isEmpty {
+                                remoteLoader.request(remoteRetryTargets, session: imageSession, reload: true) {
+                                    remoteRevision = UUID()
+                                }
+                            }
+                            retry += 1
+                        },
                         openTarget: { target in
                             guard let resolved = location.resolveLink(target) else { return false }
                             switch resolved {
@@ -180,25 +373,39 @@ struct MarkdownPreview: View {
                    let renderedAppearance, renderedAppearance == (key.dark, key.size) {
                     return
                 }
-                // Coalesce live window resizing. A newly opened document renders immediately.
+                // Coalesce resizing and image arrivals. A newly opened document renders immediately.
                 if content != nil, parsed?.id == document.id {
                     try? await Task.sleep(for: .milliseconds(120))
                     guard !Task.isCancelled else { return }
                 }
-                let parts: [MarkdownPart]
-                if let parsed, parsed.id == document.id { parts = parsed.parts }
-                else {
-                    guard let value = try? await MarkdownDocument.parse(document.text, kind: kind) else { return }
-                    parsed = .init(id: document.id, parts: value)
-                    parts = value
+                remoteLoader.reset(for: document.id)
+                if !key.loadsRemoteImages {
+                    remoteLoader.cancelAll()
                 }
-                let result = await render(parts, key: key)
+                let parsedDocument: ParsedMarkdown
+                if let parsed, parsed.id == document.id { parsedDocument = parsed }
+                else {
+                    guard let parts = try? await MarkdownDocument.parse(document.text, kind: kind) else { return }
+                    parsedDocument = .init(id: document.id, parts: parts)
+                    parsed = parsedDocument
+                }
+                let remoteResults = key.loadsRemoteImages ? remoteLoader.results : [:]
+                let knownSizes = remoteLoader.knownSizes
+                let (result, pendingRemoteTargets) = await render(parsedDocument, key: key, remoteImages: remoteResults, knownSizes: knownSizes)
                 if !Task.isCancelled {
                     content = result
                     renderedAppearance = (key.dark, key.size)
                     onHeadingsChange?(result.headings)
+                    if key.loadsRemoteImages, !pendingRemoteTargets.isEmpty {
+                        remoteLoader.request(pendingRemoteTargets, session: imageSession) {
+                            remoteRevision = UUID()
+                        }
+                    }
                 }
             }
+        }
+        .onDisappear {
+            remoteLoader.cancelAll()
         }
         .sheet(item: $inspectedDiagram) { inspection in
             MermaidLightboxSheet(inspection: inspection)
@@ -206,31 +413,30 @@ struct MarkdownPreview: View {
         .accessibilityIdentifier("markdownPreview")
     }
 
-    /// Loads every image the document may show in parallel instead of one at a time.
-    private func loadImages(in parts: [MarkdownPart], dark: Bool) async -> [String: DiffImage] {
-        let targets = Set(parts.flatMap { part -> [String] in
-            guard case let .image(descriptor, _) = part else { return [] }
-            return descriptor.targets(dark: dark)
-        })
+    private func loadRepositoryImages(_ targets: [String]) async -> [String: ImageResult] {
+        let targets = targets.filter { MarkdownRemoteImage.url(for: $0) == nil }
         guard !targets.isEmpty else { return [:] }
         let location = location
-        return await withTaskGroup(of: (String, DiffImage?).self) { group in
+        return await withTaskGroup(of: (String, ImageResult).self) { group in
             for target in targets { group.addTask { (target, await location.image(target)) } }
-            var images: [String: DiffImage] = [:]
-            for await (target, image) in group { if let image { images[target] = image } }
+            var images: [String: ImageResult] = [:]
+            for await (target, image) in group { images[target] = image }
             return images
         }
     }
 
-    @MainActor private func render(_ parts: [MarkdownPart], key: RenderKey) async -> RenderedMarkdown {
+    @MainActor private func render(_ document: ParsedMarkdown, key: RenderKey, remoteImages: [String: ImageResult], knownSizes: [String: NSSize]) async -> (RenderedMarkdown, [String]) {
+        let parts = document.parts
         var minimumWidth: CGFloat = 0
         var headings: [MarkdownHeading] = []
         var seenSlugs: [String: Int] = [:]
+        var pendingRemoteTargets: [String] = []
+        var pendingSet = Set<String>()
         let result = NSMutableAttributedString()
         var table: NSTextTable?
         var cell: NSTextTableBlock?
         let size = key.size + 2
-        func append(_ text: String, _ style: MarkdownStyle = .init(), codeBlock: NSTextTableBlock? = nil) {
+        func append(_ text: String, _ style: MarkdownStyle = .init(), codeBlock: NSTextTableBlock? = nil, color: NSColor = .textColor) {
             let pointSize = style.heading == 0 ? size : size * max(1.05, 2.1 - Double(style.heading) * 0.18)
             var font = style.code ? NSFont.monospacedSystemFont(ofSize: key.size, weight: .regular)
                                   : NSFont.systemFont(ofSize: pointSize, weight: style.bold || style.heading > 0 ? .semibold : .regular)
@@ -241,29 +447,60 @@ struct MarkdownPreview: View {
             paragraph.firstLineHeadIndent = CGFloat(style.indent * 16)
             paragraph.headIndent = paragraph.firstLineHeadIndent
             if let block = codeBlock ?? cell { paragraph.textBlocks = [block] }
-            var attrs: [NSAttributedString.Key: Any] = [.font: font, .foregroundColor: NSColor.textColor, .paragraphStyle: paragraph]
+            var attrs: [NSAttributedString.Key: Any] = [.font: font, .foregroundColor: color, .paragraphStyle: paragraph]
             if style.strike { attrs[.strikethroughStyle] = NSUnderlineStyle.single.rawValue }
             if let link = style.link { attrs[.link] = link }
             if style.code && codeBlock == nil { attrs[.backgroundColor] = NSColor.quaternaryLabelColor.withAlphaComponent(0.08) }
             result.append(NSAttributedString(string: text, attributes: attrs))
         }
-        func attach(_ image: NSImage, descriptor: MarkdownImage, style: MarkdownStyle) {
-            var width = min(CGFloat(key.width), image.size.width)
-            if let value = descriptor.width {
-                let percent = value.hasSuffix("%")
-                if let number = Double(percent ? String(value.dropLast()) : value), number.isFinite, number > 0 {
-                    width = min(CGFloat(key.width), percent ? CGFloat(key.width) * number / 100 : number)
-                }
-            }
-            image.size = NSSize(width: width, height: image.size.height * width / max(1, image.size.width))
+        func attach(_ decoded: DiffImage, descriptor: MarkdownImage, density: CGFloat, style: MarkdownStyle) {
+            let intrinsic = NSSize(width: decoded.pixelWidth, height: decoded.pixelHeight)
+            let image = NSImage(cgImage: decoded.image, size: descriptor.displaySize(for: intrinsic, availableWidth: CGFloat(key.width), density: density))
             image.accessibilityDescription = descriptor.alt
             let attachment = NSTextAttachment()
-            attachment.attachmentCell = NSTextAttachmentCell(imageCell: image)
+            if let animation = decoded.animation {
+                let cell = MarkdownAnimatedImageCell(imageCell: image)
+                cell.animation = animation
+                attachment.attachmentCell = cell
+            } else { attachment.attachmentCell = NSTextAttachmentCell(imageCell: image) }
             let offset = result.length
             append("\u{FFFC}", style)
             result.addAttribute(.attachment, value: attachment, range: NSRange(location: offset, length: 1))
         }
-        async let loadedImages = loadImages(in: parts, dark: key.dark)
+        func attachPlaceholder(for descriptor: MarkdownImage, targets: [MarkdownImage.Target], inline: Bool, style: MarkdownStyle) {
+            let size = targets.lazy.compactMap { target -> CGSize? in
+                guard let known = knownSizes[target.url] else { return nil }
+                return descriptor.displaySize(for: known, availableWidth: CGFloat(key.width), density: target.density)
+            }.first ?? descriptor.placeholderSize(availableWidth: CGFloat(key.width), inline: inline)
+            let attachment = NSTextAttachment()
+            attachment.attachmentCell = MarkdownImagePlaceholderCell(size: size, label: descriptor.alt, inline: inline)
+            let offset = result.length
+            append("\u{FFFC}", style)
+            result.addAttribute(.attachment, value: attachment, range: NSRange(location: offset, length: 1))
+        }
+        func appendImageFallback(_ descriptor: MarkdownImage, targets: [String], images: [String: ImageResult], style: MarkdownStyle) {
+            append(descriptor.alt.isEmpty ? String(localized: "Image") : descriptor.alt, style)
+            let remoteTargets = targets.filter { MarkdownRemoteImage.url(for: $0) != nil }
+            let failure: MarkdownImageFailure
+            if !key.loadsRemoteImages, !remoteTargets.isEmpty {
+                failure = .disabled
+            } else {
+                failure = targets.lazy.compactMap { target in
+                    if case let .failure(reason) = remoteImages[target] ?? images[target] { return reason }
+                    return nil
+                }.first ?? .missing
+            }
+            var status = style
+            status.link = nil
+            append(" · " + failure.message, status, color: .secondaryLabelColor)
+            guard failure != .disabled, failure != .unsupportedAddress, !targets.isEmpty else { return }
+            append(" ", status)
+            status.link = markdownImageRetryLink
+            let offset = result.length
+            append(String(localized: "Retry"), status)
+            result.addAttribute(.markdownImageRetry, value: targets, range: NSRange(location: offset, length: result.length - offset))
+        }
+        async let loadedImages = loadRepositoryImages(document.imageTargets(key))
         async let highlightedBlocks = highlightCodeBlocks(in: parts, dark: key.dark)
         let (images, codeSpans) = await (loadedImages, highlightedBlocks)
         for (index, part) in parts.enumerated() {
@@ -294,12 +531,36 @@ struct MarkdownPreview: View {
                 }
             case .endTable: cell = nil; table = nil
             case let .image(descriptor, style):
-                // A new NSImage per render, since attaching it changes its display size.
-                if let decoded = descriptor.targets(dark: key.dark).lazy.compactMap({ images[$0] }).first {
-                    let image = NSImage(cgImage: decoded.image, size: NSSize(width: decoded.pixelWidth, height: decoded.pixelHeight))
-                    attach(image, descriptor: descriptor, style: style)
+                let targets = key.resolvedTargets(for: descriptor)
+                if let match = targets.lazy.compactMap({ target -> (DiffImage, CGFloat)? in
+                    let imageResult = (MarkdownRemoteImage.url(for: target.url) != nil ? remoteImages : images)[target.url]
+                    if case let .success(image) = imageResult { return (image, target.density) }
+                    return nil
+                }).first {
+                    attach(match.0, descriptor: descriptor, density: match.1, style: style)
+                } else {
+                    var pending = false
+                    if key.loadsRemoteImages {
+                        for target in targets {
+                            if MarkdownRemoteImage.url(for: target.url) != nil {
+                                if remoteImages[target.url] == nil {
+                                    if pendingSet.insert(target.url).inserted {
+                                        pendingRemoteTargets.append(target.url)
+                                    }
+                                    pending = true
+                                    break
+                                }
+                            } else if case .success = images[target.url] {
+                                break
+                            }
+                        }
+                    }
+                    if pending {
+                        attachPlaceholder(for: descriptor, targets: targets, inline: document.inlineImageIndices.contains(index), style: style)
+                    } else {
+                        appendImageFallback(descriptor, targets: targets.map(\.url), images: images, style: style)
+                    }
                 }
-                else { append(descriptor.alt.isEmpty ? descriptor.source : descriptor.alt, style) }
             case let .code(source, language, line):
                 if language?.lowercased() == "mermaid" {
                     let attachment = DiagramAttachment()
@@ -330,7 +591,7 @@ struct MarkdownPreview: View {
                 append("\n")
             }
         }
-        return RenderedMarkdown(text: result, minimumWidth: minimumWidth, headings: headings)
+        return (RenderedMarkdown(documentID: key.id, text: result, minimumWidth: minimumWidth, headings: headings), pendingRemoteTargets)
     }
 
     private func highlightCodeBlocks(in parts: [MarkdownPart], dark: Bool) async -> [Int: [SyntaxColorSpan]] {
@@ -357,6 +618,7 @@ struct MarkdownPreview: View {
 }
 
 private struct RenderedMarkdown {
+    let documentID: UUID
     let text: NSAttributedString
     let minimumWidth: CGFloat
     let headings: [MarkdownHeading]
@@ -379,20 +641,29 @@ private struct MarkdownReader: NSViewRepresentable {
     let content: RenderedMarkdown
     let findRequest: UUID?
     let scrollToHeading: HeadingScrollRequest?
+    let animatesImages: Bool
     let onInspectDiagram: (MermaidDiagramInspection) -> Void
+    let retryImages: ([String]) -> Void
     let openTarget: (String) -> Bool
     let resolveLink: (String) -> MarkdownLocation.LinkTarget?
 
     final class Coordinator: NSObject, NSTextViewDelegate {
+        var documentID: UUID?
         var content: NSAttributedString?
         var headings: [MarkdownHeading] = []
         var findRequest: UUID?
         var scrollRequestID: UUID?
         var resolveLink: ((String) -> MarkdownLocation.LinkTarget?)?
         var openTarget: ((String) -> Bool)?
+        var retryImages: (([String]) -> Void)?
 
         func textView(_ textView: NSTextView, clickedOnLink link: Any, at charIndex: Int) -> Bool {
             guard let target = (link as? URL)?.absoluteString ?? link as? String else { return true }
+            if target == markdownImageRetryLink, let storage = textView.textStorage, charIndex >= 0, charIndex < storage.length,
+               let targets = storage.attribute(.markdownImageRetry, at: charIndex, effectiveRange: nil) as? [String] {
+                retryImages?(targets)
+                return true
+            }
             if let url = URL(string: target), let scheme = url.scheme?.lowercased() {
                 if ["http", "https", "mailto"].contains(scheme) { NSWorkspace.shared.open(url) }
                 return true
@@ -434,18 +705,52 @@ private struct MarkdownReader: NSViewRepresentable {
     }
 
     func updateNSView(_ scroll: NSScrollView, context: Context) {
-        guard let text = scroll.documentView as? NSTextView else { return }
+        guard let text = scroll.documentView as? MarkdownTextView else { return }
         let coordinator = context.coordinator
         coordinator.headings = content.headings
         coordinator.resolveLink = resolveLink
         coordinator.openTarget = openTarget
-        (text as? MarkdownTextView)?.onInspectDiagram = onInspectDiagram
+        coordinator.retryImages = retryImages
+        text.onInspectDiagram = onInspectDiagram
+        text.animatesImages = animatesImages
         if coordinator.content !== content.text {
+            let anchor: (characterIndex: Int, offsetY: CGFloat)? = {
+                guard coordinator.documentID == content.documentID,
+                      scroll.contentView.bounds.origin.y > 0.5,
+                      let layoutManager = text.layoutManager,
+                      let textContainer = text.textContainer,
+                      let storage = text.textStorage, storage.length > 0,
+                      layoutManager.numberOfGlyphs > 0 else { return nil }
+                let origin = text.textContainerOrigin
+                let point = NSPoint(x: 0, y: max(0, scroll.contentView.bounds.origin.y - origin.y))
+                let glyph = layoutManager.glyphIndex(for: point, in: textContainer)
+                guard glyph < layoutManager.numberOfGlyphs else { return nil }
+                let characterIndex = layoutManager.characterIndexForGlyph(at: glyph)
+                let lineRect = layoutManager.lineFragmentRect(forGlyphAt: glyph, effectiveRange: nil)
+                return (characterIndex, (lineRect.minY + origin.y) - scroll.contentView.bounds.origin.y)
+            }()
             (scroll as? MarkdownScrollView)?.minimumWidth = content.minimumWidth
             scroll.tile()
             coordinator.content = content.text
-            (text as? MarkdownTextView)?.hasPendingDiagrams = true
+            coordinator.documentID = content.documentID
+            text.hasPendingDiagrams = true
             text.textStorage?.setAttributedString(content.text)
+            if let anchor,
+               let layoutManager = text.layoutManager,
+               let textContainer = text.textContainer,
+               let storage = text.textStorage, storage.length > 0 {
+                layoutManager.ensureLayout(for: textContainer)
+                let clamped = min(anchor.characterIndex, storage.length - 1)
+                let glyph = layoutManager.glyphIndexForCharacter(at: clamped)
+                if glyph < layoutManager.numberOfGlyphs {
+                    let lineRect = layoutManager.lineFragmentRect(forGlyphAt: glyph, effectiveRange: nil)
+                    let lineTop = lineRect.minY + text.textContainerOrigin.y
+                    let maxY = max(0, text.frame.height - scroll.contentView.bounds.height)
+                    let targetY = min(maxY, max(0, lineTop - anchor.offsetY))
+                    scroll.contentView.scroll(to: NSPoint(x: scroll.contentView.bounds.origin.x, y: targetY))
+                    scroll.reflectScrolledClipView(scroll.contentView)
+                }
+            }
         }
         if let scrollToHeading, scrollToHeading.id != coordinator.scrollRequestID {
             coordinator.scrollRequestID = scrollToHeading.id

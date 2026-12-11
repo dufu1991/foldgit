@@ -42,6 +42,7 @@ enum PreferenceKey: String, CaseIterable {
     case repositoryWorktreeVisibility
     case codeFontSize
     case wrapLongLines
+    case loadRemoteMarkdownImages
     case checkForUpdatesAtLaunch
     case untrackedFilesExpanded
 }

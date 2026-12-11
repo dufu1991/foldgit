@@ -60,7 +60,7 @@ enum FileContentReader {
         return FileContentMetadata(info)
     }
 
-    static func read(_ url: URL, allowLarge: Bool) throws -> FileContentSnapshot {
+    static func read(_ url: URL, allowLarge: Bool, animatesImages: Bool = false) throws -> FileContentSnapshot {
         let initial = try inspect(url)
         guard initial.isRegularFile else {
             return FileContentSnapshot(metadata: initial, content: .unavailable(.notRegular))
@@ -109,7 +109,7 @@ enum FileContentReader {
         }
         let content: FileContentSnapshot.Content
         if isImage {
-            content = .image(try DiffImage.decode(data))
+            content = .image(try DiffImage.decode(data, animates: animatesImages))
         } else {
             content = try decode(data, plain: data.count > automaticLimit)
         }

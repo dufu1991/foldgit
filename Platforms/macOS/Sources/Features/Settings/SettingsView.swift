@@ -151,6 +151,7 @@ struct GeneralSettingsPane: View {
     @AppStorage(PreferenceKey.restoreSession.rawValue) private var restoreSession = true
     @AppStorage(PreferenceKey.checkForUpdatesAtLaunch.rawValue) private var checkForUpdatesAtLaunch = true
     @AppStorage(PreferenceKey.quitAfterLastWindow.rawValue) private var quitAfterLastWindow = false
+    @AppStorage(PreferenceKey.loadRemoteMarkdownImages.rawValue) private var loadRemoteImages = PreferenceDefaults.loadRemoteMarkdownImages
     @State private var loginStatus = SMAppService.mainApp.status
     @State private var changingLoginItem = false
     @State private var error: Error?
@@ -195,6 +196,14 @@ struct GeneralSettingsPane: View {
                     .accessibilityIdentifier("restoreSessionToggle")
                 Toggle("Quit When the Last Window Closes", isOn: $quitAfterLastWindow)
                     .accessibilityIdentifier("quitAfterLastWindowToggle")
+            }
+            Section {
+                Toggle("Load Remote Images", isOn: $loadRemoteImages)
+                    .accessibilityIdentifier("loadRemoteMarkdownImagesToggle")
+            } header: {
+                Text("Markdown Preview")
+            } footer: {
+                Text("Loading remote images contacts their hosting servers.")
             }
             Section("Updates") {
                 // Sparkle checks periodically, not only at launch; the stored key keeps its original name.

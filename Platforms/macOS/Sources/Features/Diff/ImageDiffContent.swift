@@ -37,6 +37,18 @@ extension EnvironmentValues {
     @Entry var diffFileRefreshID = 0
 }
 
+enum DiffImageError: LocalizedError {
+    case invalidImage, invalidSVG, tooLarge
+
+    var errorDescription: String? {
+        switch self {
+        case .invalidImage: String(localized: "The image could not be decoded.")
+        case .invalidSVG: String(localized: "The SVG could not be rendered.")
+        case .tooLarge: String(localized: "The image is too large to preview.")
+        }
+    }
+}
+
 /// CGImage is immutable and can safely cross the decoding task boundary.
 struct DiffImage: @unchecked Sendable {
     let image: CGImage
@@ -45,6 +57,7 @@ struct DiffImage: @unchecked Sendable {
     let byteCount: Int
     let format: String
     let svgData: Data?
+    var animation: RasterImageAnimation? = nil
 
     var isVector: Bool { svgData != nil }
 
@@ -81,30 +94,37 @@ struct DiffImage: @unchecked Sendable {
         return (width, height)
     }
 
-    private static func looksLikeSVG(_ data: Data) -> Bool {
-        let text: String?
-        if data.starts(with: [0xFF, 0xFE]) {
-            text = String(data: data.dropFirst(2), encoding: .utf16LittleEndian)
-        } else if data.starts(with: [0xFE, 0xFF]) {
-            text = String(data: data.dropFirst(2), encoding: .utf16BigEndian)
-        } else {
-            let bytes = data.starts(with: [0xEF, 0xBB, 0xBF]) ? data.dropFirst(3) : data[...]
-            text = String(data: bytes, encoding: .utf8)
+    private final class SVGRoot: NSObject, XMLParserDelegate {
+        var found = false
+
+        func parser(_ parser: XMLParser, didStartElement elementName: String, namespaceURI: String?,
+                    qualifiedName: String?, attributes: [String: String]) {
+            found = elementName == "svg" && (namespaceURI == nil || namespaceURI == "" || namespaceURI == "http://www.w3.org/2000/svg")
+            parser.abortParsing()
         }
-        return text?.range(of: "<svg", options: .caseInsensitive) != nil
     }
 
-    static func decode(_ data: Data) throws -> Self {
+    static func looksLikeSVG(_ data: Data) -> Bool {
+        let root = SVGRoot()
+        let parser = XMLParser(data: data)
+        parser.shouldProcessNamespaces = true
+        parser.externalEntityResolvingPolicy = .never
+        parser.delegate = root
+        _ = parser.parse()
+        return root.found
+    }
+
+    static func decode(_ data: Data, animates: Bool = false) throws -> Self {
         guard let source = CGImageSourceCreateWithData(data as CFData, nil),
               let identifier = CGImageSourceGetType(source),
               let properties = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any],
               let width = properties[kCGImagePropertyPixelWidth] as? Int,
               let height = properties[kCGImagePropertyPixelHeight] as? Int,
               width > 0, height > 0 else {
-            throw GitExecutionError(description: String(localized: "The image could not be decoded."))
+            throw DiffImageError.invalidImage
         }
         guard Double(width) * Double(height) <= 40_000_000 else {
-            throw GitExecutionError(description: String(localized: "The image is too large to preview."))
+            throw DiffImageError.tooLarge
         }
         let options: [CFString: Any] = [
             kCGImageSourceCreateThumbnailFromImageAlways: true,
@@ -113,33 +133,35 @@ struct DiffImage: @unchecked Sendable {
             kCGImageSourceShouldCacheImmediately: true,
         ]
         guard let image = CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary) else {
-            throw GitExecutionError(description: String(localized: "The image could not be decoded."))
+            throw DiffImageError.invalidImage
         }
         let orientation = properties[kCGImagePropertyOrientation] as? Int
         let swapsDimensions = orientation.map { (5...8).contains($0) } == true
         let type = UTType(identifier as String)
+        let animation = animates ? RasterImageAnimation(data: data, source: source, type: type) : nil
         return Self(image: image, pixelWidth: swapsDimensions ? height : width,
                     pixelHeight: swapsDimensions ? width : height, byteCount: data.count,
                     format: type?.preferredFilenameExtension?.uppercased() ?? (identifier as String),
-                    svgData: nil)
+                    svgData: nil, animation: animation)
     }
 
-    static func decodeSVG(_ data: Data) throws -> Self {
+    static func decodeSVG(_ data: Data, verifiedSVG: Bool = false) throws -> Self {
         guard !data.isEmpty else {
-            throw GitExecutionError(description: String(localized: "The SVG could not be rendered."))
+            throw DiffImageError.invalidSVG
         }
         guard data.count <= maxSVGBytes else {
-            throw GitExecutionError(description: String(localized: "The image is too large to preview."))
+            throw DiffImageError.tooLarge
         }
-        guard looksLikeSVG(data),
+        guard verifiedSVG || looksLikeSVG(data),
               let nsImage = NSImage(data: data),
               !nsImage.representations.isEmpty,
-              nsImage.size.width.isFinite, nsImage.size.height.isFinite,
-              nsImage.size.width > 0, nsImage.size.height > 0 else {
-            throw GitExecutionError(description: String(localized: "The SVG could not be rendered."))
+              nsImage.size.width > 0, nsImage.size.height > 0,
+              let width = Int(exactly: nsImage.size.width.rounded()),
+              let height = Int(exactly: nsImage.size.height.rounded()) else {
+            throw DiffImageError.invalidSVG
         }
-        let intrinsicWidth = max(1, Int(round(nsImage.size.width)))
-        let intrinsicHeight = max(1, Int(round(nsImage.size.height)))
+        let intrinsicWidth = max(1, width)
+        let intrinsicHeight = max(1, height)
         let raster = clampedSVGPixelSize(
             for: CGSize(width: Double(intrinsicWidth) * 2, height: Double(intrinsicHeight) * 2),
             maxEdge: maxInitialSVGRasterDimension
@@ -157,7 +179,7 @@ struct DiffImage: @unchecked Sendable {
 
     static func rasterizeSVG(_ data: Data, pixelWidth: Int, pixelHeight: Int) throws -> CGImage {
         guard looksLikeSVG(data), let nsImage = NSImage(data: data), !nsImage.representations.isEmpty else {
-            throw GitExecutionError(description: String(localized: "The SVG could not be rendered."))
+            throw DiffImageError.invalidSVG
         }
         return try rasterizeSVG(nsImage, pixelWidth: pixelWidth, pixelHeight: pixelHeight)
     }
@@ -176,11 +198,11 @@ struct DiffImage: @unchecked Sendable {
             bytesPerRow: 0,
             bitsPerPixel: 0
         ) else {
-            throw GitExecutionError(description: String(localized: "The SVG could not be rendered."))
+            throw DiffImageError.invalidSVG
         }
         rep.size = NSSize(width: clamped.width, height: clamped.height)
         guard let graphicsContext = NSGraphicsContext(bitmapImageRep: rep) else {
-            throw GitExecutionError(description: String(localized: "The SVG could not be rendered."))
+            throw DiffImageError.invalidSVG
         }
         NSGraphicsContext.saveGraphicsState()
         defer { NSGraphicsContext.restoreGraphicsState() }
@@ -193,7 +215,7 @@ struct DiffImage: @unchecked Sendable {
             fraction: 1
         )
         guard let cgImage = rep.cgImage else {
-            throw GitExecutionError(description: String(localized: "The SVG could not be rendered."))
+            throw DiffImageError.invalidSVG
         }
         return cgImage
     }

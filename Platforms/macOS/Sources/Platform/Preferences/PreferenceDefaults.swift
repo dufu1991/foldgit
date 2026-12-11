@@ -6,6 +6,7 @@ struct PreferenceDefaults {
     static let showWorktreeInformation = true
     static let showWorktreeStatus = true
     static let showRepositoryBranch = false
+    static let loadRemoteMarkdownImages = true
     static let repositoryWorktreeVisibility = try! JSONEncoder().encode(RepositoryWorktreePreferences())
     static let repositoryDisplayNames = try! JSONEncoder().encode(RepositoryDisplayNames())
     static let sidebarDates = try! JSONEncoder().encode(SidebarDates())

@@ -56,6 +56,7 @@
 		35D54B4B47E99BFCBFAD69CF /* CreateNewBranchSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2226C7248E2ED10A6DEB4629 /* CreateNewBranchSheet.swift */; };
 		382D5C9747BADF7A50EA9194 /* MacRepositoryDiscovery.swift in Sources */ = {isa = PBXBuildFile; fileRef = 72E942305BA5C07F75A9555A /* MacRepositoryDiscovery.swift */; };
 		388FD1019440216783C9C141 /* SectionHeader.swift in Sources */ = {isa = PBXBuildFile; fileRef = 17AD9E915A890943E3BD8663 /* SectionHeader.swift */; };
+		39DF792A88BE2751FDD435A0 /* MarkdownImageAnimation.swift in Sources */ = {isa = PBXBuildFile; fileRef = 86B130D104E897004750F506 /* MarkdownImageAnimation.swift */; };
 		39EB2F24AE71A4CD6D33F593 /* DiffLayoutPicker.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7545AA5BB2C8FA0660870FA7 /* DiffLayoutPicker.swift */; };
 		3B52C4DC0959EC593C525993 /* AppPreferences.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2DE3830E5C9AB51CEE4A618C /* AppPreferences.swift */; };
 		3C1A6C7A6317AA97C13901E5 /* StagingStoreTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7F1B709943D16AE1A179A49C /* StagingStoreTests.swift */; };
@@ -107,6 +108,7 @@
 		82EE7773DD010FB4E9012E16 /* CommitDetailStackView.swift in Sources */ = {isa = PBXBuildFile; fileRef = E59196DEA4A1734DFD962B24 /* CommitDetailStackView.swift */; };
 		8485D4ACC22F86B417BA2AB2 /* RepositoryNotifications.swift in Sources */ = {isa = PBXBuildFile; fileRef = C876C4B6703478422ECE9CF1 /* RepositoryNotifications.swift */; };
 		877DAB09428D0459CB3AC48D /* CommitMessageEditor.swift in Sources */ = {isa = PBXBuildFile; fileRef = 50E27C58BCEE29E196586C87 /* CommitMessageEditor.swift */; };
+		87DF2ED3D3973779F8F29CFE /* MarkdownRemoteImage.swift in Sources */ = {isa = PBXBuildFile; fileRef = 258A5505E11D97D9F6BAD506 /* MarkdownRemoteImage.swift */; };
 		89DE3E687AB8371D6B6DD9D4 /* SidebarOrganizationTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 98CE23B638595E3B8C5FDC69 /* SidebarOrganizationTests.swift */; };
 		8BBFCBAB4CD22A212602A369 /* FileDiffsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 20713A2D0040B3DB9B347C68 /* FileDiffsView.swift */; };
 		8E4A8ABB102C6712427FAFAA /* WorkspaceEntry+Presentation.swift in Sources */ = {isa = PBXBuildFile; fileRef = D641363138421DCD75B11D40 /* WorkspaceEntry+Presentation.swift */; };
@@ -240,6 +242,7 @@
 		2226C7248E2ED10A6DEB4629 /* CreateNewBranchSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CreateNewBranchSheet.swift; sourceTree = "<group>"; };
 		2240D6CF87FC1184FAF49C56 /* CommitDetailView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CommitDetailView.swift; sourceTree = "<group>"; };
 		23A6F0CF941A249530AF489B /* WorktreeCleanupModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WorktreeCleanupModel.swift; sourceTree = "<group>"; };
+		258A5505E11D97D9F6BAD506 /* MarkdownRemoteImage.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MarkdownRemoteImage.swift; sourceTree = "<group>"; };
 		26485A72355BD2E51194EDBA /* StashChangedContentView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StashChangedContentView.swift; sourceTree = "<group>"; };
 		29269FA751AD56645E59733D /* WorktreeStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WorktreeStore.swift; sourceTree = "<group>"; };
 		2A03C5ECBC9F884B6A14DF84 /* CommitLogView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CommitLogView.swift; sourceTree = "<group>"; };
@@ -306,6 +309,7 @@
 		81F401DD08297A1958B2CB5A /* TagsContentView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TagsContentView.swift; sourceTree = "<group>"; };
 		827EC12CC51358E3B81C0575 /* MermaidPreview.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MermaidPreview.swift; sourceTree = "<group>"; };
 		8686A5B19B4E58D5497B7116 /* LegacyPreferencesMigration.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LegacyPreferencesMigration.swift; sourceTree = "<group>"; };
+		86B130D104E897004750F506 /* MarkdownImageAnimation.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MarkdownImageAnimation.swift; sourceTree = "<group>"; };
 		86F755540723BAA8B9EFFD26 /* MermaidLightboxSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MermaidLightboxSheet.swift; sourceTree = "<group>"; };
 		87B1C42F319D126D2574F240 /* ReflogSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ReflogSheet.swift; sourceTree = "<group>"; };
 		891837FD51FCB39B8C0618CF /* OpenFileButton.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OpenFileButton.swift; sourceTree = "<group>"; };
@@ -457,7 +461,9 @@
 			children = (
 				6CD53C9579EEDFF939D2707C /* MarkdownDocument.swift */,
 				6D6B952BE1AA995D030BF0B4 /* MarkdownHTML.swift */,
+				86B130D104E897004750F506 /* MarkdownImageAnimation.swift */,
 				ADD0D170055A93D20AA4329F /* MarkdownPreview.swift */,
+				258A5505E11D97D9F6BAD506 /* MarkdownRemoteImage.swift */,
 				86F755540723BAA8B9EFFD26 /* MermaidLightboxSheet.swift */,
 				827EC12CC51358E3B81C0575 /* MermaidPreview.swift */,
 				78E15CDADC3E9A82C9883514 /* RevisionDocumentView.swift */,
@@ -1151,7 +1157,9 @@
 				382D5C9747BADF7A50EA9194 /* MacRepositoryDiscovery.swift in Sources */,
 				9C3FD9F7B1F25E37A5C4356E /* MarkdownDocument.swift in Sources */,
 				1EA83DED6DCFBC538DEDFBFD /* MarkdownHTML.swift in Sources */,
+				39DF792A88BE2751FDD435A0 /* MarkdownImageAnimation.swift in Sources */,
 				64A77564D37B20D33C62B315 /* MarkdownPreview.swift in Sources */,
+				87DF2ED3D3973779F8F29CFE /* MarkdownRemoteImage.swift in Sources */,
 				93731B2664F13F61F289715A /* MergeBranchMenuSheet.swift in Sources */,
 				C5912668B4DD58F4992C35BD /* MergeCommitContentView.swift in Sources */,
 				025DF68382A44FA83DF1B43F /* MergeResolutionView.swift in Sources */,

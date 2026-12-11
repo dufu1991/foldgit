@@ -38,6 +38,8 @@ enum SettingsReset {
                 Item(id: "login", title: String(localized: "Launch at Login"), value: on),
                 Item(id: "session", title: String(localized: "Restore Previous Repository and Window"), value: on, keys: [.restoreSession]),
                 Item(id: "quit", title: String(localized: "Quit When the Last Window Closes"), value: off, keys: [.quitAfterLastWindow]),
+                Item(id: "remoteImages", title: String(localized: "Load Remote Images"),
+                     value: PreferenceDefaults.loadRemoteMarkdownImages ? on : off, keys: [.loadRemoteMarkdownImages]),
                 Item(id: "updates", title: String(localized: "Automatically Check for Updates"), value: on, keys: [.checkForUpdatesAtLaunch]),
             ]),
             Group(tab: .workspace, items: [

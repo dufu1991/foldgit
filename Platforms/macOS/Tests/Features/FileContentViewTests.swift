@@ -320,18 +320,30 @@ struct FileContentViewTests {
         try #require(await waitForLayout(host) { ready(latest) })
         #expect(viewer()?.selectedRange() == selection)
 
-        func hoverFirstLine() throws -> NSButton? {
+        func hoverFirstLine() async throws -> NSButton? {
             let column = try #require(gutter())
-            let point = column.convert(NSPoint(x: 12, y: 15), to: nil)
-            let event = try #require(NSEvent.mouseEvent(with: .mouseMoved, location: point, modifierFlags: [],
-                                                       timestamp: 0, windowNumber: window.windowNumber,
-                                                       context: nil, eventNumber: 0, clickCount: 0, pressure: 0))
-            column.mouseMoved(with: event)
+            let text = try #require(viewer())
+            // The gutter builds its hit targets when drawn, after TextKit lays out the visible lines.
+            try #require(await waitForLayout(host) {
+                window.displayIfNeeded()
+                var position: NSPoint?
+                text.enumerateVisibleLines { number, frame, _ in
+                    guard number == 1 else { return }
+                    let row = column.convert(frame, from: text)
+                    position = column.convert(NSPoint(x: 12, y: row.midY), to: nil)
+                }
+                guard let position, let event = NSEvent.mouseEvent(with: .mouseMoved, location: position,
+                    modifierFlags: [], timestamp: 0, windowNumber: window.windowNumber, context: nil,
+                    eventNumber: 0, clickCount: 0, pressure: 0) else { return false }
+                column.display()
+                column.mouseMoved(with: event)
+                return text.isBlameHighlighted(1)
+            })
             return column.subviews.compactMap { $0 as? NSButton }.first { !$0.isHidden }
         }
 
         for expected in [second, first] {
-            let action = try #require(try hoverFirstLine())
+            let action = try #require(try await hoverFirstLine())
             window.displayIfNeeded()
             try saveBlameSnapshot(host, name: expected == second ? "trace-start" : "trace-prior", width: 900)
             action.performClick(nil)
@@ -341,7 +353,7 @@ struct FileContentViewTests {
             #expect(store.selectedPath == path)
             #expect(store.detailMode == .content)
         }
-        #expect(try hoverFirstLine() == nil)
+        #expect(try await hoverFirstLine() == nil)
         let rootStep = tab.blame.current?.id
         tabs.openFile("Other.swift", in: repo.url, using: .newTab)
         #expect(tabs.selected.blame.current == nil)

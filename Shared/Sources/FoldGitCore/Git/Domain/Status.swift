@@ -8,4 +8,9 @@ public struct Status: Hashable, Sendable {
 
     public var untrackedFiles: [String]
     public var unmergedFiles: [String]
+    public var hasStagedChanges = false
+    public var hasUnstagedChanges = false
+    public var isEmpty: Bool {
+        !hasStagedChanges && !hasUnstagedChanges && untrackedFiles.isEmpty && unmergedFiles.isEmpty
+    }
 }

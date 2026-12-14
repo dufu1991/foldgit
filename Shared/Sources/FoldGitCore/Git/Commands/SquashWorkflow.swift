@@ -147,6 +147,13 @@ public enum GitSquash {
     }
 
     public static func recover(in directory: URL) async throws {
+        // Opening a tab must not queue a writer behind an unrelated fetch.
+        // Recheck the marker under the exclusive lock before making any changes.
+        let pending = try await GitRuntime.read(at: directory, readOnly: true) { session in
+            let marker = try await recoveryURL(using: session)
+            return FileManager.default.fileExists(atPath: marker.path)
+        }
+        guard pending else { return }
         try await GitRuntime.read(at: directory) { try await recover(using: $0) }
     }
 

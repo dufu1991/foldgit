@@ -21,6 +21,8 @@ public struct GitRevisionHashes: RepositoryCommand {
 /// Pin each history query to the same fetched ref tips, including detached HEAD.
 public struct HistorySnapshot: Sendable {
     public let headHash: String?
+    public let branchName: String?
+    public let references: String
     public let tips: [String]
     public let outsideCurrentBranch: Set<String>
     public let incoming: [String]
@@ -70,7 +72,7 @@ public struct HistorySnapshot: Sendable {
         async let incoming = hashes(in: directory, revisions: incomingRevisions)
         async let outgoing = hashes(in: directory, revisions: outgoingRevisions)
         let (outsideHashes, incomingHashes, outgoingHashes) = try await (outside, incoming, outgoing)
-        return Self(headHash: headHash, tips: tips, outsideCurrentBranch: Set(outsideHashes),
+        return Self(headHash: headHash, branchName: branch, references: refsOutput.standardOutput, tips: tips, outsideCurrentBranch: Set(outsideHashes),
                     incoming: incomingHashes, incomingHashes: Set(incomingHashes), outgoing: Set(outgoingHashes))
     }
 

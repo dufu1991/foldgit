@@ -4,6 +4,49 @@ import Testing
 @testable import FoldGitCore
 
 struct FileHistoryTests {
+    @Test func localListingPassesFetchButWaitsForCheckout() async throws {
+        let queue = RepositoryCommandQueue()
+        for access in [RepositoryCommandQueue.Access.fetch, .write] {
+            let allowed = try await queue.execute(at: nil, access: access) {
+                try await withThrowingTaskGroup(of: Bool.self) { group in
+                    group.addTask { try await queue.execute(at: nil, access: .listing) { true } }
+                    group.addTask {
+                        try await Task.sleep(for: .milliseconds(500))
+                        return false
+                    }
+                    defer { group.cancelAll() }
+                    return try await group.next()!
+                }
+            }
+            #expect(allowed == (access == .fetch))
+        }
+    }
+
+    @Test func fileIndexRevalidatesPathsAndPreservesUnchangedNodes() async throws {
+        let repository = try await TestRepository.create()
+        defer { repository.remove() }
+        let index = RepositoryFileIndex()
+        let initial = try await index.read(in: repository.url)
+        try repository.write("example.swift", "changed")
+        let edited = try await index.read(in: repository.url, afterChange: true)
+        #expect(initial.files === edited.files)
+        try repository.write("new/child.txt", "new")
+        let added = try await index.read(in: repository.url, afterChange: true)
+        #expect(added.files.children["new"] == ["new/child.txt"])
+        #expect(added.files.subdirectories[""] == ["new"])
+        try FileManager.default.removeItem(at: repository.url.appendingPathComponent("new/child.txt"))
+        let removed = try await index.read(in: repository.url, afterChange: true)
+        #expect(removed.files.paths == initial.files.paths)
+        #expect(await index.preview(in: repository.url)?.files === removed.files)
+    }
+
+    @Test func fileListingMergesSortedRunsAndDeduplicatesPaths() {
+        let query = GitRepositoryFiles(directory: URL(fileURLWithPath: "/tmp"))
+        let output = "a\0b\0中文.txt\0a\0a\0b\0folder/a\nb\0"
+        #expect(query.parse(for: output) == ["a", "b", "folder/a\nb", "中文.txt"])
+        #expect(query.parse(for: "").isEmpty)
+    }
+
     @Test func repositoryFilesIncludeCleanAndUntrackedFilesAndRespectIgnores() async throws {
         let repository = try await TestRepository.create()
         defer { repository.remove() }

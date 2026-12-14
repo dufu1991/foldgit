@@ -9,7 +9,16 @@ public struct GitRepositoryFiles: RepositoryCommand {
         ["git", "ls-files", "-z", "--cached", "--others", "--exclude-standard", "--deduplicate"]
     }
     public func parse(for output: String) -> [String] {
-        Array(Set(output.split(separator: "\0").map(String.init))).sorted()
+        // Git emits mostly sorted runs. Preserve them for Swift's adaptive sort.
+        var paths = output.utf8.split(separator: 0).map { String(decoding: $0, as: UTF8.self) }
+        paths.sort()
+        var end = 0
+        for i in paths.indices where end == 0 || paths[i] != paths[end - 1] {
+            if end != i { paths[end] = paths[i] }
+            end += 1
+        }
+        paths.removeLast(paths.count - end)
+        return paths
     }
 }
 

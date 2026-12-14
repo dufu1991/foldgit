@@ -78,24 +78,28 @@ public struct GitStatus: RepositoryCommand {
 
     public func parse(for output: String) throws -> Status {
         let records = output.components(separatedBy: "\0")
-        var untracked: [String] = []
-        var conflicts: [String] = []
+        var status = Status(untrackedFiles: [], unmergedFiles: [])
         var index = 0
         while index < records.count {
             let record = records[index]
             if record.hasPrefix("? ") {
-                untracked.append(String(record.dropFirst(2)))
+                status.untrackedFiles.append(String(record.dropFirst(2)))
             } else if record.hasPrefix("u ") {
                 let fields = record.split(separator: " ", maxSplits: 10, omittingEmptySubsequences: false)
                 guard fields.count == 11 else { throw GitExecutionError(description: "Invalid unmerged status from Git.") }
-                conflicts.append(String(fields[10]))
-            } else if record.hasPrefix("2 ") {
-                // A rename has a second NUL-delimited pathname, which is not a status record.
-                index += 1
+                status.unmergedFiles.append(String(fields[10]))
+                status.hasStagedChanges = true
+            } else if record.hasPrefix("1 ") || record.hasPrefix("2 ") {
+                let xy = record.utf8.dropFirst(2).prefix(2)
+                guard xy.count == 2 else { throw GitExecutionError(description: "Invalid file status from Git.") }
+                if xy.first != UInt8(ascii: ".") { status.hasStagedChanges = true }
+                if xy.last != UInt8(ascii: ".") { status.hasUnstagedChanges = true }
+                // The second pathname of a rename is not a status record.
+                if record.hasPrefix("2 ") { index += 1 }
             }
             index += 1
         }
-        return Status(untrackedFiles: untracked, unmergedFiles: conflicts)
+        return status
     }
 }
 

@@ -38,47 +38,61 @@ private struct BinaryCommandOutput: Sendable {
     }
 }
 
-/// Each repository gets a read/write queue. Read-only commands run together; any other command waits for
-/// exclusive access, so app writes never interleave with a snapshot. Unrelated repositories run concurrently.
-private actor RepositoryCommandQueue {
+/// A fetch may coexist only with the local file listing. Other readers can depend
+/// on remote refs, and writes such as checkout still require exclusive access.
+actor RepositoryCommandQueue {
     static let shared = RepositoryCommandQueue()
+
+    enum Access { case read, listing, fetch, write }
 
     private struct Waiter {
         let id: UUID
-        let isReadOnly: Bool
+        let access: Access
         let continuation: CheckedContinuation<Void, any Error>
     }
 
     private struct Lane {
         var readers = 0
-        var writing = false
+        var listings = 0
+        var writer: Access?
         var waiting: [Waiter] = []
-        var isIdle: Bool { readers == 0 && !writing && waiting.isEmpty }
+        var isIdle: Bool { readers == 0 && listings == 0 && writer == nil && waiting.isEmpty }
+
+        mutating func start(_ access: Access) -> Bool {
+            switch access {
+            case .listing where writer != .write: listings += 1
+            case .read where writer == nil: readers += 1
+            case .fetch where writer == nil && readers == 0: writer = .fetch
+            case .write where writer == nil && readers == 0 && listings == 0: writer = .write
+            default: return false
+            }
+            return true
+        }
     }
 
     private var lanes: [String: Lane] = [:]
 
-    func execute<Value: Sendable>(at directory: URL?, readOnly: Bool,
+    func execute<Value: Sendable>(at directory: URL?, access: Access,
                                   operation: @Sendable () async throws -> Value) async throws -> Value {
         let key = directory.map(RepositoryLocation.key) ?? "global"
-        try await acquire(key, readOnly: readOnly)
-        defer { release(key, readOnly: readOnly) }
+        try await acquire(key, access: access)
+        defer { release(key, access: access) }
         try Task.checkCancellation()
         return try await operation()
     }
 
-    private func acquire(_ key: String, readOnly: Bool) async throws {
+    private func acquire(_ key: String, access: Access) async throws {
         var lane = lanes[key, default: Lane()]
         // Waiters keep their order, so a queued write is not starved by later reads.
-        if lane.waiting.isEmpty && !lane.writing && (readOnly || lane.readers == 0) {
-            if readOnly { lane.readers += 1 } else { lane.writing = true }
+        let duringFetch = access == .listing && lane.writer == .fetch && !lane.waiting.contains { $0.access == .write }
+        if (lane.waiting.isEmpty || duringFetch) && lane.start(access) {
             lanes[key] = lane
             return
         }
         let id = UUID()
         try await withTaskCancellationHandler {
             try await withCheckedThrowingContinuation(isolation: self) { (continuation: CheckedContinuation<Void, any Error>) in
-                enqueue(Waiter(id: id, isReadOnly: readOnly, continuation: continuation), key: key)
+                enqueue(Waiter(id: id, access: access, continuation: continuation), key: key)
             }
         } onCancel: {
             Task { await self.cancel(id, key: key) }
@@ -90,9 +104,13 @@ private actor RepositoryCommandQueue {
         lanes[key, default: Lane()].waiting.append(waiter)
     }
 
-    private func release(_ key: String, readOnly: Bool) {
+    private func release(_ key: String, access: Access) {
         guard var lane = lanes[key] else { return }
-        if readOnly { lane.readers -= 1 } else { lane.writing = false }
+        switch access {
+        case .read: lane.readers -= 1
+        case .listing: lane.listings -= 1
+        case .fetch, .write: lane.writer = nil
+        }
         grant(&lane)
         lanes[key] = lane.isIdle ? nil : lane
     }
@@ -105,10 +123,15 @@ private actor RepositoryCommandQueue {
     }
 
     private func grant(_ lane: inout Lane) {
-        while let next = lane.waiting.first, !lane.writing, next.isReadOnly || lane.readers == 0 {
-            lane.waiting.removeFirst()
-            if next.isReadOnly { lane.readers += 1 } else { lane.writing = true }
-            next.continuation.resume()
+        while let next = lane.waiting.first, lane.start(next.access) {
+            lane.waiting.removeFirst().continuation.resume()
+        }
+        if lane.writer == .fetch {
+            let prefix = lane.waiting.prefix { $0.access != .write }
+            for index in prefix.indices.reversed() where prefix[index].access == .listing {
+                lane.listings += 1
+                lane.waiting.remove(at: index).continuation.resume()
+            }
         }
     }
 }
@@ -133,8 +156,23 @@ public enum GitRuntime: Sendable {
     /// Runs several commands in one queue slot. Pass `readOnly` only when every command in it reads.
     public static func read<Value: Sendable>(at directory: URL, readOnly: Bool = false,
                                              operation: @Sendable (Session) async throws -> Value) async throws -> Value {
-        try await RepositoryCommandQueue.shared.execute(at: directory, readOnly: readOnly) {
+        try await RepositoryCommandQueue.shared.execute(at: directory, access: readOnly ? .read : .write) {
             try await operation(Session(directory: directory))
+        }
+    }
+
+    public static func run(_ command: GitFetch) async throws {
+        try await RepositoryCommandQueue.shared.execute(at: command.directory, access: .fetch) {
+            try await Session(directory: command.directory).run(command)
+        }
+    }
+
+    static func fileListing(in directory: URL) async throws -> ([String], String) {
+        try await RepositoryCommandQueue.shared.execute(at: directory, access: .listing) {
+            let session = Session(directory: directory)
+            async let paths = session.run(GitRepositoryFiles(directory: directory))
+            async let head = session.run(GitHeadRevision(directory: directory))
+            return try await (paths, head)
         }
     }
 
@@ -155,7 +193,7 @@ public enum GitRuntime: Sendable {
     public static func run(arguments: [String], currentDirectoryURL: URL?, inputs: [String] = [], environment: [String: String] = [:],
                            readOnly: Bool = false, acceptedExitCodes: Set<Int> = [0],
                            timeout: Duration = .seconds(180)) async throws -> CommandOutput {
-        try await RepositoryCommandQueue.shared.execute(at: currentDirectoryURL, readOnly: readOnly) {
+        try await RepositoryCommandQueue.shared.execute(at: currentDirectoryURL, access: readOnly ? .read : .write) {
             try await collect(arguments: arguments, directory: currentDirectoryURL, inputs: inputs, environment: environment,
                               readOnly: readOnly, acceptedExitCodes: acceptedExitCodes, timeout: timeout).textOutput()
         }
@@ -164,7 +202,7 @@ public enum GitRuntime: Sendable {
     /// Collect bytes without a UTF-8 conversion, preserving image and other blob contents.
     public static func runData(arguments: [String], currentDirectoryURL: URL?, timeout: Duration = .seconds(180),
                                maximumBytes: Int = outputLimit) async throws -> Data {
-        try await RepositoryCommandQueue.shared.execute(at: currentDirectoryURL, readOnly: true) {
+        try await RepositoryCommandQueue.shared.execute(at: currentDirectoryURL, access: .read) {
             try await collect(arguments: arguments, directory: currentDirectoryURL, inputs: [], environment: [:], readOnly: true, timeout: timeout, binaryOutput: true,
                               maximumBytes: min(maximumBytes, outputLimit)).standardOutput
         }

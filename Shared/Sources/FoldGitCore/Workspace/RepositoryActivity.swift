@@ -23,14 +23,11 @@ public actor RepositoryActivity {
         if let cached = cache[directory], Date.now.timeIntervalSince(cached.scanned) < 60 {
             return cached.modified
         }
-        let output = try await GitRuntime.run(
-            arguments: ["git", "ls-files", "-z", "--cached", "--others", "--exclude-standard"],
-            currentDirectoryURL: directory, readOnly: true
-        )
+        let paths = try await RepositoryFileIndex.shared.read(in: directory).files.paths
         var latest: Date?
-        for (offset, path) in output.standardOutput.split(separator: "\0").enumerated() {
+        for (offset, path) in paths.enumerated() {
             if offset.isMultiple(of: 256) { try Task.checkCancellation() }
-            let file = directory.appendingPathComponent(String(path))
+            let file = directory.appendingPathComponent(path)
             // One stat per file; a missing tracked file uses its parent directory's removal time.
             let date = (try? file.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate)
                 ?? (try? file.deletingLastPathComponent().resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate)

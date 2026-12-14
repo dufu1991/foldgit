@@ -76,6 +76,8 @@ class WebsiteBuildTests(unittest.TestCase):
                 self.assertTrue((output / url).is_file(), url)
             for language in ("zh", "en"):
                 for scheme in ("light", "dark"):
+                    with Image.open(output / f"assets/wallpapers/landscape-{scheme}-960.webp") as image:
+                        self.assertEqual(image.width, 960)
                     for view in ("main", "commit", "directory"):
                         name = f"{view}-{language}-{scheme}"
                         master = output / f"assets/screenshots/{name}@2x.webp"
@@ -83,6 +85,10 @@ class WebsiteBuildTests(unittest.TestCase):
                         self.assertEqual(master.read_bytes(), original.read_bytes())
                         with Image.open(output / f"assets/screenshots/{name}.webp") as image:
                             self.assertEqual(image.size, (1920, 988))
+                        if view != "main":
+                            for width, height in ((960, 494), (1280, 659)):
+                                with Image.open(output / f"assets/screenshots/{name}-{width}.webp") as image:
+                                    self.assertEqual(image.size, (width, height))
             for suffix in ("", "-dark"):
                 for name, dimensions in ((f"favicon{suffix}.png", (180, 180)),
                                          (f"icon{suffix}.webp", (512, 512))):

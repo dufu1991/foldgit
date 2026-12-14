@@ -8,8 +8,8 @@
 <h1 align="center">FoldGit</h1>
 
 <p align="center">
-  <strong>Let AI write. You keep it right.</strong><br>
-  Every diff in view, the full source and docs too.<br>
+  <strong>AI writes. You review.</strong><br>
+  Review Git diffs, trace a line of code, and read the project docs in one window.<br>
   Open source · Native Git client · Code and docs reader
 </p>
 
@@ -17,40 +17,43 @@
   <a href="https://foldgit.com">Website</a> · <a href="https://foldgit.com/manual">User guide</a> · <a href="README.zh-CN.md">简体中文</a>
 </p>
 
-**Git View**
+**Git View · Review a commit side by side**
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="website/assets/screenshots/commit-en-dark@2x.webp">
-  <img src="website/assets/screenshots/commit-en-light@2x.webp" alt="FoldGit 0.7.0 Git View with repository groups, a commit graph, and a side-by-side Swift diff">
+  <img src="website/assets/screenshots/commit-en-light@2x.webp" alt="Git View with working tree and commit tabs, a commit graph and a side-by-side diff of Badge.swift">
 </picture>
 
 **Source View · Markdown preview**
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="website/assets/screenshots/directory-en-dark@2x.webp">
-  <img src="website/assets/screenshots/directory-en-light@2x.webp" alt="FoldGit 0.7.0 Source View with a file tree and a Markdown release guide containing a Mermaid flowchart">
+  <img src="website/assets/screenshots/directory-en-light@2x.webp" alt="Source View with two Swift files and a Markdown release guide open in tabs, showing a Mermaid flowchart">
 </picture>
 
 ## Why FoldGit
 
-More and more code is written by AI agents. You no longer write every line, and reviewing changes rarely needs an IDE anymore. Production code still deserves a human look: which files changed, which lines moved, whether anything went out of bounds. To understand the context, you still read the full source and the project docs.
+An AI agent can change dozens of files in one pass. During review, I want to see what changed, follow a line back to the commit that introduced it, and check the README for the intended behavior. FoldGit keeps those steps in one window.
 
-FoldGit is a small, quiet window for exactly that. It keeps all your repositories at hand, shows changes clearly, and follows the look and feel of macOS. Existing Git clients rarely manage to be beautiful, simple and lightweight at once, and similar projects had drifted too far in interaction and internals to adjust from within, so FoldGit started fresh.
+Take the badge in the Git View screenshot. Does adding an icon change what VoiceOver reads aloud? Compare both sides of `Badge.swift` in Git View, open the full implementation in Source View, then return to the commit to finish reviewing it.
 
 ## Features
 
-- **Fold repositories, not folders.** Every repository stays in the sidebar. Import a folder and its repositories become a group, or create groups that gather repositories from anywhere. Groups never move anything on disk. Inactive repositories fold one level deeper.
-- **Worktrees, first-class.** Enable linked worktrees per repository to see branch names and live status in the sidebar. Create, move, lock, remove and prune them, or use *Finish Worktree* to merge and clean up. On macOS, resolve conflicts one block at a time in the inline resolver.
-- **Review and commit on macOS.** Unified and side-by-side diffs adapt to the window width. Filter a diff, ignore whitespace, and mark files as reviewed. With commit operations enabled, stage or unstage files, hunks, or individual lines.
-- **Git View and Source View on macOS.** New workspaces start in Git View by default. From a diff, jump to the full source file, or browse files in a tree. Open files in tabs, see the commit behind each line with Git Blame, and copy file and line references.
-- **Markdown and Mermaid on macOS.** Jump to headings from the outline and double-click a Mermaid diagram to zoom. Choose *Preview This Version* in a commit diff to see a historical document.
-- **Branches, tags and comparison.** Switch, merge, rename and delete branches, manage tags, and compare any two branches or tags.
-- **Native menus and shortcuts.** Open recent repositories, run repository and commit actions, navigate to HEAD, and control diff views from the menu bar. Find the shortcut reference under Help.
-- **Find files, content, and commands on macOS.** Use the command palette, quickly open a file by name, or search the contents of tracked files. History search filters by author, email, or message.
-- **Recover and inspect changes.** Create a branch from a reflog entry on macOS. On macOS and Windows, preview SVG diffs with zoom and a choice of background.
-- **Sidebar that scales.** Filter by folder, repository or custom display name. Sort by name, recently opened, modified or added, or keep a manual order.
-- **Everyday extras.** Push and pull, stash, Auto Fetch (download only, never merge), *Open in* your editor or terminal, light and dark appearances, and eight interface languages.
-- **Native and small.** Written in SwiftUI and AppKit, no Electron. The installer stays small.
+### Review and read on macOS
+
+- **Review diffs.** Filter a commit by filename or content, ignore whitespace and mark files as reviewed. Unified and side-by-side diffs adapt to the window width and highlight syntax across languages.
+- **Switch views.** Git View is the default and can be changed in Settings. Each view remembers its selected tab. Press `⌘T` to add a tab in Git View or bring up Quick Open File in Source View.
+- **Trace a line.** Right-click and choose *Show Changes to This Line* to compare revisions. Use *Blame* to see authors and commits line by line, or jump from *File History* to the full commit. Copy a file path with its line number to share the location.
+- **Find files and commands.** Press `⌘P` and enter `Badge.swift:12` to jump to line 12. Use `⌥⇧⌘F` to search tracked files and `⌘K` for the command palette.
+- **Read Markdown.** Jump between headings with the outline and double-click Mermaid diagrams to zoom. Previews support HTTPS images, badges and animations. Choose *Preview This Version* to read a past document with the images from that commit.
+- **Commit when ready.** Commit operations are disabled by default on new installations. Enable them to stage or unstage files, hunks or selected lines and resolve conflicts block by block. Recover a commit by creating a branch from its reflog entry.
+
+### Manage repositories and worktrees
+
+- **Group repositories.** Import a folder as a group or combine repositories from different locations without moving them on disk. Fold away inactive repositories. On macOS, reorder items manually and undo moves.
+- **Worktrees.** See branches and status in the sidebar. Create, move, lock and clean up worktrees, or use *Finish Worktree* to merge into a target branch.
+- **Everyday Git.** Manage and compare branches and tags, push, pull, stash or fetch automatically. Open a repository in an editor or terminal. Choose from eight interface languages and light or dark appearance.
+- **Image diffs.** On macOS and Windows, preview SVGs, zoom in and change the background to inspect transparent areas.
 
 ## Install
 

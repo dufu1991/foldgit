@@ -4,21 +4,21 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>FoldGit 使用手册</title>
-  <meta name="description" content="FoldGit 使用手册：安装、仓库整理、差异审查、暂存与提交、分支同步、工作树、Git 命令日志与操作失败排查。">
+  <meta name="description" content="了解如何安装 FoldGit、审查差异、追溯代码、预览文档、管理工作树和排查 Git 错误。">
   <link rel="canonical" href="https://foldgit.com/manual">
   <meta property="og:type" content="website">
   <meta property="og:site_name" content="FoldGit">
   <meta property="og:url" content="https://foldgit.com/manual">
   <meta property="og:title" content="FoldGit User Guide">
-  <meta property="og:description" content="Install FoldGit, review and commit changes, sync branches, manage worktrees, and troubleshoot failures with Git command logs.">
-  <meta property="og:image" content="https://foldgit.com/assets/og.png?v=20261209-1">
+  <meta property="og:description" content="Install FoldGit, review diffs, trace code changes, preview documents, manage worktrees and troubleshoot Git errors.">
+  <meta property="og:image" content="https://foldgit.com/assets/og.png?v=20261214-1">
   <meta property="og:image:width" content="1200">
   <meta property="og:image:height" content="630">
   <meta property="og:image:alt" content="FoldGit on macOS showing a Swift diff in Git View and a Markdown guide with a Mermaid diagram in Source View.">
   <meta name="twitter:card" content="summary_large_image">
   <meta name="twitter:title" content="FoldGit User Guide">
-  <meta name="twitter:description" content="Install FoldGit, review and commit changes, sync branches, manage worktrees, and troubleshoot failures with Git command logs.">
-  <meta name="twitter:image" content="https://foldgit.com/assets/og.png?v=20261209-1">
+  <meta name="twitter:description" content="Install FoldGit, review diffs, trace code changes, preview documents, manage worktrees and troubleshoot Git errors.">
+  <meta name="twitter:image" content="https://foldgit.com/assets/og.png?v=20261214-1">
   <meta name="twitter:image:alt" content="FoldGit on macOS showing a Swift diff in Git View and a Markdown guide with a Mermaid diagram in Source View.">
   <meta name="color-scheme" content="light dark">
   <link rel="icon" href="assets/favicon.png" media="(prefers-color-scheme: light)">
@@ -40,15 +40,15 @@
     window.FOLDGIT_I18N = {
       zh: {
         "meta.title": "FoldGit 使用手册",
-        "meta.description": "FoldGit 使用手册：安装、仓库整理、差异审查、暂存与提交、分支同步、工作树、Git 命令日志与操作失败排查。"
+        "meta.description": "了解如何安装 FoldGit、审查差异、追溯代码、预览文档、管理工作树和排查 Git 错误。"
       },
       en: {
         "meta.title": "FoldGit User Guide",
-        "meta.description": "The FoldGit user guide: installation, repository organization, diffs, staging and commits, branch sync, worktrees, Git command logs and troubleshooting."
+        "meta.description": "Install FoldGit, review diffs, trace code changes, preview documents, manage worktrees and troubleshoot Git errors."
       }
     };
   </script>
-  <link rel="stylesheet" href="styles.css?v=69">
+  <link rel="stylesheet" href="styles.css?v=76">
 </head>
 <body class="manual-page">
   <div class="backdrop" aria-hidden="true">
@@ -77,7 +77,7 @@
   <header class="nav-wrap">
     <nav class="nav frosted-card" data-glass-card aria-label="Primary">
       <a class="brand" href="index.html" aria-label="FoldGit">
-        <img class="brand-icon" src="assets/icon.webp" data-app-icon alt="" width="28" height="28">
+        <span class="brand-icon" aria-hidden="true"></span>
       </a>
       <div class="nav-links">
         <a href="manual.html" aria-current="page"><span class="show-zh">手册</span><span class="show-en">Guide</span></a>
@@ -105,8 +105,8 @@
       <p class="kicker"><span class="show-zh">使用手册</span><span class="show-en">User Guide</span></p>
       <h1 class="manual-title"><span class="show-zh">从仓库整理到代码提交</span><span class="show-en">From repositories to reviewed commits</span></h1>
       <p class="lede">
-        <span class="show-zh">按日常工作流程介绍操作与设置。下文操作及截图以 macOS 版为准，Windows 安装见对应章节。</span>
-        <span class="show-en">A guide to everyday workflows and settings in the macOS app. Windows installation is covered separately. Button names follow the English interface.</span>
+        <span class="show-zh">本手册介绍 macOS 版的日常操作与设置。Windows 安装见对应章节。</span>
+        <span class="show-en">This guide covers everyday workflows and settings on macOS. Windows installation is covered separately.</span>
       </p>
     </header>
 
@@ -369,7 +369,7 @@ brew upgrade --cask dufu1991/tap/foldgit</code></pre>
               <li><b>查看一个目录或文件</b>：点击目录行展开或收起子项；点击文件名展开或收起该文件的差异。收起目录会保留其中各文件的差异展开状态。</li>
               <li><b>批量操作</b>：「展开目录／折叠目录」控制文件夹结构；「展开差异／折叠差异」控制代码内容，两组操作互不联动。「展开差异」不会自动打开已折叠的目录。</li>
               <li><b>快捷键与菜单</b>：<kbd>⌥</kbd><kbd>→</kbd> 展开差异，<kbd>⌥</kbd><kbd>←</kbd> 折叠差异。菜单栏「显示」中也提供这些操作；目录展开选项在目录树模式下出现。</li>
-              <li><b>打开文件</b>：文件行右侧的 <b>↗</b> 用系统默认应用打开当前工作目录中的文件。</li>
+              <li><b>打开文件</b>：点击文件行右侧的「查看工作区文件」，在源码视角阅读磁盘上的当前版本。点击 <b>↗</b> 可用系统默认应用打开。</li>
             </ul>
           </div>
           <div class="show-en">
@@ -378,7 +378,7 @@ brew upgrade --cask dufu1991/tap/foldgit</code></pre>
               <li><b>Inspect a folder or file</b> — click a folder row to show or hide its children, or a filename to expand or collapse its diff. Collapsing a folder preserves the expansion state of its file diffs.</li>
               <li><b>Bulk controls</b> — Expand Directories and Collapse Directories control the folder structure; Expand Diffs and Collapse Diffs control code content independently. Expand Diffs does not open collapsed folders.</li>
               <li><b>Shortcuts and menus</b> — <kbd>⌥</kbd><kbd>→</kbd> expands diffs and <kbd>⌥</kbd><kbd>←</kbd> collapses them. The View menu offers the same actions; directory controls appear in Directory Tree mode.</li>
-              <li><b>Open a file</b> — the <b>↗</b> on a file row opens the file from the current working directory in its default application.</li>
+              <li><b>Open a file</b> — choose View Working Tree File on a file row to read the current version in Source View. Click <b>↗</b> to open it in its default application.</li>
             </ul>
           </div>
           <h3><span class="show-zh">选择差异布局</span><span class="show-en">Choose a diff layout</span></h3>
@@ -398,20 +398,20 @@ brew upgrade --cask dufu1991/tap/foldgit</code></pre>
           <p class="show-zh">SVG 差异可切换「源码」和「预览」。在预览中可放大图像，或更换背景以检查透明区域。</p>
           <p class="show-en">Switch between Source Code and Preview when reviewing an SVG diff. Zoom in or change the preview background to inspect transparent areas.</p>
           <figure class="manual-shot show-zh">
-            <a class="manual-shot-light screenshot-wallpaper" href="assets/screenshots/main-zh-light@2x.webp?v=20261209-1" target="_blank" rel="noopener noreferrer">
-              <img src="assets/screenshots/main-zh-light.webp?v=20261209-1" srcset="assets/screenshots/main-zh-light.webp?v=20261209-1 1x, assets/screenshots/main-zh-light@2x.webp?v=20261209-1 2x" width="1920" height="988" alt="FoldGit 的只读工作区，展示文件树和展开的并排差异" loading="lazy" decoding="async">
+            <a class="manual-shot-light screenshot-wallpaper" href="assets/screenshots/main-zh-light@2x.webp?v=20261214-1" target="_blank" rel="noopener noreferrer">
+              <img src="assets/screenshots/main-zh-light.webp?v=20261214-1" srcset="assets/screenshots/main-zh-light.webp?v=20261214-1 1x, assets/screenshots/main-zh-light@2x.webp?v=20261214-1 2x" width="1920" height="988" alt="FoldGit 的只读工作区，展示文件树和展开的并排差异" loading="lazy" decoding="async">
             </a>
-            <a class="manual-shot-dark screenshot-wallpaper" href="assets/screenshots/main-zh-dark@2x.webp?v=20261209-1" target="_blank" rel="noopener noreferrer">
-              <img src="assets/screenshots/main-zh-dark.webp?v=20261209-1" srcset="assets/screenshots/main-zh-dark.webp?v=20261209-1 1x, assets/screenshots/main-zh-dark@2x.webp?v=20261209-1 2x" width="1920" height="988" alt="FoldGit 的只读工作区，展示文件树和展开的并排差异" loading="lazy" decoding="async">
+            <a class="manual-shot-dark screenshot-wallpaper" href="assets/screenshots/main-zh-dark@2x.webp?v=20261214-1" target="_blank" rel="noopener noreferrer">
+              <img src="assets/screenshots/main-zh-dark.webp?v=20261214-1" srcset="assets/screenshots/main-zh-dark.webp?v=20261214-1 1x, assets/screenshots/main-zh-dark@2x.webp?v=20261214-1 2x" width="1920" height="988" alt="FoldGit 的只读工作区，展示文件树和展开的并排差异" loading="lazy" decoding="async">
             </a>
             <figcaption>在全新安装的默认设置下，可查看演示仓库的未提交改动和并排差异。点击图片查看大图。</figcaption>
           </figure>
           <figure class="manual-shot show-en">
-            <a class="manual-shot-light screenshot-wallpaper" href="assets/screenshots/main-en-light@2x.webp?v=20261209-1" target="_blank" rel="noopener noreferrer">
-              <img src="assets/screenshots/main-en-light.webp?v=20261209-1" srcset="assets/screenshots/main-en-light.webp?v=20261209-1 1x, assets/screenshots/main-en-light@2x.webp?v=20261209-1 2x" width="1920" height="988" alt="FoldGit’s read-only working tree with a file tree and an expanded side-by-side diff" loading="lazy" decoding="async">
+            <a class="manual-shot-light screenshot-wallpaper" href="assets/screenshots/main-en-light@2x.webp?v=20261214-1" target="_blank" rel="noopener noreferrer">
+              <img src="assets/screenshots/main-en-light.webp?v=20261214-1" srcset="assets/screenshots/main-en-light.webp?v=20261214-1 1x, assets/screenshots/main-en-light@2x.webp?v=20261214-1 2x" width="1920" height="988" alt="FoldGit’s read-only working tree with a file tree and an expanded side-by-side diff" loading="lazy" decoding="async">
             </a>
-            <a class="manual-shot-dark screenshot-wallpaper" href="assets/screenshots/main-en-dark@2x.webp?v=20261209-1" target="_blank" rel="noopener noreferrer">
-              <img src="assets/screenshots/main-en-dark.webp?v=20261209-1" srcset="assets/screenshots/main-en-dark.webp?v=20261209-1 1x, assets/screenshots/main-en-dark@2x.webp?v=20261209-1 2x" width="1920" height="988" alt="FoldGit’s read-only working tree with a file tree and an expanded side-by-side diff" loading="lazy" decoding="async">
+            <a class="manual-shot-dark screenshot-wallpaper" href="assets/screenshots/main-en-dark@2x.webp?v=20261214-1" target="_blank" rel="noopener noreferrer">
+              <img src="assets/screenshots/main-en-dark.webp?v=20261214-1" srcset="assets/screenshots/main-en-dark.webp?v=20261214-1 1x, assets/screenshots/main-en-dark@2x.webp?v=20261214-1 2x" width="1920" height="988" alt="FoldGit’s read-only working tree with a file tree and an expanded side-by-side diff" loading="lazy" decoding="async">
             </a>
             <figcaption>Uncommitted changes and a side-by-side diff in a demo repository, using the settings of a new installation. Click the image to view it at full size.</figcaption>
           </figure>
@@ -551,18 +551,20 @@ brew upgrade --cask dufu1991/tap/foldgit</code></pre>
         <section class="m-section frosted-card" id="browse" data-reveal>
           <h2><span class="show-zh">源码视角与完整文件</span><span class="show-en">Source View and full files</span></h2>
           <div class="show-zh">
-            <p>工具栏下方的仓库标签栏左端并排显示「Git 视角」和「源码视角」。「Git 视角」用于查看提交历史、未提交改动和差异。「源码视角」用于按文件夹浏览工作目录、阅读完整文件和预览文档。</p>
-            <p>点击视角会选中对应的已有标签页，或按需新开一个。也可通过「显示」菜单或快捷键切换。<kbd>⌃</kbd><kbd>⌘</kbd><kbd>1</kbd> 打开 Git 视角，<kbd>⌃</kbd><kbd>⌘</kbd><kbd>2</kbd> 打开源码视角。</p>
+            <p>在工具栏的分支名称旁切换视角。「Git 视角」显示提交历史、未提交的更改和差异。「源码视角」显示文件树、完整源码和文档预览，工具栏右侧提供「快速打开文件」和「在仓库中搜索」。</p>
+            <p>按 <kbd>⌃</kbd><kbd>⌘</kbd><kbd>1</kbd> 切到 Git 视角，按 <kbd>⌃</kbd><kbd>⌘</kbd><kbd>2</kbd> 切到源码视角。也可以从「显示」菜单切换。首次打开仓库时默认进入 Git 视角，可在「设置 → 工作区 → 视角与标签页 → 默认仓库视角」中更改。</p>
           </div>
           <div class="show-en">
-            <p>Git View and Source View appear side by side at the left end of the tab bar below the toolbar. Use Git View to see commit history, uncommitted changes, and diffs. Use Source View to browse the working tree by folder, read complete files, and preview documents.</p>
-            <p>Click a view to select its existing tab or open one as needed. You can also switch from the View menu or use <kbd>⌃</kbd><kbd>⌘</kbd><kbd>1</kbd> for Git View and <kbd>⌃</kbd><kbd>⌘</kbd><kbd>2</kbd> for Source View.</p>
+            <p>Switch views beside the branch name in the toolbar. Git View shows commit history, uncommitted changes and diffs. Source View shows the file tree, full files and document previews, with Quick Open File and Search in Repository on the right of the toolbar.</p>
+            <p>Use the View menu or press <kbd>⌃</kbd><kbd>⌘</kbd><kbd>1</kbd> for Git View and <kbd>⌃</kbd><kbd>⌘</kbd><kbd>2</kbd> for Source View. Repositories open in Git View by default. To change this, go to Settings → Workspace → Views and Tabs → Default Repository View.</p>
           </div>
-          <h3 id="tabs"><span class="show-zh">用两个标签页查看同一仓库</span><span class="show-en">View the same repository in two tabs</span></h3>
-          <p class="show-zh">标签栏只显示侧边栏当前仓库的标签页。首次打开仓库时，应用会按「设置 → 工作区 → 视角与标签页 → 默认仓库视角」打开一个标签页，初始设置为「Git 视角」。仓库标签显示分支和视角，文件标签显示文件名，悬停可以查看相对路径。切回仓库时，它的标签页和选中的视角会恢复。</p>
-          <p class="show-en">The tab bar shows tabs for the repository selected in the sidebar. When you first open a repository, FoldGit opens one tab using Default Repository View under Settings → Workspace → Views and Tabs. The initial setting is Git View. Repository tabs show the branch and view. File tabs show the filename and reveal the relative path on hover. When you return to a repository, its tabs and selection are restored.</p>
-          <p class="show-zh">按 <kbd>⌘</kbd><kbd>T</kbd> 或点击标签页栏右侧的「＋」可以再打开一个标签页。新标签页同样使用「默认仓库视角」。</p>
-          <p class="show-en">Press <kbd>⌘</kbd><kbd>T</kbd> or click the plus button at the right end of the tab bar to open an additional tab. New tabs also use Default Repository View.</p>
+          <h3 id="tabs"><span class="show-zh">在提交和文件之间切换</span><span class="show-en">Switch between commits and files</span></h3>
+          <p class="show-zh">两个视角各自保留当前仓库的标签页。切回某个视角时，上次选中的标签页会重新显示。</p>
+          <p class="show-en">Each view shows its own tabs for the current repository. Switching back to a view returns you to the tab you last selected there.</p>
+          <p class="show-zh">在 Git 视角按 <kbd>⌘</kbd><kbd>T</kbd> 新建标签页。打开第二个标签页后，工具栏下方会出现标签栏。你可以在一个标签页查看未提交的更改，在另一个标签页查看历史提交。提交标签显示短哈希和提交标题。</p>
+          <p class="show-en">In Git View, press <kbd>⌘</kbd><kbd>T</kbd> to open a second tab. The tab bar appears below the toolbar. Keep uncommitted changes in one tab and a past commit in another. Commit tabs show the short hash and title.</p>
+          <p class="show-zh">在源码视角按 <kbd>⌘</kbd><kbd>T</kbd> 或点击文件标签旁的「＋」，从「快速打开文件」中选择文件。已打开的文件会切到已有标签页。悬停在文件标签上可查看相对路径。</p>
+          <p class="show-en">In Source View, press <kbd>⌘</kbd><kbd>T</kbd> or click the plus button beside the file tabs to open Quick Open File. Choose a file to open it in a new tab or switch to its existing tab. Hover over a tab to see the relative path.</p>
           <p class="show-zh">每个窗口中的每个仓库默认最多打开 12 个标签页，预览标签也计入上限。超出时会关闭最早打开的标签页。可在「设置 → 工作区 → 视角与标签页 → 每个仓库的标签页上限」调整为 2 到 30 个。调低上限时，应用也会从最早打开的标签页开始关闭。</p>
           <p class="show-en">Each repository in a window can have up to 12 tabs by default, including the preview tab. Going over the limit closes the oldest tabs first. Set Maximum Tabs per Repository under Settings → Workspace → Views and Tabs to a value from 2 to 30. Lowering the limit also closes the oldest tabs first.</p>
           <div class="show-zh">
@@ -570,30 +572,33 @@ brew upgrade --cask dufu1991/tap/foldgit</code></pre>
             <ul>
               <li><b>文件树</b>：左侧按文件夹列出已跟踪文件和未被忽略的未跟踪文件。底部「共 N 个文件」显示文件总数，搜索时仍显示总数；「折叠所有文件夹」可一次收起展开的目录。</li>
               <li><b>搜索文件</b>：在「搜索文件」中输入名称或路径的一部分，文件树只保留匹配的文件。</li>
-              <li>按 <kbd>⌘</kbd><kbd>P</kbd> 输入文件名，可追加 <code>:行号</code> 直接定位。按 <kbd>⌥</kbd><kbd>⇧</kbd><kbd>⌘</kbd><kbd>F</kbd> 搜索仓库内已跟踪文件。按 <kbd>⌘</kbd><kbd>K</kbd> 打开命令面板。</li>
+              <li>按 <kbd>⌘</kbd><kbd>P</kbd> 输入文件名，例如输入 <code>Badge.swift:12</code> 可直接跳到第 12 行。按 <kbd>⌥</kbd><kbd>⇧</kbd><kbd>⌘</kbd><kbd>F</kbd> 搜索仓库内已跟踪文件。按 <kbd>⌘</kbd><kbd>K</kbd> 打开命令面板。</li>
               <li>打开第一个文件时会复用空的源码视角标签页。在源码视角单击文件，会打开斜体标记的预览标签页。单击另一个文件时，当前预览会被替换，或切到该文件已有的标签页。双击文件、按回车或右键选择「打开」可保留文件。默认将预览转为常驻标签页，也可在「设置 → 工作区 → 视角与标签页 → 打开源码文件」选择「在当前标签页」，复用打开预览前的标签页。</li>
               <li>左右方向键可展开、折叠目录或进入子项、返回上级。也可双击目录或按回车切换展开状态。右键可选择「用默认应用打开」、在访达中显示或复制路径。</li>
             </ul>
             <h3>文件内容</h3>
             <ul>
-              <li>选中文件后，在顶部切换到「文件内容」，查看当前工作目录中的完整文件。查看器显示行号，并为 Swift、TypeScript、Python、Go、Rust 等语言提供语法高亮。</li>
-              <li>点击放大镜进行「文件内查找」；右侧显示文件大小，「打开文件」用系统默认应用打开。</li>
-              <li>打开「显示 Git Blame」查看每行对应的提交。选中内容后右键选择「复制路径与行号引用」，可将位置分享给他人。</li>
+              <li>打开文件即可阅读工作区中的完整内容。查看器显示行号，并为 Swift、TypeScript、Python、Go、Rust 等语言提供语法高亮。</li>
+              <li>打开文件标签右侧的「更多」菜单，可在文件内查找、复制路径、查看文件大小或用默认应用打开。右键点击文件标签也能打开菜单。</li>
+              <li>选中代码，右键选择「复制路径与行号引用」，即可分享具体位置。</li>
               <li>PNG、WebP 等受支持图片直接显示预览，可缩放、适应窗口或按原始比例查看，同时显示像素尺寸、格式和文件体积。</li>
               <li>较大的文本文件会先提示「大文本文件」，点击「加载纯文本」后显示全文，此时关闭语法高亮和自动换行以保持流畅。超限或不支持预览的文件请用外部应用打开。</li>
             </ul>
-            <h3>文件的提交记录</h3>
+            <h3>追溯一行代码</h3>
+            <p>在源码中右键点击某一行，选择「查看此行修改」，查看作者、提交说明和这次修改的差异。点击「上一次修改」向前追溯，再用「下一次修改」返回刚才看过的版本。</p>
+            <p>选择文件上方的「追溯」，可逐行查看提交来源。将鼠标移到有更早版本的行旁，点击「追溯此更改之前的版本」查看修改前的文件。用「返回」逐步回退，或点击「工作区」回到当前文件。</p>
+            <h3>查看文件历史</h3>
             <ul>
-              <li>切换到「提交记录」，列出改动过该文件的提交，最新的在前，可点击「加载更多」查看更早的记录。</li>
+              <li>在「更多」菜单中选择「文件历史」，按时间从新到旧查看修改过该文件的提交。点击「加载更多」查看更早的记录。</li>
               <li>点击某次提交，即可看到这次提交对该文件的修改；合并提交与第一个父提交对比。</li>
-              <li>右键提交记录，可复制提交哈希或完整提交信息。</li>
+              <li>点击「跳转到该提交」可在 Git 视角查看这次提交涉及的所有文件。点击「文件内容」返回文件。</li>
             </ul>
-            <p>选中 Markdown 文件并打开「文件内容」，即可阅读排版后的文档。「预览」与「源码」可随时切换。仓库内的相对图片随文档显示，相对文档链接可在应用内打开。常见的 HTML 链接、居中和换行也可直接显示。提交差异中的「预览此版本」会读取该版本的文档和仓库内的配图。</p>
+            <p>打开 Markdown 文件即可阅读排版后的文档。「预览」与「源码」可随时切换。仓库内的相对图片随文档显示，相对文档链接可在应用内打开。常见的 HTML 链接、居中和换行也可直接显示。提交差异中的「预览此版本」会读取该版本的文档和仓库内的配图。</p>
             <p>Markdown 预览默认加载 HTTPS 图片和带链接的徽章，也能播放 GIF 和 WebP 动图。图片加载失败时会显示原因，可点击「重试」重新加载。可在「设置 → 通用 → Markdown 预览」关闭「加载远程图片」。</p>
-            <p>用「大纲」跳到 Markdown 标题。文档内的 Mermaid 代码块与独立的 <code>.mmd</code>、<code>.mermaid</code> 文件由 NornaKit 本地渲染。双击图表可打开缩放预览，右键可复制源码或导出 PNG、SVG。</p>
+            <p>用「更多 → 文档大纲」跳到 Markdown 标题。文档内的 Mermaid 代码块与独立的 <code>.mmd</code>、<code>.mermaid</code> 文件由 NornaKit 本地渲染。双击图表可打开缩放预览，右键可复制源码或导出 PNG、SVG。</p>
             <figure class="manual-shot">
-              <a class="manual-shot-light screenshot-wallpaper" href="assets/screenshots/markdown-zh-light.webp?v=20261209-1"><img src="assets/screenshots/markdown-zh-light.webp?v=20261209-1" width="760" height="550" loading="lazy" alt="发布流程文档中的 Mermaid 图表、任务列表与命令表格"></a>
-              <a class="manual-shot-dark screenshot-wallpaper" href="assets/screenshots/markdown-zh-dark.webp?v=20261209-1"><img src="assets/screenshots/markdown-zh-dark.webp?v=20261209-1" width="760" height="550" loading="lazy" alt="发布流程文档中的 Mermaid 图表、任务列表与命令表格"></a>
+              <a class="manual-shot-light screenshot-wallpaper" href="assets/screenshots/markdown-zh-light.webp?v=20261214-1"><img src="assets/screenshots/markdown-zh-light.webp?v=20261214-1" width="710" height="487" loading="lazy" alt="发布流程文档中的 Mermaid 图表和发布前检查清单"></a>
+              <a class="manual-shot-dark screenshot-wallpaper" href="assets/screenshots/markdown-zh-dark.webp?v=20261214-1"><img src="assets/screenshots/markdown-zh-dark.webp?v=20261214-1" width="710" height="487" loading="lazy" alt="发布流程文档中的 Mermaid 图表和发布前检查清单"></a>
             </figure>
             <p class="tip">文件内容读取的是磁盘上的当前版本。Agent 或编辑器修改文件后，源码视角会自动刷新文件树与内容。</p>
           </div>
@@ -602,30 +607,33 @@ brew upgrade --cask dufu1991/tap/foldgit</code></pre>
             <ul>
               <li><b>File tree</b> — the left pane lists tracked files and untracked files that are not ignored, organized by folder. The file count at the bottom shows the total, even while searching. Collapse All Folders closes every expanded folder at once.</li>
               <li><b>Search Files</b> — type part of a name or path to keep only matching files in the tree.</li>
-              <li>Press <kbd>⌘</kbd><kbd>P</kbd> and type a file name, optionally with a line number such as <code>Badge.swift:42</code>. Press <kbd>⌥</kbd><kbd>⇧</kbd><kbd>⌘</kbd><kbd>F</kbd> to search tracked files or <kbd>⌘</kbd><kbd>K</kbd> to open the command palette.</li>
+              <li>Press <kbd>⌘</kbd><kbd>P</kbd> and type a file name, optionally with a line number such as <code>Badge.swift:12</code>. Press <kbd>⌥</kbd><kbd>⇧</kbd><kbd>⌘</kbd><kbd>F</kbd> to search tracked files or <kbd>⌘</kbd><kbd>K</kbd> to open the command palette.</li>
               <li>The first file reuses the empty Source View tab. Click a file in Source View to open it in a preview tab with an italic title. Clicking another file replaces the preview or switches to the file’s existing tab. Double-click a file, press Return, or choose Open from the context menu to keep it open. By default, the preview becomes a regular tab. To reuse the tab you had open before previewing, go to Settings → Workspace → Views and Tabs and set Open Source Files to In the Current Tab.</li>
               <li>Left and Right collapse or expand folders and navigate to parents or children. Double-click or press Return to toggle a folder. Right-click for Open in Default App, Show in Finder or the path commands.</li>
             </ul>
             <h3>File content</h3>
             <ul>
-              <li>Select a file and choose File Content at the top to read the complete file from the working tree. The viewer shows line numbers and highlights syntax in Swift, TypeScript, Python, Go, Rust and other languages.</li>
-              <li>Click the magnifying glass for Find in File. The file size appears on the right, and Open File opens it in its default application.</li>
-              <li>Turn on Show Git Blame to see the commit for each line. Select text and choose Copy Path &amp; Line Reference from the context menu to share its location.</li>
+              <li>Open a file to read the complete version in the working tree. The viewer shows line numbers and highlights syntax in Swift, TypeScript, Python, Go, Rust and other languages.</li>
+              <li>Use the More menu beside the file tabs to find text, copy the path, check file size or open the file in its default app. You can also right-click the tab.</li>
+              <li>Select text and choose Copy Path &amp; Line Reference from the context menu to share its location.</li>
               <li>Supported images such as PNG and WebP open directly in a preview with zoom, fit and original-size controls, plus pixel dimensions, format and file size.</li>
               <li>Larger text files first show Large Text File. Click Load Plain Text to see the whole file; syntax highlighting and line wrapping are turned off to keep it responsive. Use an external app for files beyond preview limits or unsupported formats.</li>
             </ul>
-            <h3>A file’s commit history</h3>
+            <h3>Trace a line of code</h3>
+            <p>Right-click a line in the source and choose Show Changes to This Line to see the author, commit message and diff. Choose Earlier Change to look further back, then Later Change to revisit a change you just inspected.</p>
+            <p>Choose Blame above the file to see where each line came from. Hover beside a line with an earlier version and click Blame Before This Change to read the file before that edit. Use Back to retrace your steps or Working Tree to return to the current file.</p>
+            <h3>View file history</h3>
             <ul>
-              <li>Choose Commit History to list the commits that changed the file, newest first. Click Load More for older ones.</li>
+              <li>Choose More → File History to list the commits that changed the file, newest first. Click Load More for older ones.</li>
               <li>Click a commit to see what it changed in that file. Merge commits are compared with their first parent.</li>
-              <li>Right-click a history record to copy its commit hash or full message.</li>
+              <li>Choose Jump to Commit to inspect all files in that commit in Git View. Choose File Content to return to the file.</li>
             </ul>
-            <p>Select a Markdown file and open File Content to read the formatted document. Switch between Preview and Source Code at any time. Relative images and document links resolve inside the repository. Common HTML links, centered content, and line breaks render inline. From a commit diff, choose Preview This Version to see the document and its repository images as they were in that commit.</p>
+            <p>Open a Markdown file to read the formatted document. Switch between Preview and Source Code at any time. Relative images and document links resolve inside the repository. Common HTML links, centered content, and line breaks render inline. From a commit diff, choose Preview This Version to see the document and its repository images as they were in that commit.</p>
             <p>Markdown previews load HTTPS images and linked badges by default, and play animated GIF and WebP images. If an image fails to load, the preview shows why and lets you retry. To turn off remote images, go to Settings → General → Markdown Preview and turn off Load Remote Images.</p>
-            <p>Use Outline to jump to a Markdown heading. NornaKit renders Mermaid fences and standalone <code>.mmd</code> or <code>.mermaid</code> files locally. Double-click a diagram to open a zoomable preview, or right-click it to copy its source or export PNG or SVG.</p>
+            <p>Use More → Document Outline to jump to a Markdown heading. NornaKit renders Mermaid fences and standalone <code>.mmd</code> or <code>.mermaid</code> files locally. Double-click a diagram to open a zoomable preview, or right-click it to copy its source or export PNG or SVG.</p>
             <figure class="manual-shot">
-              <a class="manual-shot-light screenshot-wallpaper" href="assets/screenshots/markdown-en-light.webp?v=20261209-1"><img src="assets/screenshots/markdown-en-light.webp?v=20261209-1" width="760" height="550" loading="lazy" alt="Release workflow document with a Mermaid diagram, task list and command table"></a>
-              <a class="manual-shot-dark screenshot-wallpaper" href="assets/screenshots/markdown-en-dark.webp?v=20261209-1"><img src="assets/screenshots/markdown-en-dark.webp?v=20261209-1" width="760" height="550" loading="lazy" alt="Release workflow document with a Mermaid diagram, task list and command table"></a>
+              <a class="manual-shot-light screenshot-wallpaper" href="assets/screenshots/markdown-en-light.webp?v=20261214-1"><img src="assets/screenshots/markdown-en-light.webp?v=20261214-1" width="710" height="498" loading="lazy" alt="Release workflow with a Mermaid diagram and preflight checklist"></a>
+              <a class="manual-shot-dark screenshot-wallpaper" href="assets/screenshots/markdown-en-dark.webp?v=20261214-1"><img src="assets/screenshots/markdown-en-dark.webp?v=20261214-1" width="710" height="498" loading="lazy" alt="Release workflow with a Mermaid diagram and preflight checklist"></a>
             </figure>
             <p class="tip">File content shows the current version on disk. When an agent or editor changes files, Source View refreshes the tree and content automatically.</p>
           </div>
@@ -847,7 +855,7 @@ brew upgrade --cask dufu1991/tap/foldgit</code></pre>
           <h2><span class="show-zh">快捷键</span><span class="show-en">Shortcuts</span></h2>
           <p><span class="show-zh">macOS 版的常用操作都在菜单栏中，菜单项旁显示对应快捷键；完整列表可在「帮助 → 快捷键」中查看。</span><span class="show-en">On macOS every common action is in the menu bar, with its shortcut beside it. Help → Keyboard Shortcuts shows the full list.</span></p>
           <dl class="keys">
-            <div><dt><kbd>⌘</kbd><kbd>T</kbd></dt><dd><span class="show-zh">新建标签页</span><span class="show-en">New tab</span></dd></div>
+            <div><dt><kbd>⌘</kbd><kbd>T</kbd></dt><dd><span class="show-zh">新建 Git 标签页或快速打开文件</span><span class="show-en">New Git tab or Quick Open File</span></dd></div>
             <div><dt><kbd>⌘</kbd><kbd>W</kbd></dt><dd><span class="show-zh">关闭当前标签页</span><span class="show-en">Close the current tab</span></dd></div>
             <div><dt><kbd>⇧</kbd><kbd>⌘</kbd><kbd>[</kbd></dt><dd><span class="show-zh">切换到上一个标签页</span><span class="show-en">Switch to the previous tab</span></dd></div>
             <div><dt><kbd>⇧</kbd><kbd>⌘</kbd><kbd>]</kbd></dt><dd><span class="show-zh">切换到下一个标签页</span><span class="show-en">Switch to the next tab</span></dd></div>
@@ -900,7 +908,7 @@ brew upgrade --cask dufu1991/tap/foldgit</code></pre>
     <p><span class="show-zh">FoldGit 由 dufu 独立维护，采用 MIT 许可证开源。</span><span class="show-en">FoldGit is independently maintained by dufu and released under the MIT License.</span></p>
   </footer>
 
-  <script src="main.js?v=40"></script>
-  <script type="module" src="site-glass.js?v=11"></script>
+  <script src="main.js?v=43"></script>
+  <script type="module" src="site-glass.js?v=12"></script>
 </body>
 </html>

@@ -4,21 +4,21 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>FoldGit｜Git 审查、代码阅读与 Markdown 预览</title>
-  <meta name="description" content="用 FoldGit 在 macOS 上审查 Git 改动、阅读完整代码，预览 Markdown 文档和 Mermaid 图表。">
+  <meta name="description" content="用 FoldGit 在 macOS 上审查 Git 差异，追溯每行代码的修改历史，阅读完整源码、Markdown 文档和 Mermaid 图表。">
   <link rel="canonical" href="https://foldgit.com/">
   <meta property="og:type" content="website">
   <meta property="og:site_name" content="FoldGit">
   <meta property="og:url" content="https://foldgit.com/">
   <meta property="og:title" content="FoldGit — Git review, code reading and Markdown preview">
-  <meta property="og:description" content="Review Git changes, read full source files, and preview Markdown with Mermaid diagrams on macOS.">
-  <meta property="og:image" content="https://foldgit.com/assets/og.png?v=20261209-1">
+  <meta property="og:description" content="Review Git diffs, trace changes line by line, and read source files, Markdown and Mermaid diagrams on macOS.">
+  <meta property="og:image" content="https://foldgit.com/assets/og.png?v=20261214-1">
   <meta property="og:image:width" content="1200">
   <meta property="og:image:height" content="630">
   <meta property="og:image:alt" content="FoldGit on macOS showing a Swift diff in Git View and a Markdown guide with a Mermaid diagram in Source View.">
   <meta name="twitter:card" content="summary_large_image">
   <meta name="twitter:title" content="FoldGit — Git review, code reading and Markdown preview">
-  <meta name="twitter:description" content="Review Git changes, read full source files, and preview Markdown with Mermaid diagrams on macOS.">
-  <meta name="twitter:image" content="https://foldgit.com/assets/og.png?v=20261209-1">
+  <meta name="twitter:description" content="Review Git diffs, trace changes line by line, and read source files, Markdown and Mermaid diagrams on macOS.">
+  <meta name="twitter:image" content="https://foldgit.com/assets/og.png?v=20261214-1">
   <meta name="twitter:image:alt" content="FoldGit on macOS showing a Swift diff in Git View and a Markdown guide with a Mermaid diagram in Source View.">
   <meta name="color-scheme" content="light dark">
   <meta name="theme-color" content="#eef1fb" media="(prefers-color-scheme: light)">
@@ -40,9 +40,10 @@
       root.dataset.scheme = root.dataset.theme || (window.matchMedia && matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light");
     })();
   </script>
-  <link rel="stylesheet" href="styles.css?v=69">
+  <link rel="stylesheet" href="styles.css?v=76">
+  <noscript><style>.stage, #theme-toggle, #lang-toggle { display: none; }</style></noscript>
 </head>
-<body>
+<body class="landing">
   <div class="backdrop" aria-hidden="true">
     <svg class="bands" viewBox="0 0 1440 900" preserveAspectRatio="xMidYMax slice">
       <defs>
@@ -74,7 +75,7 @@
   <header class="nav-wrap">
     <nav class="nav frosted-card" data-glass-card aria-label="Primary">
       <a class="brand" href="#top" aria-label="FoldGit">
-        <img class="brand-icon" src="assets/icon.webp" data-app-icon alt="" width="28" height="28">
+        <span class="brand-icon" aria-hidden="true"></span>
       </a>
       <div class="nav-links">
         <a href="manual.html"><span data-i18n="nav.manual">手册</span></a>
@@ -101,87 +102,132 @@
     <!-- Hero: the main screenshot is the centerpiece -->
     <section class="hero">
       <div class="hero-copy">
-        <div class="hero-icon-wrap" data-reveal>
-          <img class="hero-icon" src="assets/icon.webp" data-app-icon alt="FoldGit" width="112" height="112">
-        </div>
-        <p class="eyebrow" data-reveal><span data-i18n="hero.eyebrow">开源 · 原生 Git 客户端 · 代码与文档阅读器</span></p>
-        <h1 data-reveal data-i18n="hero.title">代码千行 AI 写，<br><span class="grad">改动一一由你阅。</span></h1>
-        <p class="lede" data-reveal data-i18n="hero.lede">Diff 改动看得清，源码文档读得明。</p>
-        <div class="cta-row" data-reveal>
+        <span class="brand-icon hero-icon" aria-hidden="true"></span>
+        <h1 data-i18n="hero.title">AI 写代码，<span class="grad">你来把关。</span></h1>
+        <p class="lede" data-i18n="hero.lede">在 FoldGit 里审查差异，追溯每行代码，随时翻阅项目文档。</p>
+        <div class="cta-row center">
           <a class="btn btn-primary" href="https://github.com/dufu1991/foldgit/releases/latest/download/FoldGit-macOS-arm64.dmg">
             <svg viewBox="0 0 24 24" aria-hidden="true" class="filled"><path id="apple-logo" d="M16.4 12.7c0-2.4 2-3.5 2.1-3.6a4.5 4.5 0 0 0-3.5-1.9c-1.5-.2-2.9.9-3.7.9s-1.9-.9-3.2-.8a4.7 4.7 0 0 0-4 2.4c-1.7 3-.4 7.4 1.2 9.8.8 1.2 1.8 2.5 3 2.4 1.2 0 1.7-.8 3.1-.8 1.5 0 1.9.8 3.2.8 1.3 0 2.2-1.2 3-2.4a10 10 0 0 0 1.4-2.8c-.1 0-2.6-1-2.6-4ZM14 5.6c.7-.8 1.1-1.9 1-3-1 0-2.1.7-2.8 1.5-.6.7-1.2 1.8-1 2.9 1.1.1 2.1-.6 2.8-1.4Z"/></svg>
             <span data-i18n="cta.download">下载 macOS 版</span>
           </a>
-          <a class="btn btn-glass" href="https://github.com/dufu1991/foldgit">
-            <span data-i18n="cta.source">查看源码</span>
-            <svg class="lucide-icon" viewBox="0 0 24 24" aria-hidden="true"><use href="assets/vendor/lucide.svg?v=5#arrow-up-right"></use></svg>
+          <a class="btn btn-glass" id="brew-open" href="manual.html#install">
+            <svg class="lucide-icon" viewBox="0 0 24 24" aria-hidden="true"><use href="assets/vendor/lucide.svg?v=5#terminal"></use></svg>
+            Homebrew
           </a>
         </div>
-        <p class="meta" data-reveal data-i18n="hero.meta">macOS 26 及以上 · Apple Silicon · MIT 开源</p>
-        <div class="brew-install" data-reveal>
-          <p data-i18n="brew.title">也可以通过 Homebrew 安装</p>
+        <p class="meta">
+          <span data-i18n="hero.meta">macOS 26 及以上 · Apple Silicon</span>
+          <a href="#windows" data-i18n="hero.windows">Windows MVP 版</a>
+        </p>
+      </div>
+
+      <div class="stage" id="stage" data-view="commit">
+        <div class="glass-options stage-views" data-glass-value="commit" data-label-zh="仓库视角预览" data-label-en="Repository view preview" role="radiogroup" aria-label="仓库视角预览">
+          <button class="glass-option" data-view="commit" type="button" role="radio" aria-checked="true" aria-controls="shot-window">
+            <span class="glass-option-highlight" data-glass-highlight aria-hidden="true"></span>
+            <span class="icon-label">
+              <span class="glass-option-icon" aria-hidden="true"></span>
+              <span class="glass-option-label" data-i18n="shot.commit.view">Git 视角</span>
+            </span>
+          </button>
+          <button class="glass-option" data-view="directory" type="button" role="radio" aria-checked="false" aria-controls="shot-window" tabindex="-1">
+            <span class="glass-option-highlight" aria-hidden="true"></span>
+            <span class="icon-label">
+              <span class="glass-option-icon" aria-hidden="true"></span>
+              <span class="glass-option-label" data-i18n="fold.directory">源码视角</span>
+            </span>
+          </button>
+        </div>
+        <button type="button" class="shot-window" id="shot-window" aria-haspopup="dialog" disabled>
+          <span class="shot" data-perspective="commit">
+            <img width="1920" height="988" alt="" fetchpriority="high" decoding="async">
+            <span class="shot-detail"><img alt="" decoding="async"></span>
+          </span>
+          <span class="shot" data-perspective="directory">
+            <img width="1920" height="988" alt="" decoding="async">
+            <span class="shot-detail"><img alt="" decoding="async"></span>
+          </span>
+          <span class="shot-lens" aria-hidden="true"></span>
+          <svg class="shot-wave" viewBox="0 0 1000 1000" preserveAspectRatio="none" aria-hidden="true">
+            <defs>
+              <clipPath id="shot-source-clip" clipPathUnits="objectBoundingBox">
+                <path transform="scale(.001)"/>
+              </clipPath>
+              <clipPath id="shot-git-clip" clipPathUnits="objectBoundingBox">
+                <path transform="scale(.001)"/>
+              </clipPath>
+              <clipPath id="shot-lens-clip" clipPathUnits="objectBoundingBox">
+                <use href="#shot-glass" transform="scale(.001)"/>
+              </clipPath>
+              <linearGradient id="shot-rim" x1="0" y1="0" x2="0" y2="1000" gradientUnits="userSpaceOnUse">
+                <stop stop-color="#b5e3ff"/>
+                <stop offset=".28" stop-color="#fff"/>
+                <stop offset=".6" stop-color="#8abfff"/>
+                <stop offset=".84" stop-color="#fff"/>
+                <stop offset="1" stop-color="#b5e3ff"/>
+              </linearGradient>
+            </defs>
+            <path id="shot-glass" class="wave-glass"/>
+            <path class="wave-rim" stroke="url(#shot-rim)"/>
+          </svg>
+        </button>
+      </div>
+
+      <noscript>
+        <img class="stage-fallback" src="assets/screenshots/commit-zh-light-960.webp?v=20261214-1" alt="FoldGit 的 Git 视角">
+      </noscript>
+      <dialog class="hero-dialog" id="brew-dialog" aria-labelledby="brew-title">
+        <form method="dialog"><button class="pill-btn" data-i18n="dialog.close">关闭</button></form>
+        <div class="brew-install">
+          <h2 id="brew-title" data-i18n="brew.title">通过 Homebrew 安装</h2>
           <pre class="cmd"><code>brew install --cask dufu1991/tap/foldgit</code></pre>
           <a href="manual.html#install">
             <span data-i18n="brew.guide">安装与首次打开说明</span>
             <svg class="lucide-icon" viewBox="0 0 24 24" aria-hidden="true"><use href="assets/vendor/lucide.svg?v=5#arrow-right"></use></svg>
           </a>
         </div>
-      </div>
-
-      <div class="stage" id="stage">
-        <div class="stage-sticky" id="stage-sticky" data-view="commit">
-          <div class="stage-glow" aria-hidden="true"></div>
-          <div class="glass-options stage-views" data-glass-value="commit" data-label-zh="仓库视角预览" data-label-en="Repository view preview" role="radiogroup" aria-label="仓库视角预览">
-            <button class="glass-option" data-view="commit" type="button" role="radio" aria-checked="true" aria-controls="shot-window">
-              <span class="glass-option-highlight" data-glass-highlight aria-hidden="true"></span>
-              <span class="icon-label">
-                <span class="glass-option-icon" aria-hidden="true"></span>
-                <span class="glass-option-label" data-i18n="shot.commit.view">Git 视角</span>
-              </span>
-            </button>
-            <button class="glass-option" data-view="directory" type="button" role="radio" aria-checked="false" aria-controls="shot-window" tabindex="-1">
-              <span class="glass-option-highlight" aria-hidden="true"></span>
-              <span class="icon-label">
-                <span class="glass-option-icon" aria-hidden="true"></span>
-                <span class="glass-option-label" data-i18n="fold.directory">源码视角</span>
-              </span>
-            </button>
-          </div>
-          <figure class="shot-frame screenshot-wallpaper" id="shot-frame">
-            <div class="shot-window" id="shot-window">
-              <img class="shot" data-perspective="commit" alt="" width="1920" height="988" fetchpriority="high" decoding="async">
-              <img class="shot" data-perspective="directory" alt="" width="1920" height="988" decoding="async" aria-hidden="true">
-            </div>
-          </figure>
-        </div>
-      </div>
+      </dialog>
+      <dialog class="hero-dialog" id="shot-dialog" aria-labelledby="shot-caption">
+        <form method="dialog">
+          <span id="shot-caption"></span>
+          <button class="pill-btn" data-i18n="dialog.close">关闭</button>
+        </form>
+        <div class="shot-scroll" tabindex="0"><img width="3840" height="1976" alt=""></div>
+      </dialog>
     </section>
 
-    <!-- Fold: scroll-driven story of repositories folding into order -->
+    <!-- Fold: scroll or choose a step to arrange the repositories. -->
     <section class="fold" id="fold">
       <div class="fold-sticky">
         <div class="fold-copy">
-          <p class="kicker" data-i18n="fold.kicker">Fold 是什么意思</p>
+          <h2 class="kicker" data-i18n="fold.kicker">Fold 是什么意思</h2>
           <ol class="fold-steps" id="fold-steps">
-            <li class="is-active">
-              <h3 data-i18n="fold.s0.title">仓库散落各处</h3>
-              <p data-i18n="fold.s0.body">项目散在不同目录里，多数工具一次只能看一个仓库，切换全靠记忆。</p>
+            <li>
+              <h3>
+                <button type="button" disabled aria-describedby="fold-info-0">
+                  <span class="step-long" data-i18n="fold.s0.title">仓库散落各处</span>
+                  <span class="step-short" data-i18n="fold.s0.short">散落</span>
+                </button>
+              </h3>
+              <p id="fold-info-0" data-i18n="fold.s0.body">项目散在不同目录里，每次切换仓库，都得先想起它放在哪儿。</p>
             </li>
             <li>
-              <h3 data-i18n="fold.s1.title">按目录或分组折叠</h3>
-              <p data-i18n="fold.s1.body">导入目录自动成组，也能把任意位置的仓库收进同一组。不移动任何文件夹。</p>
+              <h3>
+                <button type="button" disabled aria-describedby="fold-info-1">
+                  <span class="step-long" data-i18n="fold.s1.title">按目录或分组整理</span>
+                  <span class="step-short" data-i18n="fold.s1.short">分组</span>
+                </button>
+              </h3>
+              <p id="fold-info-1" data-i18n="fold.s1.body">导入目录自动成组，也能把不同位置的仓库放在一起。启用工作树后，分支和状态就显示在仓库下方。</p>
             </li>
             <li>
-              <h3 data-i18n="fold.s2.title">工作树收在仓库之下</h3>
-              <p data-i18n="fold.s2.body">为仓库开启工作树后，关联工作树会自动显示在仓库下方，带着分支名和状态。新建、锁定、合并收尾和清理都在这里完成。</p>
-            </li>
-            <li>
-              <h3 data-i18n="fold.s3.title">不活跃的，再折一层</h3>
-              <p data-i18n="fold.s3.body">不活跃的仓库再折一层，活跃的始终在眼前。配合过滤和排序，几十个仓库也一目了然。</p>
-            </li>
-            <li>
-              <h3 data-i18n="fold.s4.title">展开目录，查看完整文件</h3>
-              <p data-i18n="fold.s4.body">切换到「源码视角」，按文件夹浏览整个项目。选中文件即可阅读全文，配合语法高亮和文件内查找，看清改动前后的上下文。</p>
+              <h3>
+                <button type="button" disabled aria-describedby="fold-info-2">
+                  <span class="step-long" data-i18n="fold.s2.title">把不活跃的仓库折起来</span>
+                  <span class="step-short" data-i18n="fold.s2.short">折叠</span>
+                </button>
+              </h3>
+              <p id="fold-info-2" data-i18n="fold.s2.body">常用仓库留在眼前，其他仓库收进「不活跃」一栏。展开就能找回，磁盘上的文件夹始终留在原处。</p>
             </li>
           </ol>
         </div>
@@ -192,10 +238,6 @@
             <span class="fs-search icon-label">
               <svg class="lucide-icon" viewBox="0 0 24 24" aria-hidden="true"><use href="assets/vendor/lucide.svg?v=5#search"></use></svg>
               <span data-i18n="fold.search">搜索仓库</span>
-            </span>
-            <span class="fs-view icon-label">
-              <svg class="lucide-icon" viewBox="0 0 24 24" aria-hidden="true"><use href="assets/vendor/lucide.svg?v=5#code-xml"></use></svg>
-              <span data-i18n="fold.directory">源码视角</span>
             </span>
           </div>
           <div class="fs-canvas" id="fs-canvas">
@@ -247,47 +289,6 @@
               <b data-i18n="fold.infrequent">不活跃</b><em>2</em>
             </div>
           </div>
-          <div class="fs-browser code-mock">
-            <div class="fs-file-tree">
-              <div class="fs-file-root">
-                <svg class="lucide-icon fs-chevron" viewBox="0 0 24 24" aria-hidden="true"><use href="assets/vendor/lucide.svg?v=5#chevron-down"></use></svg>
-                <svg class="lucide-icon fs-folder-icon" viewBox="0 0 24 24" aria-hidden="true"><use href="assets/vendor/lucide.svg?v=5#folder-open"></use></svg>
-                <b>foldgit</b>
-              </div>
-              <div class="fs-file-folder">
-                <svg class="lucide-icon fs-chevron" viewBox="0 0 24 24" aria-hidden="true"><use href="assets/vendor/lucide.svg?v=5#chevron-down"></use></svg>
-                <svg class="lucide-icon fs-folder-icon" viewBox="0 0 24 24" aria-hidden="true"><use href="assets/vendor/lucide.svg?v=5#folder-open"></use></svg>
-                <span>Sources/AuroraUI</span>
-              </div>
-              <div class="fs-file is-selected">
-                <svg class="lucide-icon" viewBox="0 0 24 24" aria-hidden="true"><use href="assets/vendor/lucide.svg?v=5#file-code"></use></svg>
-                <span>Badge.swift</span>
-              </div>
-              <div class="fs-file">
-                <svg class="lucide-icon" viewBox="0 0 24 24" aria-hidden="true"><use href="assets/vendor/lucide.svg?v=5#file-text"></use></svg>
-                <span>LICENSE</span>
-              </div>
-              <div class="fs-file">
-                <svg class="lucide-icon" viewBox="0 0 24 24" aria-hidden="true"><use href="assets/vendor/lucide.svg?v=5#file-text"></use></svg>
-                <span>README.md</span>
-              </div>
-            </div>
-            <div class="fs-file-content">
-              <div class="cm-bar"><span class="cm-seg is-on" data-i18n="fold.content">文件内容</span><span class="cm-path" title="Sources/AuroraUI/Badge.swift">AuroraUI/Badge.swift</span></div>
-              <ol class="cm-lines">
-                <li><i class="k">import</i> SwiftUI</li>
-                <li></li>
-                <li><i class="k">public struct</i> <i class="t">Badge</i>: <i class="t">View</i> {</li>
-                <li>    <i class="k">public let</i> label: <i class="t">String</i></li>
-                <li>    <i class="k">public let</i> accent: <i class="t">Color</i></li>
-                <li></li>
-                <li>    <i class="k">public var</i> body: <i class="k">some</i> <i class="t">View</i> {</li>
-                <li>        <i class="t">Text</i>(label).font(.caption.weight(.semibold))</li>
-                <li>    }</li>
-                <li>}</li>
-              </ol>
-            </div>
-          </div>
         </div>
       </div>
     </section>
@@ -295,8 +296,8 @@
     <!-- Why -->
     <section class="section" id="why">
       <div class="section-head">
-        <p class="kicker" data-reveal data-i18n="why.kicker">为什么做 FoldGit</p>
-        <h2 data-reveal data-i18n="why.title">IDE 渐渐不必打开了，<br>但代码仍需要有人看过。</h2>
+        <p class="kicker" data-reveal data-i18n="why.kicker">审查改动</p>
+        <h2 data-reveal data-i18n="why.title">改了什么？<br>为什么这样改？</h2>
       </div>
       <div class="why-cards">
         <div class="why-wash" aria-hidden="true"></div>
@@ -304,23 +305,23 @@
           <article class="card frosted-card" data-glass-card data-reveal="fold" style="--d:0">
             <h3 class="icon-heading">
               <svg class="lucide-icon" viewBox="0 0 24 24" aria-hidden="true"><use href="assets/vendor/lucide.svg?v=5#scan-eye"></use></svg>
-              <span data-i18n="why.1.title">AI 写代码，人来把关</span>
+              <span data-i18n="why.1.title">先看改动范围</span>
             </h3>
-            <p data-i18n="why.1.body">代码越来越多由 Agent 生成，看改动常常不必再打开 IDE。但生产代码仍要有人过一遍：改了哪些文件、哪几行、有没有越界。</p>
+            <p data-i18n="why.1.body">从提交图中选中一条记录，或打开未提交的更改。按目录展开文件，并排对照修改前后的代码。行内高亮会标出改动的字符。</p>
           </article>
           <article class="card frosted-card" data-glass-card data-reveal="fold" style="--d:1">
             <h3 class="icon-heading">
               <svg class="lucide-icon" viewBox="0 0 24 24" aria-hidden="true"><use href="assets/vendor/lucide.svg?v=5#app-window"></use></svg>
-              <span data-i18n="why.2.title">一个顺眼又轻快的窗口</span>
+              <span data-i18n="why.2.title">随时回到完整文件</span>
             </h3>
-            <p data-i18n="why.2.body">在原生 macOS 窗口里，从提交图和文件树定位改动，展开差异并标记已阅。需要自己整理提交时，可在设置中开启提交操作。</p>
+            <p data-i18n="why.2.body">差异里只看到几行？从文件名旁打开工作区文件，再搜索同一段代码在仓库里的其他用法。切回 Git 视角，继续审查。</p>
           </article>
           <article class="card frosted-card" data-glass-card data-reveal="fold" style="--d:2">
             <h3 class="icon-heading">
               <svg class="lucide-icon" viewBox="0 0 24 24" aria-hidden="true"><use href="assets/vendor/lucide.svg?v=5#lightbulb"></use></svg>
-              <span data-i18n="why.3.title">为什么另起炉灶</span>
+              <span data-i18n="why.3.title">跟踪审阅进度</span>
             </h3>
-            <p data-i18n="why.3.body">现有 Git 客户端很难同时做到美观、简洁、轻量。方向相近的项目也有，本想参与，但交互和底层都已偏离太远，不适合在原项目里改，于是重新开始。</p>
+            <p data-i18n="why.3.body">提交涉及几十个文件时，按文件名或内容筛选，忽略空白改动。看完一个就标记已阅，底栏会显示当前提交的审阅进度。</p>
           </article>
         </div>
       </div>
@@ -329,42 +330,50 @@
     <!-- Review: full files and worktree status for agent-written code -->
     <section class="section" id="review">
       <div class="section-head">
-        <p class="kicker" data-reveal data-i18n="rv.kicker">仓库阅读</p>
-        <h2 data-reveal data-i18n="rv.title">合上编辑器，<br>打开仓库。</h2>
-        <p class="section-lede" data-reveal data-i18n="rv.lede">FoldGit 默认从「Git 视角」开始。可从差异跳到完整源文件，也可在「源码视角」按目录浏览。同一仓库可以同时打开两个视角，源码文件默认在新标签页打开。</p>
+        <p class="kicker" data-reveal data-i18n="rv.kicker">源码视角</p>
+        <h2 data-reveal data-i18n="rv.title">沿着一行代码，<br>读懂整个改动。</h2>
+        <p class="section-lede" data-reveal data-i18n="rv.lede">在工具栏切换「Git 视角」和「源码视角」。一个看提交和差异，一个读源码和文档。两个视角各自保留上次选中的标签页。</p>
       </div>
       <div class="feature-grid">
         <article class="feature document-feature frosted-card" data-reveal="fold">
           <div class="document-copy">
             <h3 class="icon-heading">
               <svg class="lucide-icon" viewBox="0 0 24 24" aria-hidden="true"><use href="assets/vendor/lucide.svg?v=5#book-open-text"></use></svg>
-              <span data-i18n="rv.docs.title">直接读 README 里的图和文</span>
+              <span data-i18n="rv.docs.title">直接查看 README 里的流程图</span>
             </h3>
-            <p data-i18n="rv.docs.body">打开 Markdown 文件即可阅读预览。用大纲跳到指定标题，双击 Mermaid 图表可放大查看，也可切换到源码核对原文。</p>
+            <p data-i18n="rv.docs.body">打开 Markdown 文档，按大纲跳到要读的章节。双击放大 Mermaid 流程图，切到「源码」就能核对图表定义。</p>
             <ul class="feature-list">
-              <li data-i18n="rv.docs.images">显示 HTTPS 图片和徽章，播放 GIF 和 WebP 动图。配图可随浅色和深色外观切换。</li>
+              <li data-i18n="rv.docs.images">预览会按窗口宽度和外观选择配图，支持 HTTPS 图片、徽章和 GIF、WebP 动图。</li>
               <li data-i18n="rv.docs.history">查看历史提交时，文档和仓库内的配图都取自那次提交。</li>
             </ul>
           </div>
           <figure class="manual-shot document-shot show-zh">
-            <img class="manual-shot-light" src="assets/screenshots/markdown-zh-light.webp?v=20261209-1" width="760" height="550" loading="lazy" alt="包含 Mermaid 图表和任务列表的 Markdown 文档预览">
-            <img class="manual-shot-dark" src="assets/screenshots/markdown-zh-dark.webp?v=20261209-1" width="760" height="550" loading="lazy" alt="包含 Mermaid 图表和任务列表的 Markdown 文档预览">
+            <img class="manual-shot-light" src="assets/screenshots/markdown-zh-light.webp?v=20261214-1" width="710" height="487" loading="lazy" alt="包含 Mermaid 图表和任务列表的 Markdown 文档预览">
+            <img class="manual-shot-dark" src="assets/screenshots/markdown-zh-dark.webp?v=20261214-1" width="710" height="487" loading="lazy" alt="包含 Mermaid 图表和任务列表的 Markdown 文档预览">
           </figure>
           <figure class="manual-shot document-shot show-en">
-            <img class="manual-shot-light" src="assets/screenshots/markdown-en-light.webp?v=20261209-1" width="760" height="550" loading="lazy" alt="Markdown preview with a Mermaid diagram and task list">
-            <img class="manual-shot-dark" src="assets/screenshots/markdown-en-dark.webp?v=20261209-1" width="760" height="550" loading="lazy" alt="Markdown preview with a Mermaid diagram and task list">
+            <img class="manual-shot-light" src="assets/screenshots/markdown-en-light.webp?v=20261214-1" width="710" height="498" loading="lazy" alt="Markdown preview with a Mermaid diagram and task list">
+            <img class="manual-shot-dark" src="assets/screenshots/markdown-en-dark.webp?v=20261214-1" width="710" height="498" loading="lazy" alt="Markdown preview with a Mermaid diagram and task list">
           </figure>
         </article>
         <article class="feature frosted-card" data-reveal="fold" style="--d:0">
+          <figure class="manual-shot document-shot show-zh">
+            <img class="manual-shot-light" src="assets/screenshots/blame-zh-light.webp?v=20261214-1" width="730" height="190" loading="lazy" alt="追溯视图在 Badge.swift 的代码旁逐行显示作者和修改时间">
+            <img class="manual-shot-dark" src="assets/screenshots/blame-zh-dark.webp?v=20261214-1" width="730" height="190" loading="lazy" alt="追溯视图在 Badge.swift 的代码旁逐行显示作者和修改时间">
+          </figure>
+          <figure class="manual-shot document-shot show-en">
+            <img class="manual-shot-light" src="assets/screenshots/blame-en-light.webp?v=20261214-1" width="730" height="190" loading="lazy" alt="Blame shows each author and change time beside the corresponding lines in Badge.swift">
+            <img class="manual-shot-dark" src="assets/screenshots/blame-en-dark.webp?v=20261214-1" width="730" height="190" loading="lazy" alt="Blame shows each author and change time beside the corresponding lines in Badge.swift">
+          </figure>
           <h3 class="icon-heading">
             <svg class="lucide-icon" viewBox="0 0 24 24" aria-hidden="true"><use href="assets/vendor/lucide.svg?v=5#file-code"></use></svg>
-            <span data-i18n="rv.files.title">打开完整代码，追溯它的改动</span>
+            <span data-i18n="rv.files.title">这一行是谁改的？</span>
           </h3>
-          <p data-i18n="rv.files.body">在文件树中选中文件即可预览。用 Git Blame 查看每行来自哪次提交，再打开文件的提交记录核对当时的差异。</p>
+          <p data-i18n="rv.files.body">在「追溯」中查看每行的作者和提交。右键选择「查看此行修改」，对照改动前后的代码，还能沿着这行继续往前查。</p>
           <ul class="feature-list">
-            <li data-i18n="rv.files.l1">完整文件和代码差异都支持语法高亮，可识别跨行注释和字符串。阅读完整文件时可在文件内查找。</li>
-            <li data-i18n="rv.files.l3">按名称快速打开文件，可直接跳到指定行，也可搜索整个仓库的已跟踪文件。</li>
-            <li data-i18n="rv.files.l4">复制文件路径和行号引用。图片和 SVG 可直接预览和缩放，大文本可按需加载。</li>
+            <li data-i18n="rv.files.l1">快速打开文件时，输入 <code>Badge.swift:12</code> 直接跳到第 12 行。</li>
+            <li data-i18n="rv.files.l3">在「文件历史」中查看每次修改的差异，跳转到对应提交，核对一起改动的其他文件。</li>
+            <li data-i18n="rv.files.l4">复制带行号的文件路径，把要讨论的位置发给同事。</li>
           </ul>
           <a class="tile-link" href="manual.html#browse"><span data-i18n="rv.files.guide">查看源码视角说明</span><svg class="lucide-icon" viewBox="0 0 24 24" aria-hidden="true"><use href="assets/vendor/lucide.svg?v=5#arrow-right"></use></svg></a>
         </article>
@@ -382,10 +391,10 @@
           </h3>
           <p data-i18n="rv.wt.body">为仓库开启工作树后，侧边栏角标会标出有改动、存在冲突、正在变基和已经合并的工作树。</p>
           <ul class="feature-list">
-            <li data-i18n="rv.wt.l1">悬停查看已暂存、未暂存、未跟踪的数量，以及相对主干或上游领先、落后多少提交</li>
+            <li data-i18n="rv.wt.l1">悬停查看已暂存、未暂存和未跟踪的文件数，以及相对主干或上游领先或落后的提交数。</li>
             <li data-i18n="rv.wt.l2">检测到文件变化后，自动刷新 Git 状态。</li>
-            <li data-i18n="rv.wt.l3">「清理已合并的工作树」识别普通合并与 squash、rebase 合并，删除前再核对一次，从不强制</li>
-            <li data-i18n="rv.wt.l4">被忽略的文件（如 node_modules、.env）会提前列出，需你确认才随目录删除</li>
+            <li data-i18n="rv.wt.l3">清理前会再次检查合并状态，也能识别压缩合并和变基合并。</li>
+            <li data-i18n="rv.wt.l4">清理前会列出被忽略的文件，如 <code>node_modules</code> 和 <code>.env</code>，经你确认后才会随目录删除。</li>
           </ul>
           <a class="tile-link" href="manual.html#worktrees"><span data-i18n="rv.wt.guide">查看工作树说明</span><svg class="lucide-icon" viewBox="0 0 24 24" aria-hidden="true"><use href="assets/vendor/lucide.svg?v=5#arrow-right"></use></svg></a>
         </article>
@@ -444,8 +453,8 @@
         </article>
       </div>
 
-      <div class="compare frosted-card" id="comparison-table" data-reveal>
-        <h3 class="cmp-summary" data-i18n="cmp.summary">macOS 功能速查</h3>
+      <details class="compare frosted-card" id="comparison-table" data-reveal>
+        <summary class="cmp-summary" data-i18n="cmp.summary">macOS 功能速查</summary>
         <dl class="cmp-list">
           <div class="cmp-row">
             <dt class="icon-label">
@@ -476,7 +485,7 @@
             <dd data-i18n="cmp.worktrees.detail">按仓库启用工作树，查看状态并批量清理已合并的工作树。</dd>
           </div>
         </dl>
-      </div>
+      </details>
     </section>
 
     <section class="section tool-comparison" id="tool-comparison" aria-labelledby="tool-comparison-title">
@@ -503,34 +512,34 @@
               <tr>
                 <th scope="col"><span class="sr-only" data-i18n="tools.dimension">对比维度</span></th>
                 <th scope="col" data-product="foldgit" data-reference>
-                  <a class="tool-comparison-brand" href="https://foldgit.com/"><img src="assets/icon.webp" data-app-icon alt="" width="20" height="20">FoldGit</a>
+                  <a class="tool-comparison-brand" href="https://foldgit.com/"><span class="brand-icon" aria-hidden="true"></span>FoldGit</a>
                 </th>
                 <th scope="col" data-product="vscode" data-default>
-                  <a class="tool-comparison-brand" href="https://code.visualstudio.com/"><img src="assets/product-icons/vscode.webp" alt="" width="20" height="20">VS Code</a>
+                  <a class="tool-comparison-brand" href="https://code.visualstudio.com/"><img loading="lazy" src="assets/product-icons/vscode.webp" alt="" width="20" height="20">VS Code</a>
                 </th>
                 <th scope="col" data-product="github-desktop" data-default>
-                  <a class="tool-comparison-brand" href="https://github.com/apps/desktop"><img src="assets/product-icons/github-desktop.webp" alt="" width="20" height="20">GitHub Desktop</a>
+                  <a class="tool-comparison-brand" href="https://github.com/apps/desktop"><img loading="lazy" src="assets/product-icons/github-desktop.webp" alt="" width="20" height="20">GitHub Desktop</a>
                 </th>
                 <th scope="col" data-product="fork" data-default>
-                  <a class="tool-comparison-brand" href="https://git-fork.com/"><img src="assets/product-icons/fork.webp" alt="" width="20" height="20">Fork</a>
+                  <a class="tool-comparison-brand" href="https://git-fork.com/"><img loading="lazy" src="assets/product-icons/fork.webp" alt="" width="20" height="20">Fork</a>
                 </th>
                 <th scope="col" data-product="changes" data-default>
-                  <a class="tool-comparison-brand" href="https://github.com/maoyama/Changes"><img src="assets/product-icons/changes.webp" alt="" width="20" height="20">Changes</a>
+                  <a class="tool-comparison-brand" href="https://github.com/maoyama/Changes"><img loading="lazy" src="assets/product-icons/changes.webp" alt="" width="20" height="20">Changes</a>
                 </th>
                 <th scope="col" data-product="gita">
-                  <a class="tool-comparison-brand" href="https://getgita.app/"><img src="assets/product-icons/gita.webp" alt="" width="20" height="20">gitā</a>
+                  <a class="tool-comparison-brand" href="https://getgita.app/"><img loading="lazy" src="assets/product-icons/gita.webp" alt="" width="20" height="20">gitā</a>
                 </th>
                 <th scope="col" data-product="heres">
-                  <a class="tool-comparison-brand" href="https://heres.dev/"><img src="assets/product-icons/heres.webp" alt="" width="20" height="20">Heres</a>
+                  <a class="tool-comparison-brand" href="https://heres.dev/"><img loading="lazy" src="assets/product-icons/heres.webp" alt="" width="20" height="20">Heres</a>
                 </th>
                 <th scope="col" data-product="grove">
-                  <a class="tool-comparison-brand" href="https://houwert.dev/grove/"><img src="assets/product-icons/grove.webp" alt="" width="20" height="20">Grove</a>
+                  <a class="tool-comparison-brand" href="https://houwert.dev/grove/"><img loading="lazy" src="assets/product-icons/grove.webp" alt="" width="20" height="20">Grove</a>
                 </th>
                 <th scope="col" data-product="meridian">
-                  <a class="tool-comparison-brand" href="https://gitmeridian.com/"><img src="assets/product-icons/meridian.svg" alt="" width="20" height="20">Meridian</a>
+                  <a class="tool-comparison-brand" href="https://gitmeridian.com/"><img loading="lazy" src="assets/product-icons/meridian.svg" alt="" width="20" height="20">Meridian</a>
                 </th>
                 <th scope="col" data-product="snaily">
-                  <a class="tool-comparison-brand" href="https://snaily.app/"><img src="assets/product-icons/snaily.webp" alt="" width="20" height="20">Snaily</a>
+                  <a class="tool-comparison-brand" href="https://snaily.app/"><img loading="lazy" src="assets/product-icons/snaily.webp" alt="" width="20" height="20">Snaily</a>
                 </th>
               </tr>
             </thead>
@@ -717,12 +726,12 @@
           <p data-i18n="support.body">FoldGit 由 dufu 独立开发和维护。如果它让你查看代码、管理仓库更轻松，欢迎通过赞助支持后续开发与维护。</p>
           <div class="support-links">
             <a class="btn btn-glass" href="https://www.buymeacoffee.com/dufu1991" target="_blank" rel="noopener noreferrer">
-              <img class="support-brand" src="assets/sponsor/buymeacoffee.svg" alt="" width="18" height="18">
+              <img loading="lazy" class="support-brand" src="assets/sponsor/buymeacoffee.svg" alt="" width="18" height="18">
               <span>Buy Me a Coffee</span>
               <svg class="lucide-icon" viewBox="0 0 24 24" aria-hidden="true"><use href="assets/vendor/lucide.svg?v=5#arrow-up-right"></use></svg>
             </a>
             <a class="btn btn-glass" href="https://paypal.me/dufu1991" target="_blank" rel="noopener noreferrer">
-              <img class="support-brand" src="assets/sponsor/paypal.svg" alt="" width="18" height="18">
+              <img loading="lazy" class="support-brand" src="assets/sponsor/paypal.svg" alt="" width="18" height="18">
               <span>PayPal</span>
               <svg class="lucide-icon" viewBox="0 0 24 24" aria-hidden="true"><use href="assets/vendor/lucide.svg?v=5#arrow-up-right"></use></svg>
             </a>
@@ -735,7 +744,7 @@
               <img src="assets/sponsor/wechat.png" alt="WeChat Pay QR code / 微信赞赏二维码" width="628" height="628" loading="lazy">
             </a>
             <figcaption class="icon-label">
-              <img class="support-brand" src="assets/sponsor/wechat.svg" alt="" width="18" height="18">
+              <img loading="lazy" class="support-brand" src="assets/sponsor/wechat.svg" alt="" width="18" height="18">
               <span data-i18n="support.wechat">微信赞赏</span>
             </figcaption>
           </figure>
@@ -744,7 +753,7 @@
               <img src="assets/sponsor/alipay.png" alt="Alipay QR code / 支付宝收款二维码" width="628" height="628" loading="lazy">
             </a>
             <figcaption class="icon-label">
-              <img class="support-brand" src="assets/sponsor/alipay.svg" alt="" width="18" height="18">
+              <img loading="lazy" class="support-brand" src="assets/sponsor/alipay.svg" alt="" width="18" height="18">
               <span data-i18n="support.alipay">支付宝收款</span>
             </figcaption>
           </figure>
@@ -755,7 +764,7 @@
 
     <!-- Final CTA -->
     <section class="section final">
-      <img class="final-icon" data-reveal src="assets/icon.webp" data-app-icon alt="" width="96" height="96">
+      <span class="brand-icon final-icon" data-reveal aria-hidden="true"></span>
       <h2 data-reveal data-i18n="final.title">看清改动，读懂仓库。</h2>
       <div class="cta-row center" data-reveal>
         <a class="btn btn-primary" href="https://github.com/dufu1991/foldgit/releases/latest/download/FoldGit-macOS-arm64.dmg">
@@ -779,11 +788,28 @@
   </main>
 
   <footer class="footer">
+    <div class="footer-links">
+      <a href="manual.html" data-i18n="cta.manual">使用手册</a>
+      <a href="changelog.html" data-i18n="nav.changelog">日志</a>
+      <a href="https://github.com/dufu1991/foldgit" data-i18n="cta.source">查看源码</a>
+      <a href="#support" data-i18n="nav.support">支持</a>
+    </div>
     <p data-i18n="footer.text">FoldGit 由 dufu 独立维护，采用 MIT 许可证开源。</p>
   </footer>
 
-  <script src="i18n.js?v=73"></script>
-  <script src="main.js?v=40"></script>
-  <script type="module" src="site-glass.js?v=11"></script>
+  <script src="i18n.js?v=76"></script>
+  <script src="main.js?v=43"></script>
+  <script>
+    // Keep a static preview when the interactive script cannot load.
+    if (!document.querySelector(".stage.is-ready")) {
+      const preview = document.querySelector(".stage .shot > img");
+      const { lang, scheme } = document.documentElement.dataset;
+      preview.src = "assets/screenshots/commit-" + lang + "-" + scheme + "-960.webp?v=20261214-1";
+      preview.alt = "FoldGit";
+      document.getElementById("theme-toggle").hidden = true;
+      document.getElementById("lang-toggle").hidden = true;
+    }
+  </script>
+  <script type="module" src="site-glass.js?v=12"></script>
 </body>
 </html>

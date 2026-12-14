@@ -13,7 +13,6 @@
     try { localStorage.setItem(key, value); } catch (e) {}
   }
   function clamp(v, lo, hi) { return Math.min(hi, Math.max(lo, v)); }
-  function easeInOut(t) { return t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2; }
   const setStyle = (element, name, value) => {
     if (element.style.getPropertyValue(name) !== value) element.style.setProperty(name, value);
   };
@@ -30,7 +29,8 @@
     var table = dict[l] || {};
     i18nNodes.forEach(function (el) {
       var key = el.getAttribute("data-i18n");
-      el.innerHTML = l === "zh" ? el.__zh : (table[key] || el.__zh);
+      const content = l === "zh" ? el.__zh : (table[key] || el.__zh);
+      if (el.innerHTML !== content) el.innerHTML = content;
     });
     root.lang = l === "zh" ? "zh-CN" : "en";
     glassGroups.forEach((group) => group.setAttribute("aria-label", l === "zh" ? group.dataset.labelZh : group.dataset.labelEn));
@@ -114,11 +114,12 @@
     const optionMark = document.getElementById("tool-comparison-option-mark").content.firstElementChild;
     const rows = [...table.rows];
     const selectableHeaders = table.tHead.rows[0].querySelectorAll("th[data-product]:not([data-reference])");
-    const selectableColumns = [...selectableHeaders].map((header) => {
+    const compactComparison = matchMedia("(max-width: 640px)").matches;
+    const selectableColumns = [...selectableHeaders].map((header, index) => {
       const input = document.createElement("input");
       input.type = "checkbox";
       input.value = header.dataset.product;
-      input.defaultChecked = header.hasAttribute("data-default");
+      input.defaultChecked = compactComparison ? index === 0 : header.hasAttribute("data-default");
       input.className = "sr-only";
       const label = document.createElement("label");
       label.className = "btn-glass tool-comparison-option";
@@ -193,7 +194,6 @@
     if (root.dataset.theme === "light" || root.dataset.theme === "dark") return root.dataset.theme;
     return darkQuery.matches ? "dark" : "light";
   }
-  var appIcons = document.querySelectorAll("[data-app-icon]");
   var favicons = document.querySelectorAll('link[rel="icon"]');
 
   function applyScheme() {
@@ -201,7 +201,6 @@
     root.dataset.scheme = dark ? "dark" : "light";
     root.dataset.mode = mode();
     labelThemeButton();
-    Array.prototype.forEach.call(appIcons, function (img) { img.src = dark ? "assets/icon-dark.webp" : "assets/icon.webp"; });
     // The page toggle can differ from the system, so favicons follow the page rather than their media queries.
     Array.prototype.forEach.call(favicons, function (link) {
       link.removeAttribute("media");
@@ -209,8 +208,6 @@
     });
     updateShot();
   }
-  // Auto follows the browser; light and dark are explicit choices.
-  var modes = ["auto", "light", "dark"];
   var modeTitles = {
     zh: { auto: "外观：自动", light: "外观：浅色", dark: "外观：深色" },
     en: { auto: "Appearance: Automatic", light: "Appearance: Light", dark: "Appearance: Dark" }
@@ -224,62 +221,231 @@
     themeButton.setAttribute("aria-label", title);
   }
 
-  themeButton.addEventListener("click", function () {
-    var next = modes[(modes.indexOf(mode()) + 1) % modes.length];
-    if (next === "auto") delete root.dataset.theme; else root.dataset.theme = next;
-    root.dataset.mode = next;
-    store("foldgit.theme", next === "auto" ? "" : next);
-    applyScheme();
+  themeButton.addEventListener("click", () => {
+    const next = scheme() === "dark" ? "light" : "dark";
+    const change = () => {
+      if (next === (darkQuery.matches ? "dark" : "light")) delete root.dataset.theme;
+      else root.dataset.theme = next;
+      store("foldgit.theme", root.dataset.theme || "");
+      applyScheme();
+    };
+    if (shotViews && !reduceMotion && document.startViewTransition) document.startViewTransition(change);
+    else change();
   });
   if (darkQuery.addEventListener) darkQuery.addEventListener("change", applyScheme);
 
   // ---------------------------------------------------------------- screenshot
-  const shots = document.querySelectorAll(".shot[data-perspective]");
-  const updateShot = () => {
-    shots.forEach(image => {
-      const view = image.dataset.perspective;
-      const base = "assets/screenshots/" + view + "-" + lang() + "-" + scheme();
-      if (image.dataset.source === base) return;
-      image.dataset.source = base;
-      image.alt = dict[lang()]["shot." + view + ".alt"];
-      image.srcset = base + ".webp?v=20261209-1 1x, " + base + "@2x.webp?v=20261209-1 2x";
-      image.src = base + ".webp?v=20261209-1";
-    });
+  const stage = document.getElementById("stage");
+  const shotWindow = document.getElementById("shot-window");
+  const shotDialog = document.getElementById("shot-dialog");
+  const brewDialog = document.getElementById("brew-dialog");
+  const shotBase = (view) => `assets/screenshots/${view}-${lang()}-${scheme()}`;
+  const shotVersion = "?v=20261214-1";
+  const loadShot = (view) => {
+    const layer = stage.querySelector(`[data-perspective="${view}"]`);
+    const base = shotBase(view);
+    if (layer.dataset.source !== base) {
+      layer.dataset.source = base;
+      // Size the mobile image for the magnified detail so both layers reuse the same resource.
+      const candidates = [
+        base + "-960.webp" + shotVersion + " 960w",
+        base + "-1280.webp" + shotVersion + " 1280w",
+        base + ".webp" + shotVersion + " 1920w"
+      ].join(", ");
+      layer.querySelectorAll("img").forEach((image) => {
+        image.sizes = "(max-width: 720px) 248vw, (max-width: 1488px) 80vw, 1190px";
+        image.srcset = candidates;
+        image.src = base + ".webp" + shotVersion;
+      });
+    }
+    return layer.querySelector("img");
   };
 
-  // ---------------------------------------------------------------- reveal
-  var revealTargets = document.querySelectorAll("[data-reveal]");
-  if ("IntersectionObserver" in window && !reduceMotion) {
-    var io = new IntersectionObserver(function (entries) {
-      entries.forEach(function (entry) {
-        if (entry.isIntersecting) {
-          entry.target.classList.add("is-in");
-          io.unobserve(entry.target);
-        }
+  const updateShot = () => {
+    if (!stage) return;
+    const view = stage.dataset.view;
+    loadShot(view);
+    const labels = dict[lang()];
+    if (labels["shot.zoom"]) {
+      shotWindow.setAttribute("aria-label", labels["shot.zoom"] + " · " + labels["shot." + view + ".alt"]);
+    }
+    if (shotDialog.open) {
+      shotDialog.querySelector("img").src = shotBase(view) + "@2x.webp" + shotVersion;
+    }
+  };
+
+  if (stage) {
+    const git = stage.querySelector('[data-perspective="commit"]');
+    const source = stage.querySelector('[data-perspective="directory"]');
+    const lens = shotWindow.querySelector(".shot-lens");
+    lens.style.clipPath = "url(#shot-lens-clip)";
+    const wave = shotWindow.querySelector(".shot-wave");
+    const gitClip = wave.querySelector("#shot-git-clip path");
+    const sourceClip = wave.querySelector("#shot-source-clip path");
+    const rim = wave.querySelector(".wave-rim");
+    const glass = wave.querySelector(".wave-glass");
+    let phase = 0;
+    let waveFrame = 0;
+    let lastTime = 0;
+    let selection = 0;
+
+    // A shared Bézier boundary keeps the glass rim aligned with both screenshots.
+    // The control points drift as the crest travels down the window.
+    const drawWave = () => {
+      const t = (1 - Math.cos(Math.PI * phase)) / 2;
+      const strength = Math.sin(Math.PI * t);
+      const x = 1000 * t;
+      const bend = strength * (180 - 100 * t);
+      const tail = strength * (80 + 110 * t);
+      const middle = x + (t - 0.5) * 140 * strength;
+      const top = x + 24 * strength;
+      const bottom = x - 32 * strength;
+      const curve = `M${top} 0 C${x + bend} 180 ${middle + 105 * strength} 340 ${middle} 500
+        S${x - tail} 840 ${bottom} 1000`;
+      sourceClip.setAttribute("d", `${curve} V1200 H-200 V-200 H${top} Z`);
+      gitClip.setAttribute("d", `${curve} V1200 H1200 V-200 H${top} Z`);
+      rim.setAttribute("d", curve);
+      glass.setAttribute("d", `${curve} C${x - tail * 1.38} 840 ${middle - 140 * strength} 660 ${middle - 22 * strength} 500
+        S${x + bend * 0.55} 180 ${top} 0 Z`);
+      lens.firstElementChild.style.transformOrigin = `${t * 100}% 50%`;
+      wave.style.opacity = String(Math.min(1, strength * 3));
+    };
+
+    const finishWave = () => {
+      cancelAnimationFrame(waveFrame);
+      waveFrame = 0;
+      phase = stage.dataset.view === "directory" ? 1 : 0;
+      shotWindow.classList.remove("is-switching");
+      git.style.removeProperty("clip-path");
+      source.style.removeProperty("clip-path");
+      lens.replaceChildren();
+      wave.style.opacity = "0";
+    };
+
+    const advanceWave = (time) => {
+      const target = stage.dataset.view === "directory" ? 1 : 0;
+      const delta = Math.max(0, time - lastTime) / 580;
+      lastTime = time;
+      phase = clamp(phase + (target ? delta : -delta), 0, 1);
+      if (phase === target || reduceMotion || document.hidden) {
+        finishWave();
+        return;
+      }
+      drawWave();
+      waveFrame = requestAnimationFrame(advanceWave);
+    };
+
+    const selectView = async (view) => {
+      const request = ++selection;
+      selectGlassOption(shotViews, view);
+      if (view === stage.dataset.view) return;
+      const image = loadShot(view);
+      const base = shotBase(view);
+      const loaded = await image.decode().then(() => true, () => false);
+      if (request !== selection) return;
+      if (!loaded || shotBase(view) !== base) {
+        if (!loaded) delete image.parentElement.dataset.source;
+        selectGlassOption(shotViews, stage.dataset.view);
+        return;
+      }
+      stage.dataset.view = view;
+      updateShot();
+      if (reduceMotion || document.hidden || !CSS.supports("clip-path", "url(#shot-git-clip)")) {
+        finishWave();
+        return;
+      }
+      // When the user reverses mid-sweep, keep the current phase and invert the velocity.
+      if (waveFrame) return;
+      // Magnify only the narrow ribbon, reusing the already decoded responsive images.
+      lens.replaceChildren(source.cloneNode(true));
+      git.style.clipPath = "url(#shot-git-clip)";
+      source.style.clipPath = "url(#shot-source-clip)";
+      shotWindow.classList.add("is-switching");
+      drawWave();
+      lastTime = performance.now();
+      waveFrame = requestAnimationFrame(advanceWave);
+    };
+    bindGlassGroup(shotViews, selectView);
+    motionQuery.addEventListener("change", () => {
+      if (motionQuery.matches) finishWave();
+    });
+    document.addEventListener("visibilitychange", () => {
+      if (document.hidden) finishWave();
+    });
+    const sourceOption = shotViews.querySelector('[data-view="directory"]');
+    sourceOption.addEventListener("pointerenter", () => loadShot("directory"));
+    sourceOption.addEventListener("focus", () => loadShot("directory"));
+
+    const brewOpen = document.getElementById("brew-open");
+    brewOpen.setAttribute("aria-haspopup", "dialog");
+    brewOpen.addEventListener("click", (event) => {
+      if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+      event.preventDefault();
+      brewDialog.showModal();
+    });
+    shotWindow.addEventListener("click", () => {
+      const view = stage.dataset.view;
+      const full = shotDialog.querySelector("img");
+      full.alt = dict[lang()]["shot." + view + ".alt"];
+      full.src = shotBase(view) + "@2x.webp" + shotVersion;
+      document.getElementById("shot-caption").textContent = shotViews.querySelector(`[data-view="${view}"]`).textContent.trim();
+      shotDialog.showModal();
+      const scroller = shotDialog.querySelector(".shot-scroll");
+      const left = view === "directory" ? scroller.scrollWidth * 0.31 : (scroller.scrollWidth - scroller.clientWidth) / 2;
+      scroller.scrollTo({ top: 0, left });
+    });
+    [brewDialog, shotDialog].forEach((dialog) => {
+      dialog.addEventListener("click", (event) => {
+        if (event.target !== dialog) return;
+        const rect = dialog.getBoundingClientRect();
+        if (event.clientX < rect.left || event.clientX > rect.right ||
+            event.clientY < rect.top || event.clientY > rect.bottom) dialog.close();
       });
-    }, { threshold: 0.14, rootMargin: "0px 0px -6% 0px" });
-    revealTargets.forEach(function (el) { io.observe(el); });
-  } else {
-    revealTargets.forEach(function (el) { el.classList.add("is-in"); });
+    });
+
+    // Measure the stationary parent to avoid feedback from the tilt itself.
+    const finePointer = matchMedia("(hover: hover) and (pointer: fine) and (min-width: 861px)");
+    shotWindow.addEventListener("pointermove", (event) => {
+      if (reduceMotion || !finePointer.matches) return;
+      const rect = stage.getBoundingClientRect();
+      const x = (event.clientX - rect.left) / rect.width - 0.5;
+      const y = (event.clientY - rect.top) / rect.height - 0.5;
+      shotWindow.style.transform = `perspective(1600px) rotateX(${-y * 2}deg) rotateY(${x * 2}deg)`;
+    });
+    shotWindow.addEventListener("pointerleave", () => shotWindow.style.removeProperty("transform"));
+    shotWindow.disabled = false;
+    stage.classList.add("is-ready");
+  }
+
+  // ---------------------------------------------------------------- reveal
+  // Keep content visible by default, including when JS or the observer fails.
+  if ("IntersectionObserver" in window && !reduceMotion) {
+    const observer = new IntersectionObserver((entries) => {
+      entries.forEach((entry) => {
+        if (!entry.isIntersecting) return;
+        entry.target.classList.add("is-in");
+        observer.unobserve(entry.target);
+      });
+    }, { rootMargin: "0px 0px 40px" });
+    document.querySelectorAll("[data-reveal]").forEach((element) => observer.observe(element));
   }
 
   // ---------------------------------------------------------------- fold story
-  var foldSection = document.getElementById("fold");
-  var foldStage = document.getElementById("fold-stage");
-  var canvas = document.getElementById("fs-canvas");
-  var steps = Array.prototype.slice.call(document.querySelectorAll("#fold-steps li"));
-  var rows = {};
-  if (canvas) Array.prototype.forEach.call(canvas.querySelectorAll(".fs-row"), function (el) { rows[el.dataset.id] = el; });
-  var foldStep = -1;
+  const foldSection = document.getElementById("fold");
+  const foldStage = document.getElementById("fold-stage");
+  const canvas = document.getElementById("fs-canvas");
+  const steps = [...document.querySelectorAll("#fold-steps li")];
+  const rows = [...document.querySelectorAll("#fs-canvas .fs-row")];
+  let foldStep = 0;
 
   // Loose positions for the scattered state, as fractions of the free canvas area.
-  var scatter = {
+  const scatter = {
     foldgit: [0.02, 0.0, -6], tide: [0.36, 0.13, 5], pebble: [0.06, 0.3, 3], harbor: [0.38, 0.45, -4],
     lumen: [0.0, 0.6, -3], kite: [0.33, 0.76, 6], moss: [0.08, 0.93, -5]
   };
-  var indents = { foldgit: 22, tide: 22, "foldgit-wt": 44, pebble: 22, harbor: 22, lumen: 22, kite: 22, moss: 22, infrequent: 22 };
+  const indents = { foldgit: 22, tide: 22, "foldgit-wt": 44, pebble: 22, harbor: 22, lumen: 22, kite: 22, moss: 22, infrequent: 22 };
 
-  function set(el, s) {
+  const positionRow = (el, s) => {
     el.style.setProperty("--x", (s.x || 0) + "px");
     el.style.setProperty("--y", (s.y || 0) + "px");
     el.style.setProperty("--r", (s.r || 0) + "deg");
@@ -288,56 +454,51 @@
     el.style.setProperty("--fx", (s.fx || 0) + "deg");
     el.style.setProperty("--indent", (s.indent || 0) + "px");
     el.style.setProperty("--i", s.i || 0);
-  }
+  };
 
-  function layoutFold(step) {
-    var W = canvas.clientWidth, H = canvas.clientHeight;
-    var pitch = H < 380 ? 34 : 42;
-    var order = ["studio", "foldgit"];
-    if (step >= 2) order.push("foldgit-wt");
-    order.push("tide", "pebble", "oss", "harbor", "lumen");
-    if (step >= 3) order.push("infrequent"); else order.push("kite", "moss");
-    var y = {};
-    order.forEach(function (id, n) { y[id] = n * pitch; });
-
-    Object.keys(rows).forEach(function (id) {
-      var el = rows[id];
+  const layoutFold = (step) => {
+    const width = canvas.clientWidth;
+    const height = canvas.clientHeight;
+    const pitch = Math.min(42, Math.floor(height / 10));
+    setStyle(canvas, "--row-height", Math.min(38, pitch - 1) + "px");
+    const order = ["studio", "foldgit", "foldgit-wt", "tide", "pebble", "oss", "harbor", "lumen"];
+    if (step === 2) order.push("infrequent");
+    else order.push("kite", "moss");
+    const y = Object.fromEntries(order.map((id, n) => [id, n * pitch]));
+    rows.forEach((el) => {
+      const id = el.dataset.id;
       el.classList.toggle("is-selected", step >= 1 && id === "foldgit");
       if (step === 0) {
-        var p = scatter[id];
+        const p = scatter[id];
         if (p) {
-          set(el, { x: p[0] * W, y: p[1] * (H - 52), r: p[2], i: Object.keys(scatter).indexOf(id) });
+          positionRow(el, { x: p[0] * width, y: 10 + p[1] * (height - 66), r: p[2], i: Object.keys(scatter).indexOf(id) });
         } else {
-          set(el, { y: 0, o: 0, s: 0.92, fx: -70 });
+          positionRow(el, { y: 0, o: 0, s: 0.92, fx: -70 });
         }
         return;
       }
       if (id in y) {
-        set(el, { y: y[id], indent: indents[id] || 0, i: order.indexOf(id) });
-      } else if (id === "foldgit-wt") {
-        set(el, { y: y.foldgit, indent: 44, o: 0, fx: -90, s: 0.98 });
+        positionRow(el, { y: y[id], indent: indents[id] || 0, i: order.indexOf(id) });
       } else if (id === "infrequent") {
-        set(el, { y: y.lumen + pitch, indent: 22, o: 0, fx: -90 });
+        positionRow(el, { y: y.lumen + pitch, indent: 22, o: 0, fx: -90 });
       } else {
         // Infrequent repositories fold up into the disclosure row.
-        set(el, { y: y.infrequent, indent: 22, o: 0, fx: 80, s: 0.96, i: 2 });
+        positionRow(el, { y: y.infrequent, indent: 22, o: 0, fx: 80, s: 0.96, i: 2 });
       }
     });
-  }
+  };
 
-  function setFoldStep(step) {
-    if (!foldStage || step === foldStep) return;
+  const setFoldStep = (step) => {
     foldStep = step;
     foldStage.dataset.step = String(step);
-    steps.forEach(function (li, n) { li.classList.toggle("is-active", n === step); });
+    steps.forEach((li, n) => {
+      li.classList.toggle("is-active", n === step);
+      li.querySelector("button").setAttribute("aria-pressed", String(n === step));
+    });
     layoutFold(step);
-  }
+  };
 
   // ---------------------------------------------------------------- scroll-linked scenes
-  const shotFrame = document.getElementById("shot-frame");
-  const shotWindow = shotFrame && shotFrame.querySelector(".shot-window");
-  const shotStage = document.getElementById("stage");
-  const shotSticky = document.getElementById("stage-sticky");
   const bands = document.querySelector(".bands");
   const nav = document.querySelector(".nav");
   const toc = document.querySelector(".toc-links");
@@ -352,8 +513,6 @@
   let geometry = null;
   let measureFrame = 0;
   let animationFrame = 0;
-  let smoothY = window.scrollY;
-  let stageWasVisible = false;
   let foldLayoutDirty = true;
   let activeTocLink = null;
   let tocOpen = false;
@@ -413,50 +572,30 @@
     if (scrollDelta) toc.scrollTop += scrollDelta;
   };
 
-  const applyShotView = (view) => {
-    selectGlassOption(shotViews, view);
-    shots.forEach((image) => {
-      image.setAttribute("aria-hidden", String(!reduceMotion && image.dataset.perspective !== view));
+  steps.forEach((li, index) => {
+    const button = li.querySelector("button");
+    button.disabled = false;
+    button.addEventListener("click", () => {
+      if (geometry?.foldDistance > 0) {
+        const progress = (index + 0.5) / steps.length;
+        window.scrollTo({ top: geometry.foldTop + geometry.foldDistance * progress, behavior: "instant" });
+      }
+      setFoldStep(index);
     });
-    shotSticky.dataset.view = view;
-  };
+  });
 
-  const seekShotView = (view) => {
-    if (!geometry || reduceMotion) return;
-    const progress = view === "commit" ? 0.36 : 0.82;
-    const top = geometry.stageTop - geometry.stickyTop + geometry.stageDistance * progress;
-    // Both views live inside the sticky scene. Let the existing screenshot animation settle at the new position.
-    applyShotView(view);
-    window.scrollTo({ top, behavior: "instant" });
-    kick();
-  };
-
-  if (shotViews) bindGlassGroup(shotViews, seekShotView);
-
-  // Read layout only after size or content changes, before any per-frame writes.
   const measureGeometry = () => {
     measureFrame = 0;
-    const contentHeight = shotSticky ? shotSticky.offsetHeight : 0;
-    if (shotStage && shotStage.style.getPropertyValue("--stage-content-height") !== contentHeight + "px") {
-      setStyle(shotStage, "--stage-content-height", contentHeight + "px");
-      scheduleMeasure();
-      return;
-    }
     const scrollY = window.scrollY;
     const viewportHeight = window.innerHeight;
-    const stageRect = shotStage && shotStage.getBoundingClientRect();
     const foldRect = foldSection && foldSection.getBoundingClientRect();
     geometry = {
       viewportHeight,
       maxScroll: Math.max(1, document.documentElement.scrollHeight - viewportHeight),
-      stageTop: stageRect ? stageRect.top + scrollY : 0,
-      stageHeight: stageRect ? stageRect.height : 0,
-      stageDistance: stageRect ? Math.max(1, stageRect.height - contentHeight) : 1,
-      stickyTop: shotSticky ? parseFloat(getComputedStyle(shotSticky).top) || 0 : 0,
-      shotHeight: shotFrame ? shotFrame.clientHeight : 0,
       foldTop: foldRect ? foldRect.top + scrollY : 0,
       foldHeight: foldRect ? foldRect.height : 0,
-      foldDistance: foldRect ? Math.max(1, foldRect.height - viewportHeight) : 1,
+      foldDistance: foldRect && getComputedStyle(foldStage.parentElement).position === "sticky"
+        ? Math.max(0, foldRect.height - viewportHeight) : 0,
       tocPositions: tocAnchors.map(({ link, target }) => ({ link, top: target.getBoundingClientRect().top + scrollY }))
     };
     foldLayoutDirty = true;
@@ -470,12 +609,6 @@
     animationFrame = 0;
     if (!geometry || document.hidden) return;
     const target = window.scrollY;
-    const stageVisible = shotWindow && target + geometry.viewportHeight > geometry.stageTop
-      && target < geometry.stageTop + geometry.stageHeight;
-    // Only the visible screenshot follows softly; other sections settle in one frame.
-    if (stageVisible && stageWasVisible && !reduceMotion) smoothY += (target - smoothY) * 0.22;
-    else smoothY = target;
-    if (Math.abs(target - smoothY) < 0.3) smoothY = target;
     updateToc(target);
 
     if (bands) {
@@ -483,39 +616,17 @@
       const offset = -60 * target / geometry.maxScroll;
       setStyle(bands, "transform", parallax ? "translate3d(0, " + offset.toFixed(2) + "px, 0)" : "none");
     }
-    if (shotWindow) {
-      const progress = clamp((smoothY + geometry.stickyTop - geometry.stageTop) / geometry.stageDistance, 0, 1);
-      shotFrame.classList.toggle("is-animating", !!stageVisible && !reduceMotion && progress > 0 && progress < 0.28);
-      if (reduceMotion) {
-        setStyle(shotWindow, "opacity", "1");
-        setStyle(shotWindow, "transform", "none");
-      } else if (stageVisible) {
-        const unfold = easeInOut(clamp(progress / 0.28, 0, 1));
-        const swipe = easeInOut(clamp((progress - 0.48) / 0.24, 0, 1));
-        const targetProgress = clamp((target + geometry.stickyTop - geometry.stageTop) / geometry.stageDistance, 0, 1);
-        const view = targetProgress < 0.6 ? "commit" : "directory";
-        if (shotSticky.dataset.view !== view) applyShotView(view);
-        setStyle(shotSticky, "--shot-swipe", swipe.toFixed(4));
-        setStyle(shotSticky, "--shot-emphasis", Math.sin(Math.PI * swipe).toFixed(4));
-        setStyle(shotWindow, "opacity", clamp(progress / 0.09, 0, 1).toFixed(4));
-        setStyle(shotWindow, "transform", "translate3d(0, " + ((1 - unfold) * geometry.shotHeight * 0.38).toFixed(2)
-          + "px, " + (-180 * (1 - unfold)).toFixed(2) + "px) rotateX(" + (62 * (1 - unfold)).toFixed(2)
-          + "deg) scale(" + (0.86 + 0.14 * unfold).toFixed(4) + ")");
-      }
-    }
-    stageWasVisible = stageVisible;
     if (nav) nav.classList.toggle("is-compact", target > 40);
 
     if (foldSection && target + geometry.viewportHeight > geometry.foldTop && target < geometry.foldTop + geometry.foldHeight) {
-      const progress = clamp((target - geometry.foldTop) / geometry.foldDistance, 0, 1);
-      setStyle(steps[0].parentNode, "--fold-progress", progress.toFixed(4));
-      const step = Math.min(steps.length - 1, Math.floor(progress * steps.length));
-      if (foldLayoutDirty) foldStep = -1;
-      setFoldStep(step);
+      if (geometry.foldDistance > 0) {
+        const progress = clamp((target - geometry.foldTop) / geometry.foldDistance, 0, 1);
+        const step = Math.min(steps.length - 1, Math.floor(progress * steps.length));
+        if (step !== foldStep) setFoldStep(step);
+        else if (foldLayoutDirty) layoutFold(step);
+      } else if (foldLayoutDirty) layoutFold(foldStep);
       foldLayoutDirty = false;
     }
-
-    if (smoothY !== target) kick();
   };
   const kick = () => {
     if (!animationFrame && !document.hidden) animationFrame = requestAnimationFrame(frame);
@@ -528,8 +639,7 @@
   });
   motionQuery.addEventListener("change", () => {
     reduceMotion = motionQuery.matches;
-    if (reduceMotion) revealTargets.forEach((element) => element.classList.add("is-in"));
-    if (shotSticky) applyShotView(shotSticky.dataset.view);
+    if (reduceMotion) shotWindow?.style.removeProperty("transform");
     scheduleMeasure();
   });
   document.addEventListener("visibilitychange", () => {
@@ -537,17 +647,14 @@
       cancelAnimationFrame(animationFrame);
       cancelAnimationFrame(measureFrame);
       animationFrame = measureFrame = 0;
-      if (shotFrame) shotFrame.classList.remove("is-animating");
     } else {
-      smoothY = window.scrollY;
-      stageWasVisible = false;
       scheduleMeasure();
     }
   });
   if ("ResizeObserver" in window) {
     const resizeObserver = new ResizeObserver(scheduleMeasure);
     resizeObserver.observe(document.body);
-    if (shotSticky) resizeObserver.observe(shotSticky);
+    if (canvas) resizeObserver.observe(canvas);
   }
   if (document.fonts) document.fonts.ready.then(scheduleMeasure);
 
@@ -555,11 +662,9 @@
   applyScheme();
   applyLanguage();
   setTocOpen(false);
-  if (shotSticky) applyShotView(shotSticky.dataset.view);
-  setFoldStep(0);
+  if (foldSection) {
+    foldSection.classList.add("is-ready");
+    setFoldStep(0);
+  }
   scheduleMeasure();
-  // Hero copy reveals on load rather than waiting for the observer.
-  requestAnimationFrame(function () {
-    document.querySelectorAll(".hero [data-reveal]").forEach(function (el) { el.classList.add("is-in"); });
-  });
 })();

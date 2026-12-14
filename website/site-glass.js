@@ -1,4 +1,5 @@
 const preferences = [
+  matchMedia("(max-width: 860px), (pointer: coarse)"),
   matchMedia("(prefers-reduced-motion: reduce)"),
   matchMedia("(forced-colors: active)")
 ];
@@ -114,7 +115,8 @@ const mountGlass = ({ createElement, createPortal, createRoot, GlassCard, GlassL
     layers.set(host, () => createPortal(component(), host, key));
   };
 
-  buttons.forEach(({ selector, props }) => {
+  const buttonLayers = document.querySelector(".hero") ? [] : buttons;
+  buttonLayers.forEach(({ selector, props }) => {
     document.querySelectorAll(selector).forEach((host) => {
       host.setAttribute("data-glass-host", "");
       register(host, () => createElement(GlassLayer, props));

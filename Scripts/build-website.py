@@ -34,6 +34,11 @@ def build(output):
         source.resize((512, 512), Image.Resampling.LANCZOS).save(
             output / f"assets/icon{suffix}.webp", quality=90, method=6, alpha_quality=100
         )
+    wallpapers = output / "assets/wallpapers"
+    for scheme in ("light", "dark"):
+        with Image.open(wallpapers / f"landscape-{scheme}.webp") as image:
+            image.thumbnail((960, 960), Image.Resampling.LANCZOS)
+            image.save(wallpapers / f"landscape-{scheme}-960.webp", quality=83, method=6)
     screenshots = output / "assets/screenshots"
     for language in ("zh", "en"):
         for scheme in ("light", "dark"):
@@ -45,6 +50,12 @@ def build(output):
                     image.resize((1920, 988), Image.Resampling.LANCZOS).save(
                         screenshots / f"{name}.webp", quality=90, method=6
                     )
+                    if view != "main":
+                        for width in (960, 1280):
+                            height = round(width * image.height / image.width)
+                            image.resize((width, height), Image.Resampling.LANCZOS).save(
+                                screenshots / f"{name}-{width}.webp", quality=90, method=6
+                            )
     print(f"Built website in {output}")
 
 

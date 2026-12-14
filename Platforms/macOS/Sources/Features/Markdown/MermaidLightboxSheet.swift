@@ -162,7 +162,8 @@ final class MermaidScrollView: NSScrollView {
     override func tile() {
         super.tile()
         guard let canvas = documentView, let size = imageView.image?.size else { return }
-        let viewport = contentView.frame.size
+        // Legacy scroll bars shrink the clip view as zoom increases. Keep the base fit stable.
+        let viewport = bounds.size
         let fit = min((viewport.width - 48) / max(1, size.width), (viewport.height - 48) / max(1, size.height))
         let scale = min(1.5, max(0.25, fit))
         let imageSize = NSSize(width: max(60, size.width * scale), height: max(60, size.height * scale))

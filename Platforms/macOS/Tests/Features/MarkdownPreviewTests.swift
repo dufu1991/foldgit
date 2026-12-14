@@ -44,6 +44,7 @@ final class MarkdownPreviewTests: XCTestCase {
 
     func testMermaidWheelZoomAndNativeMagnification() throws {
         let scroll = MermaidScrollView(image: NSImage(size: NSSize(width: 800, height: 600)))
+        scroll.scrollerStyle = .legacy
         scroll.frame = NSRect(x: 0, y: 0, width: 640, height: 480)
         scroll.tile()
         let canvas = try XCTUnwrap(scroll.documentView)

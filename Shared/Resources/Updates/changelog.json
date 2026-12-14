@@ -5,13 +5,13 @@
     "zh": [
       "在 macOS 上右键点击源码中的一行，选择「查看此行修改」即可对比历次修改前后的内容。文件改名后也能继续追溯。",
       "macOS 的「Git 视角」和「源码视角」分别记住上次选中的标签页。双击文件预览标签页即可保留它。",
-      "在 macOS 上查看 Mermaid 图表时，可用鼠标滚轮或触控板捏合手势缩放，用双指滑动平移图表。",
+      "在 macOS 上查看 Mermaid 图表时，可用鼠标滚轮或触控板捏合手势缩放，用双指滑动平移图表。滚动条出现时，图表大小保持稳定。",
       "在 macOS 上浏览大型仓库时，展开目录、使用「快速打开文件」和搜索提交的响应更快。"
     ],
     "en": [
       "On macOS, right-click a line of source code and choose Show Changes to This Line to compare the line before and after each edit, even across file renames.",
       "On macOS, Git View and Source View each remember the last selected tab. Double-click a file preview tab to keep it open.",
-      "On macOS, zoom in and out of Mermaid diagrams with the mouse wheel or a trackpad pinch. Pan with a two-finger swipe.",
+      "On macOS, zoom Mermaid diagrams with the mouse wheel or a trackpad pinch and pan with two fingers. The diagram no longer resizes when scroll bars appear.",
       "On macOS, expanding folders, using Quick Open File, and searching commits are faster in large repositories."
     ]
   },

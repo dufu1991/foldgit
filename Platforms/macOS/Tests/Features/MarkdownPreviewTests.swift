@@ -42,6 +42,105 @@ final class MarkdownPreviewTests: XCTestCase {
         XCTFail("Historical preview did not display the committed Markdown file")
     }
 
+    func testMermaidWheelZoomAndNativeMagnification() throws {
+        let scroll = MermaidScrollView(image: NSImage(size: NSSize(width: 800, height: 600)))
+        scroll.frame = NSRect(x: 0, y: 0, width: 640, height: 480)
+        scroll.tile()
+        let canvas = try XCTUnwrap(scroll.documentView)
+        let fittedSize = canvas.frame.size
+        var reportedZoom: CGFloat = 1
+        scroll.onZoom = { reportedZoom = $0 }
+        XCTAssertTrue(scroll.allowsMagnification)
+        scroll.magnification = 2
+        XCTAssertEqual(reportedZoom, 2, accuracy: 0.001)
+        let wheel = try XCTUnwrap(CGEvent(scrollWheelEvent2Source: nil, units: .line, wheelCount: 1,
+                                          wheel1: 1, wheel2: 0, wheel3: 0))
+        wheel.location = CGPoint(x: 200, y: 180)
+        let event = try XCTUnwrap(NSEvent(cgEvent: wheel))
+        let point = scroll.contentView.convert(event.locationInWindow, from: nil)
+        scroll.scrollWheel(with: event)
+        XCTAssertGreaterThan(reportedZoom, 2)
+        XCTAssertEqual(reportedZoom, scroll.magnification, accuracy: 0.001)
+        let anchor = scroll.contentView.convert(event.locationInWindow, from: nil)
+        XCTAssertEqual(anchor.x, point.x, accuracy: 1)
+        XCTAssertEqual(anchor.y, point.y, accuracy: 1)
+        XCTAssertEqual(canvas.frame.size, fittedSize)
+        for _ in 0..<20 { scroll.scrollWheel(with: event) }
+        XCTAssertEqual(reportedZoom, 4, accuracy: 0.001)
+        let reverseWheel = try XCTUnwrap(CGEvent(scrollWheelEvent2Source: nil, units: .line, wheelCount: 1,
+                                                 wheel1: -1, wheel2: 0, wheel3: 0))
+        let reverse = try XCTUnwrap(NSEvent(cgEvent: reverseWheel))
+        for _ in 0..<30 { scroll.scrollWheel(with: reverse) }
+        XCTAssertEqual(reportedZoom, 0.5, accuracy: 0.001)
+        XCTAssertEqual(scroll.contentView.bounds.midX, canvas.frame.midX, accuracy: 1)
+        XCTAssertEqual(scroll.contentView.bounds.midY, canvas.frame.midY, accuracy: 1)
+        scroll.magnification = 1
+        XCTAssertEqual(reportedZoom, 1, accuracy: 0.001)
+    }
+
+    func testMermaidHighResolutionWheelAndTrackpadScrolling() throws {
+        let scroll = MermaidScrollView(image: NSImage(size: NSSize(width: 800, height: 600)))
+        scroll.frame = NSRect(x: 0, y: 0, width: 640, height: 480)
+        scroll.tile()
+        let wheel = try XCTUnwrap(CGEvent(scrollWheelEvent2Source: nil, units: .line, wheelCount: 2,
+                                          wheel1: 0, wheel2: 0, wheel3: 0))
+        wheel.setDoubleValueField(.scrollWheelEventFixedPtDeltaAxis1, value: 0.125)
+        wheel.setIntegerValueField(.scrollWheelEventScrollPhase, value: 2)
+        let tick = try XCTUnwrap(NSEvent(cgEvent: wheel))
+        for _ in 0..<8 { scroll.scrollWheel(with: tick) }
+        XCTAssertEqual(scroll.zoom, 1.1, accuracy: 0.001)
+
+        let trackpad = try XCTUnwrap(CGEvent(scrollWheelEvent2Source: nil, units: .pixel, wheelCount: 2,
+                                             wheel1: 10, wheel2: 0, wheel3: 0))
+        trackpad.setIntegerValueField(.scrollWheelEventScrollPhase, value: 2)
+        trackpad.setIntegerValueField(.eventSourceUnixProcessID, value: 0)
+        scroll.scrollWheel(with: try XCTUnwrap(NSEvent(cgEvent: trackpad)))
+        XCTAssertEqual(scroll.zoom, 1.1, accuracy: 0.001)
+
+        let smoothWheel = try XCTUnwrap(CGEvent(scrollWheelEvent2Source: nil, units: .pixel, wheelCount: 2,
+                                               wheel1: 10, wheel2: 0, wheel3: 0))
+        smoothWheel.setIntegerValueField(.scrollWheelEventScrollPhase, value: 2)
+        scroll.scrollWheel(with: try XCTUnwrap(NSEvent(cgEvent: smoothWheel)))
+        XCTAssertEqual(scroll.zoom, 1.21, accuracy: 0.001)
+    }
+
+    func testMermaidTaggedWheelZoomStopsBeforeMomentum() throws {
+        let scroll = MermaidScrollView(image: NSImage(size: NSSize(width: 800, height: 600)))
+        scroll.frame = NSRect(x: 0, y: 0, width: 640, height: 480)
+        scroll.tile()
+
+        // Pixel deltas from a smoothed wheel burst, followed by its first momentum frame.
+        let pixels: [Int32] = [-2, -2, -4, -7, -9, -15, -18, -23, -24, -23, -30, -31, -36, -35, -34, -35, -33, -31]
+        for (index, delta) in (pixels + [-15]).enumerated() {
+            let wheel = try XCTUnwrap(CGEvent(scrollWheelEvent2Source: nil, units: .pixel, wheelCount: 2,
+                                              wheel1: delta, wheel2: 0, wheel3: 0))
+            wheel.setIntegerValueField(.eventSourceUnixProcessID, value: 0)
+            wheel.setIntegerValueField(.eventSourceUserData, value: 1)
+            let momentum = index == pixels.count
+            wheel.setIntegerValueField(.scrollWheelEventScrollPhase, value: momentum ? 4 : 2)
+            wheel.setIntegerValueField(.scrollWheelEventMomentumPhase, value: momentum ? 1 : 0)
+            scroll.scrollWheel(with: try XCTUnwrap(NSEvent(cgEvent: wheel)))
+        }
+        XCTAssertEqual(scroll.zoom, pow(1.1, -3.92), accuracy: 0.001)
+    }
+
+    func testMermaidZoomAccumulatesSubpixelWheelMovement() throws {
+        let scroll = MermaidScrollView(image: NSImage(size: NSSize(width: 800, height: 600)))
+        scroll.frame = NSRect(x: 0, y: 0, width: 640, height: 480)
+        scroll.tile()
+
+        let wheel = try XCTUnwrap(CGEvent(scrollWheelEvent2Source: nil, units: .pixel, wheelCount: 2,
+                                          wheel1: 0, wheel2: 0, wheel3: 0))
+        for direction in [1.0, -1.0] {
+            wheel.setDoubleValueField(.scrollWheelEventFixedPtDeltaAxis1, value: direction / 8)
+            let event = try XCTUnwrap(NSEvent(cgEvent: wheel))
+            XCTAssertEqual(event.scrollingDeltaY, 0)
+            XCTAssertEqual(event.deltaY, direction / 8)
+            for _ in 0..<8 { scroll.scrollWheel(with: event) }
+            XCTAssertEqual(scroll.zoom, direction > 0 ? 1.1 : 1, accuracy: 0.001)
+        }
+    }
+
     func testMermaidStandaloneAndInvalidDiagram() async throws {
         let parts = try await MarkdownDocument.parse("flowchart LR\n A --> B", kind: .mermaid)
         guard case let .code(source, language, _) = parts.first else { return XCTFail("Missing diagram") }

@@ -92,9 +92,11 @@ struct RepositoryFileTreeView: View {
                     handleArrow(press.key == .rightArrow) ? .handled : .ignored
                 }
                 .accessibilityIdentifier("repositoryFileTree")
+                .disabled(store.displayedSearch != store.searchText)
+                .opacity(store.displayedSearch == store.searchText ? 1 : 0.55)
                 .overlay {
                     if store.rows.isEmpty {
-                        if store.isLoadingFiles { ProgressView().controlSize(.small) }
+                        if !store.isActive || store.isLoadingFiles || store.isPreparingRows { DelayedProgressView() }
                         else { Text(store.searchText.isEmpty ? String(localized: "No Files") : String(localized: "No Results")).foregroundStyle(.secondary) }
                     }
                 }
@@ -103,10 +105,9 @@ struct RepositoryFileTreeView: View {
                     focusedRow = nil
                     scrollToRevealedFile(using: proxy)
                 }
-                .onChange(of: store.rows) { scrollToRevealedFile(using: proxy) }
+                .onChange(of: store.rowsRevision) { scrollToRevealedFile(using: proxy) }
             }
             HStack {
-                if store.isLoadingFiles { ProgressView().controlSize(.small) }
                 Spacer()
                 Text("Files: \(store.fileCount.formatted(.number))")
                     .monospacedDigit()
@@ -117,6 +118,11 @@ struct RepositoryFileTreeView: View {
             }
             .font(.callout)
             .frame(height: 40)
+            .overlay(alignment: .leading) {
+                if !store.rows.isEmpty && (store.isLoadingFiles || store.isPreparingRows) {
+                    DelayedProgressView().padding(.leading, 12)
+                }
+            }
             .background(.bar)
         }
         .errorSheet($openError, operation: "Open File")
@@ -161,7 +167,7 @@ struct RepositoryFileTreeView: View {
     /// Right expands a folder or steps into it; Left collapses a folder or steps out to the parent.
     private func handleArrow(_ isRight: Bool) -> Bool {
         guard let current = row(for: treeSelection.wrappedValue),
-              let offset = store.rows.firstIndex(where: { $0.id == current.id }) else { return false }
+              let offset = store.offset(for: current.id) else { return false }
         let collapsed = current.isDirectory && store.isDirectoryCollapsed(current.path)
         if isRight {
             guard current.isDirectory else { return false }
@@ -177,7 +183,7 @@ struct RepositoryFileTreeView: View {
             return true
         }
         let parent = (current.path as NSString).deletingLastPathComponent
-        guard !parent.isEmpty, store.rows.contains(where: { $0.id == .directory(parent) }) else { return false }
+        guard !parent.isEmpty, store.offset(for: .directory(parent)) != nil else { return false }
         treeSelection.wrappedValue = .directory(parent)
         return true
     }
@@ -212,14 +218,18 @@ struct RepositoryFileTreeView: View {
     private func scrollToRevealedFile(using proxy: ScrollViewProxy) {
         guard let request = store.revealRequest, request != scrolledRevealRequest,
               let path = store.selectedPath,
-              let row = store.rows.first(where: { $0.path == path && !$0.isDirectory }) else { return }
-        proxy.scrollTo(row.id, anchor: .center)
+              let id = store.rowID(forFilePath: path) else { return }
+        proxy.scrollTo(id, anchor: .center)
         scrolledRevealRequest = request
     }
 }
 
 struct FileHistoryDetailView: View {
+    @Environment(\.openCommitInHistory) private var openCommitInHistory
     @Bindable var store: FileHistoryStore
+    var tabs: RepositoryTabs?
+    var newTab: () -> Void = {}
+    var readingPosition: FileReadingPosition?
     @AppStorage("markdownShowsSource") private var markdownShowsSource = false
     @AppStorage("mermaidShowsSource") private var mermaidShowsSource = false
     @AppStorage("svgShowsSource") private var svgShowsSource = false
@@ -227,8 +237,12 @@ struct FileHistoryDetailView: View {
     @State private var selectionReference: String?
     @State private var markdownHeadings: [MarkdownHeading] = []
     @State private var scrollToHeading: HeadingScrollRequest?
-    @State private var isOutlinePresented = false
-    @State private var showBlame = false
+    @State private var openError: Error?
+    private enum Presentation { case preview, code, blame }
+    @State private var standaloneBlame = FileBlameHistory()
+    private var blame: FileBlameHistory { tabs?.selected.blame ?? standaloneBlame }
+    private var step: FileBlameHistory.Step? { blame.current }
+    private var showBlame: Bool { blame.isShown }
 
     var body: some View {
         Group {
@@ -240,107 +254,28 @@ struct FileHistoryDetailView: View {
                 case .markdown, nil: $markdownShowsSource
                 }
                 VStack(spacing: 0) {
-                    HStack {
-                        Picker("File View", selection: Binding(get: { store.detailMode }, set: store.selectDetailMode)) {
-                            Text("Commit History").tag(RepositoryFileDetailMode.history)
-                            Text("File Content").tag(RepositoryFileDetailMode.content)
-                        }
-                        .pickerStyle(.segmented)
-                        .labelsHidden()
-                        .fixedSize()
-                        .accessibilityIdentifier("fileDetailModePicker")
-                        if store.detailMode == .content, kind != nil {
-                            Picker("File View", selection: showsSource) {
-                                Text("Preview").tag(false)
-                                Text("Source Code").tag(true)
-                            }
-                            .pickerStyle(.segmented)
-                            .labelsHidden()
-                            .fixedSize()
-                        }
-                        Spacer()
-                        if store.detailMode == .content {
-                            if kind == nil || showsSource.wrappedValue {
-                                Button {
-                                    showBlame.toggle()
-                                } label: {
-                                    Label("Blame", systemImage: showBlame ? "person.text.rectangle.fill" : "person.text.rectangle")
-                                        .labelStyle(.iconOnly)
-                                }
-                                .buttonStyle(.borderless)
-                                .foregroundStyle(showBlame ? AnyShapeStyle(Color.accentColor) : AnyShapeStyle(.primary))
-                                .disabled(!hasText)
-                                .help(showBlame ? String(localized: "Hide Git Blame") : String(localized: "Show Git Blame"))
-                                .accessibilityIdentifier("toggleGitBlameButton")
-                            }
-                            if kind == .markdown && !showsSource.wrappedValue && !markdownHeadings.isEmpty {
-                                Button("Outline", systemImage: "list.bullet.indent") {
-                                    isOutlinePresented.toggle()
-                                }
-                                .labelStyle(.iconOnly).buttonStyle(.borderless)
-                                .help("Document Outline")
-                                .accessibilityIdentifier("markdownOutlineButton")
-                                .popover(isPresented: $isOutlinePresented, arrowEdge: .bottom) {
-                                    ScrollView {
-                                        VStack(alignment: .leading, spacing: 2) {
-                                            ForEach(markdownHeadings) { heading in
-                                                Button {
-                                                    scrollToHeading = HeadingScrollRequest(heading: heading)
-                                                    isOutlinePresented = false
-                                                } label: {
-                                                    Text(verbatim: heading.title)
-                                                        .font(heading.level == 1 ? .headline : .body)
-                                                        .frame(maxWidth: .infinity, alignment: .leading)
-                                                        .padding(.leading, CGFloat(max(0, heading.level - 1) * 12))
-                                                        .padding(.horizontal, 8)
-                                                        .padding(.vertical, 4)
-                                                        .contentShape(Rectangle())
-                                                }
-                                                .buttonStyle(.plain)
-                                            }
-                                        }
-                                        .padding(8)
-                                    }
-                                    .frame(minWidth: 240, maxWidth: 360, maxHeight: 360)
-                                }
-                            }
-                            Button("Copy Reference", systemImage: "doc.on.doc") {
-                                SourceReferenceFormatter.copyToPasteboard(selectionReference ?? path)
-                            }
-                            .labelStyle(.iconOnly).buttonStyle(.borderless)
-                            .help(selectionReference ?? String(localized: "Copy Path & Line Reference"))
-                            .accessibilityIdentifier("copySourceReference")
-                            Button("Find in File", systemImage: "magnifyingglass") { findRequest = UUID() }
-                                .labelStyle(.iconOnly).buttonStyle(.borderless)
-                                .disabled(!isFindSupported)
-                                .help("Find in File")
-                            if let metadata = store.content.metadata {
-                                Text(verbatim: ByteCountFormatter.string(fromByteCount: metadata.size, countStyle: .file))
-                                    .font(.callout).monospacedDigit().foregroundStyle(.secondary)
-                            }
-                            OpenFileButton(filePath: path)
-                        }
-                    }
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .padding(12).background(.bar)
+                    fileHeader(path: path, kind: kind, showsSource: showsSource)
                     switch store.detailMode {
                     case .history:
                         FileHistoryRecordsView(store: store)
                     case .content:
-                        FileContentView(store: store.content, path: path, findRequest: findRequest,
-                                        showsSource: showsSource.wrappedValue,
-                                        showBlame: showBlame,
+                        FileContentView(store: store.content, path: step?.revision.path ?? path, findRequest: findRequest,
+                                        showsSource: step != nil || showBlame || showsSource.wrappedValue,
+                                        showBlame: showBlame, step: step, onTrace: blame.trace,
                                         lineJumpRequest: store.pendingLineJump,
+                                        readingPosition: readingPosition,
                                         scrollToHeading: scrollToHeading,
                                         onHeadingsChange: { markdownHeadings = $0 },
                                         onSelectionReferenceChange: { selectionReference = $0 },
                                         onShowSource: { showsSource.wrappedValue = true })
+                            .id(step?.id)
                     }
                 }
+                .onChange(of: step?.id) { selectionReference = nil }
                 .onChange(of: path) {
+                    standaloneBlame.reset()
                     selectionReference = nil
                     markdownHeadings = []
-                    isOutlinePresented = false
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
             } else {
@@ -352,6 +287,178 @@ struct FileHistoryDetailView: View {
         }
         .background(Color(nsColor: .textBackgroundColor))
         .focusedSceneValue(\.fileMenu, fileMenu)
+        .errorSheet($openError, operation: "Open File")
+    }
+
+    private func fileHeader(path: String, kind: PreviewDocumentKind?, showsSource: Binding<Bool>) -> some View {
+        HStack(spacing: 8) {
+            if let tabs {
+                RepositoryTabBar(newTab: newTab, tabs: tabs) { tab in
+                    if let target = tab.filePath {
+                        fileActions(path: target, tab: tab, kind: kind, showsSource: showsSource.wrappedValue)
+                    }
+                }
+                .frame(minWidth: 140)
+                .layoutPriority(-1)
+            } else {
+                Spacer(minLength: 0)
+            }
+            if store.detailMode == .history {
+                Button("File Content", systemImage: "chevron.left") { store.selectDetailMode(.content) }
+                    .buttonStyle(.borderless)
+                    .font(.callout)
+                    .help("File Content")
+                    .accessibilityIdentifier("returnToFileContent")
+                if let entry = store.selectedEntry, let openCommitInHistory {
+                    Button("Jump to Commit", systemImage: "arrow.uturn.left") {
+                        store.selectDetailMode(.content)
+                        openCommitInHistory(entry.commit.hash)
+                    }
+                    .labelStyle(.iconOnly)
+                    .buttonStyle(.borderless)
+                    .help("Jump to Commit")
+                    .accessibilityIdentifier("jumpToFileCommit")
+                }
+            } else if step != nil || supportsBlame {
+                if let step {
+                    Button("Back", systemImage: "chevron.left", action: blame.back)
+                        .labelStyle(.iconOnly)
+                        .help("Back")
+                        .accessibilityIdentifier("blameBack")
+                    Text(verbatim: String(step.revision.hash.prefix(7)))
+                        .font(.caption.monospaced()).foregroundStyle(.secondary)
+                        .help(Text(verbatim: "\(step.revision.path) @ \(step.revision.hash)"))
+                        .accessibilityIdentifier("blameRevision")
+                    Button(action: blame.returnToWorkingTree) {
+                        ViewThatFits(in: .horizontal) {
+                            Label("Working Tree", systemImage: "arrow.uturn.right").font(.callout).fixedSize()
+                            Image(systemName: "arrow.uturn.right")
+                        }
+                    }
+                    .help("View Working Tree File")
+                    .accessibilityLabel("View Working Tree File")
+                    .accessibilityIdentifier("blameWorkingTree")
+                }
+                presentationPicker(kind: kind, showsSource: showsSource)
+            }
+            Menu("More", systemImage: "ellipsis.circle") {
+                fileActions(path: path, tab: tabs?.selected, kind: kind, showsSource: showsSource.wrappedValue)
+            }
+            .labelStyle(.iconOnly)
+            .menuStyle(.borderlessButton)
+            .menuIndicator(.hidden)
+            .fixedSize()
+            .help("More")
+            .accessibilityIdentifier("fileActionsMenu")
+        }
+        .buttonStyle(.borderless)
+        .padding(.horizontal, 9)
+        .frame(height: RepositoryTabBarMetrics.height)
+        .background(.bar)
+        .overlay(alignment: .bottom) { Divider() }
+    }
+
+    private var supportsBlame: Bool {
+        if case .text(let document) = store.content.state { return !document.plain && !document.text.isEmpty }
+        return false
+    }
+
+    private func presentationPicker(kind: PreviewDocumentKind?, showsSource: Binding<Bool>) -> some View {
+        let previewable = step == nil && kind != nil
+        let selection = Binding<Presentation>(
+            get: { showBlame ? .blame : (previewable && !showsSource.wrappedValue ? .preview : .code) },
+            set: { value in
+                if previewable && value != .blame { showsSource.wrappedValue = value == .code }
+                blame.isShown = value == .blame
+            })
+        let picker = Picker("File View", selection: selection) {
+            if previewable { Text("Preview").tag(Presentation.preview) }
+            Text("Source Code").tag(Presentation.code)
+            Text("Blame").tag(Presentation.blame)
+        }
+        return ViewThatFits(in: .horizontal) {
+            picker
+                .pickerStyle(.segmented)
+                .labelsHidden()
+                .accessibilityIdentifier("sourceBlamePicker")
+                .fixedSize()
+            Menu {
+                picker
+            } label: {
+                Image(systemName: showBlame ? "person.text.rectangle.fill" : "doc.text")
+            }
+            .menuStyle(.borderlessButton)
+            .fixedSize()
+            .help("File View")
+        }
+    }
+
+    @ViewBuilder private func fileActions(path: String, tab: RepositoryTab?, kind: PreviewDocumentKind?, showsSource: Bool) -> some View {
+        let current = path == store.selectedPath && tab === tabs?.selected
+        if current && store.detailMode == .history {
+            Button("File Content", systemImage: "doc.text") { store.selectDetailMode(.content) }
+        } else {
+            Button("File History", systemImage: "clock.arrow.circlepath") {
+                if let tab { tabs?.select(tab) }
+                store.openHistory(for: path)
+            }
+            .accessibilityIdentifier("toggleFileHistory")
+        }
+        if current && store.detailMode == .content {
+            if step == nil && !showBlame && kind == .markdown && !showsSource && !markdownHeadings.isEmpty {
+                Menu("Document Outline", systemImage: "list.bullet.indent") {
+                    ForEach(markdownHeadings) { heading in
+                        Button {
+                            scrollToHeading = HeadingScrollRequest(heading: heading)
+                        } label: {
+                            Text(verbatim: String(repeating: "  ", count: max(0, heading.level - 1)) + heading.title)
+                        }
+                    }
+                }
+                .accessibilityIdentifier("markdownOutlineButton")
+            }
+            if step != nil || supportsBlame {
+                Button {
+                    blame.isShown.toggle()
+                } label: {
+                    if showBlame {
+                        Label("Hide Git Blame", systemImage: "person.text.rectangle.fill")
+                    } else {
+                        Label("Show Git Blame", systemImage: "person.text.rectangle")
+                    }
+                }
+                .accessibilityIdentifier("toggleGitBlameButton")
+            }
+            if isFindSupported {
+                Button("Find in File", systemImage: "magnifyingglass") { findRequest = UUID() }
+            }
+        }
+        Divider()
+        if current && store.detailMode == .content, let selectionReference {
+            Button("Copy Path & Line Reference", systemImage: "doc.on.doc") {
+                SourceReferenceFormatter.copyToPasteboard(selectionReference)
+            }
+            .accessibilityIdentifier("copySourceReference")
+        }
+        Button("Copy Path", systemImage: "doc.on.doc") {
+            SourceReferenceFormatter.copyToPasteboard(current ? step?.revision.path ?? path : path)
+        }
+        if current, let step {
+            Button("Copy Commit Hash", systemImage: "number") {
+                SourceReferenceFormatter.copyToPasteboard(step.revision.hash)
+            }
+        } else if let url = store.directory?.appending(path: path) {
+            Button("Open in Default App", systemImage: "arrow.up.right") {
+                openError = FileOpening.open(url, using: NSWorkspace.shared.open)
+            }
+            Button("Show in Finder", systemImage: "folder") {
+                NSWorkspace.shared.activateFileViewerSelecting([url])
+            }
+        }
+        if current, step == nil, let metadata = store.content.metadata {
+            Divider()
+            Text(verbatim: ByteCountFormatter.string(fromByteCount: metadata.size, countStyle: .file))
+        }
     }
 
     private var hasText: Bool {
@@ -360,6 +467,7 @@ struct FileHistoryDetailView: View {
     }
 
     private var isFindSupported: Bool {
+        if step != nil || showBlame { return true }
         guard hasText, let path = store.selectedPath else { return false }
         if store.content.previewKind(for: path) == .svg {
             return svgShowsSource
@@ -410,7 +518,9 @@ private struct FileHistoryRecordsView: View {
                             }
                         }
                         .overlay {
-                            if store.entries.isEmpty && !store.isLoadingHistory {
+                            if store.entries.isEmpty && (store.isLoadingHistory || store.isLoadingFiles) {
+                                DelayedProgressView()
+                            } else if store.entries.isEmpty {
                                 Text("No Commit History").foregroundStyle(.secondary)
                             }
                         }
@@ -453,7 +563,7 @@ private struct FileHistoryPatchView: View {
                 .frame(maxWidth: .infinity, alignment: .leading).padding(12).background(.bar)
             }
             if store.isLoadingDiff {
-                ProgressView().controlSize(.small).frame(maxWidth: .infinity, maxHeight: .infinity)
+                DelayedProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
             } else if let patch = store.diff, let entry = store.selectedEntry {
                 ScrollView {
                     if patch.fileDiffs.isEmpty { Text("No Changes").foregroundStyle(.secondary).padding() }
@@ -472,7 +582,7 @@ private struct FileHistoryPatchView: View {
                 }
                 .padding(.horizontal, 12).frame(minHeight: 40).background(.bar)
             } else {
-                Text("No Selection").foregroundStyle(.secondary).frame(maxWidth: .infinity, maxHeight: .infinity)
+                Text("No Selection").opacity(store.isLoadingHistory || store.isLoadingFiles ? 0 : 1).foregroundStyle(.secondary).frame(maxWidth: .infinity, maxHeight: .infinity)
             }
         }
         .onChange(of: store.diff, initial: true) { _, patch in

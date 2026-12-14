@@ -103,7 +103,7 @@ enum RepositoryChangeMonitor {
     static func statusChanges(in plan: StatusWatchPlan, latency: TimeInterval = 1) -> StatusChangeFeed {
         let (ticks, continuation) = AsyncStream<Void>.makeStream(bufferingPolicy: .bufferingNewest(1))
         let receiver = StatusEventReceiver(plan: plan, continuation: continuation)
-        let handle = eventStream(roots: Array(Set(plan.roots.map(\.path))), latency: latency) { receiver.receive($0) }
+        let handle = eventStream(roots: Array(Set(plan.roots.map(\.path))), latency: latency) { paths, _ in receiver.receive(paths) }
         guard let handle else {
             continuation.finish()
             return StatusChangeFeed(ticks: ticks, receiver: receiver)
@@ -117,7 +117,7 @@ enum RepositoryChangeMonitor {
         AsyncStream { continuation in
             // Longer roots first, so a nested repository wins over its parent.
             let receiver = ActivityEventReceiver(roots: roots.sorted { $0.count > $1.count }, continuation: continuation)
-            guard let handle = eventStream(roots: roots, latency: latency, receive: { receiver.receive($0) }) else {
+            guard let handle = eventStream(roots: roots, latency: latency, receive: { paths, _ in receiver.receive(paths) }) else {
                 continuation.finish()
                 return
             }
@@ -125,18 +125,53 @@ enum RepositoryChangeMonitor {
         }
     }
 
+    enum SourceChange: Sendable { case content, listing }
+
+    static func sourceChange(path: String, flags: FSEventStreamEventFlags) -> SourceChange? {
+        let structural = UInt32(kFSEventStreamEventFlagMustScanSubDirs | kFSEventStreamEventFlagUserDropped
+            | kFSEventStreamEventFlagKernelDropped | kFSEventStreamEventFlagRootChanged)
+        if flags & structural != 0 { return .listing }
+        if path.hasSuffix("/.gitignore") || path.hasSuffix("/.git/info/exclude")
+            || path.hasSuffix("/.git/HEAD") || path.hasSuffix("/.git/index")
+            || path.contains("/.git/refs/heads/") { return .listing }
+        if path.contains("/.git/") { return nil }
+        let contentFlags = UInt32(kFSEventStreamEventFlagItemIsFile | kFSEventStreamEventFlagItemModified
+            | kFSEventStreamEventFlagItemInodeMetaMod | kFSEventStreamEventFlagItemXattrMod)
+        if flags & UInt32(kFSEventStreamEventFlagItemIsFile) != 0 && flags & ~contentFlags == 0 {
+            return .content
+        }
+        return .listing
+    }
+
+    static func sourceChanges(in root: String) -> AsyncStream<SourceChange> {
+        AsyncStream { continuation in
+            let handle = eventStream(roots: [root], latency: 0.5) { paths, flags in
+                var change: SourceChange?
+                for (path, flag) in zip(paths, flags) {
+                    guard let event = sourceChange(path: path, flags: flag) else { continue }
+                    change = event
+                    if event == .listing { break }
+                }
+                if let change { continuation.yield(change) }
+            }
+            guard let handle else { continuation.finish(); return }
+            continuation.onTermination = { _ in handle.stop() }
+        }
+    }
+
     private static func eventStream(roots: [String], latency: TimeInterval,
-                                    receive: @escaping @Sendable ([String]) -> Void) -> StreamHandle? {
+                                    receive: @escaping @Sendable ([String], [FSEventStreamEventFlags]) -> Void) -> StreamHandle? {
         guard !roots.isEmpty else { return nil }
         let box = EventCallback(receive)
         var context = FSEventStreamContext(
             version: 0, info: Unmanaged.passRetained(box).toOpaque(), retain: nil,
             release: { Unmanaged<EventCallback>.fromOpaque($0!).release() }, copyDescription: nil
         )
-        let callback: FSEventStreamCallback = { _, info, _, paths, _, _ in
+        let callback: FSEventStreamCallback = { _, info, count, paths, flags, _ in
             guard let info else { return }
             let box = Unmanaged<EventCallback>.fromOpaque(info).takeUnretainedValue()
-            box.receive(Unmanaged<CFArray>.fromOpaque(paths).takeUnretainedValue() as? [String] ?? [])
+            box.receive(Unmanaged<CFArray>.fromOpaque(paths).takeUnretainedValue() as? [String] ?? [],
+                        Array(UnsafeBufferPointer(start: flags, count: count)))
         }
         let flags = FSEventStreamCreateFlags(kFSEventStreamCreateFlagUseCFTypes | kFSEventStreamCreateFlagFileEvents)
         guard let stream = FSEventStreamCreate(nil, callback, &context, roots as CFArray,
@@ -151,8 +186,8 @@ enum RepositoryChangeMonitor {
 }
 
 private final class EventCallback: Sendable {
-    let receive: @Sendable ([String]) -> Void
-    init(_ receive: @escaping @Sendable ([String]) -> Void) { self.receive = receive }
+    let receive: @Sendable ([String], [FSEventStreamEventFlags]) -> Void
+    init(_ receive: @escaping @Sendable ([String], [FSEventStreamEventFlags]) -> Void) { self.receive = receive }
 }
 
 private final class ActivityEventReceiver: Sendable {

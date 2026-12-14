@@ -54,8 +54,8 @@ struct StageFileDiffView: View {
                                        !fileDiff.header.hasPrefix("diff --combined ") {
                                         Divider()
                                         Button(changeRowContext?.isStaged == true
-                                               ? String(localized: "Unstage Lines…")
-                                               : String(localized: "Stage Lines…"),
+                                               ? String(localized: "Unstage by Line")
+                                               : String(localized: "Stage by Line"),
                                                systemImage: "checklist") {
                                             selectLines(fileDiff, chunk, changeRowContext?.isStaged == true)
                                         }

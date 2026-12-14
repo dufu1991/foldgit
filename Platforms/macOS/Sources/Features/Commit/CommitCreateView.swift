@@ -278,7 +278,7 @@ struct CommitCreateView: View {
                     .font(.callout)
                     .foregroundStyle(.secondary)
                     .frame(maxWidth: .infinity, alignment: .leading)
-                Button("Settings…") {
+                Button("Settings") {
                     SettingsWindowController.show(tab: .snippets)
                 }
                 .buttonStyle(.bordered)

@@ -97,7 +97,8 @@ struct AppPreferencesTests {
         second.close(first.selected)
         #expect(second.items.count == 2)
         second.close(second.selected)
-        #expect(second.items.count == 1)
+        #expect(second.items.count == 2)
+        #expect(second.selected.isEmptySource)
 
         workspace.open("/projects/first", mode: .commits)
         #expect(workspace.tabs(for: "/projects/first") === first)
@@ -146,13 +147,13 @@ struct AppPreferencesTests {
         #expect(workspace.tabs(for: "/projects/saved")?.layout == saved)
     }
 
-    @Test @MainActor func switchingViewsReusesTheFirstMatchingTabAndPreservesItsState() {
+    @Test @MainActor func switchingViewsReturnsToTheLastActiveTabAndPreservesItsState() {
         let tabs = RepositoryTabs(layout: .init(modes: [.commits, .files, .commits], selectedIndex: 2))
         let firstGitTab = tabs.items[0]
         let sourceTab = tabs.items[1]
         let selectedGitTab = tabs.selected
         let sourceHistory = sourceTab.fileHistory
-        firstGitTab.selectionLog = .notCommitted
+        selectedGitTab.selectionLog = .notCommitted
 
         tabs.switchToMode(.commits)
         #expect(tabs.selected === selectedGitTab)
@@ -160,9 +161,55 @@ struct AppPreferencesTests {
         #expect(tabs.selected === sourceTab)
         #expect(tabs.selected.fileHistory === sourceHistory)
         tabs.switchToMode(.commits)
-        #expect(tabs.selected === firstGitTab)
+        #expect(tabs.selected === selectedGitTab)
+        #expect(firstGitTab.selectionLog == nil)
         #expect(tabs.selected.selectionLog?.id == Log.notCommitted.id)
         #expect(tabs.items.map(\.mode) == [.commits, .files, .commits])
+    }
+
+    @Test @MainActor func modesKeepIndependentSelectionsAndCloseOnlyVisibleTabs() throws {
+        let tabs = RepositoryTabs(layout: .init(modes: [.commits, .files, .commits, .files], selectedIndex: 2,
+                                                filePaths: [nil, "First.swift", nil, "Second.swift"]))
+        #expect(tabs.showsGitTabs)
+        let git = tabs.selected
+        tabs.switchToMode(.files)
+        #expect(!tabs.showsGitTabs)
+        #expect(tabs.visibleTabs.map(\.filePath) == ["First.swift", "Second.swift"])
+        tabs.move(by: 1)
+        let second = tabs.selected
+        #expect(second.filePath == "Second.swift")
+        tabs.navigateToGit(.commit("abc"))
+        #expect(tabs.selected === git)
+        #expect(git.navigation == .commit("abc"))
+        let data = try JSONEncoder().encode(tabs.layout)
+        let restored = RepositoryTabs(layout: try JSONDecoder().decode(RepositoryTabs.Layout.self, from: data))
+        restored.switchToMode(.files)
+        #expect(restored.selected.filePath == "Second.swift")
+        tabs.switchToMode(.files)
+        #expect(tabs.selected === second)
+        #expect(tabs.closeSelected())
+        #expect(tabs.selected.filePath == "First.swift")
+        #expect(tabs.closeSelected())
+        #expect(tabs.selected.isEmptySource)
+        #expect(!tabs.canClose)
+        tabs.switchToMode(.commits)
+        #expect(tabs.selected === git)
+    }
+
+    @Test @MainActor func openingFromGitNeverReplacesTheCommitTab() async throws {
+        let repository = try await TestRepository.create()
+        defer { repository.remove() }
+        let tabs = RepositoryTabs(layout: .init(modes: [.commits], selectedIndex: 0))
+        let git = tabs.selected
+        git.selectionLog = .notCommitted
+        tabs.openFile("example.swift", in: repository.url, using: .currentTab)
+        let history = tabs.selectedPresentation.fileHistory
+        defer { history.deactivate() }
+        #expect(tabs.visibleTabs.map(\.filePath) == ["example.swift"])
+        tabs.switchToMode(.commits)
+        #expect(tabs.selected === git)
+        #expect(git.selectionLog?.id == Log.notCommitted.id)
+        #expect(!tabs.showsGitTabs)
     }
 
     @Test @MainActor func switchingToAClosedViewOpensOneNewTab() {
@@ -344,6 +391,26 @@ struct AppPreferencesTests {
         #expect(tabs.selected === original)
     }
 
+    @Test @MainActor func keepingPreviewPreservesTheTabWhenPreviewingAnotherFile() {
+        let tabs = RepositoryTabs(layout: .init(modes: [.files], selectedIndex: 0), tabLimit: 3)
+        tabs.previewFile("First.swift")
+        let first = tabs.selected
+        let presentation = tabs.selectedPresentation
+
+        tabs.keepPreview(first)
+        #expect(tabs.selected === first)
+        #expect(tabs.selectedPresentation === presentation)
+        #expect(!first.isPreview)
+        #expect(tabs.layout.filePaths == ["First.swift"])
+
+        tabs.previewFile("Second.swift")
+        #expect(tabs.items.count == 2)
+        #expect(tabs.items.first === first)
+        #expect(first.filePath == "First.swift")
+        #expect(tabs.selected.isPreview)
+        #expect(tabs.selected.filePath == "Second.swift")
+    }
+
     @Test @MainActor func theFirstFileReusesTheEmptySourceTab() {
         let directory = URL(fileURLWithPath: "/projects/source")
         let tabs = RepositoryTabs(layout: .init(modes: [.commits], selectedIndex: 0), tabLimit: 2)
@@ -426,21 +493,22 @@ struct AppPreferencesTests {
                                                 timestamp: 0, windowNumber: 0, context: nil, characters: character,
                                                 charactersIgnoringModifiers: character, isARepeat: false, keyCode: keyCode))
         }
-        #expect(!tabs.handleShortcut(try key("\t", .control)))
-        #expect(!tabs.handleShortcut(try key("\u{19}", [.control, .shift])))
-        #expect(!tabs.handleShortcut(try key("]", .command)))
-        #expect(tabs.handleShortcut(try key("}", [.command, .shift])))
-        #expect(tabs.selectedIndex == 1)
-        #expect(tabs.handleShortcut(try key("{", [.command, .shift])))
+        let handle = { (event: NSEvent) in tabs.handleShortcut(event) { tabs.add(mode: .commits) } }
+        #expect(!handle(try key("\t", .control)))
+        #expect(!handle(try key("\u{19}", [.control, .shift])))
+        #expect(!handle(try key("]", .command)))
+        #expect(handle(try key("}", [.command, .shift])))
+        #expect(tabs.selectedIndex == 2)
+        #expect(handle(try key("{", [.command, .shift])))
         #expect(tabs.selectedIndex == 0)
-        #expect(tabs.handleShortcut(try key("t", .command)))
+        #expect(handle(try key("t", .command)))
         let close = try key("w", .command)
         #expect(tabs.items.count == 4)
-        #expect(tabs.handleShortcut(close))
-        #expect(tabs.handleShortcut(close))
-        #expect(tabs.handleShortcut(close))
-        #expect(tabs.items.count == 1)
-        #expect(!tabs.handleShortcut(close))
+        #expect(handle(close))
+        #expect(handle(close))
+        #expect(tabs.items.count == 2)
+        #expect(tabs.visibleTabs.count == 1)
+        #expect(!handle(close))
     }
 
     @Test func defaultSessionRestorationAndFontSize() {

@@ -12,6 +12,7 @@ struct CommitGraphView: View {
     @State private var graphTask: Task<Void, Never>?
     /// The moving end of a keyboard selection; Shift extends from the history store's anchor to it.
     @State private var cursorID: String?
+    @State private var cursorIndex = 0
     @State private var viewportHeight: CGFloat = 0
 
     var body: some View {
@@ -92,6 +93,10 @@ struct CommitGraphView: View {
     private func move(by offset: Int, extending: Bool? = nil, proxy: ScrollViewProxy) {
         guard !positionedCommits.isEmpty else { return }
         let current = cursorID ?? selectionLogID
+        if positionedCommits.indices.contains(cursorIndex), positionedCommits[cursorIndex].id == current {
+            move(toIndex: cursorIndex + offset, extending: extending, proxy: proxy)
+            return
+        }
         guard let current, let index = positionedCommits.firstIndex(where: { $0.id == current }) else {
             move(toIndex: 0, extending: false, proxy: proxy)
             return
@@ -105,9 +110,15 @@ struct CommitGraphView: View {
         let id = positionedCommits[index].id
         let extend = (extending ?? NSEvent.modifierFlags.contains(.shift)) && logStore.selectionAnchor != nil
         logStore.select(id, extending: extend, comparing: false)
-        let ordered = positionedCommits.map(\.id).filter { logStore.selectedHashes.contains($0) }
-        selectionLogID = ordered.first ?? id
-        subSelectionLogID = ordered.count > 1 ? ordered.last : nil
+        if logStore.selectedHashes.count > 1 {
+            let selected = logStore.selectedHashes
+            selectionLogID = positionedCommits.first { selected.contains($0.id) }?.id ?? id
+            subSelectionLogID = positionedCommits.last { selected.contains($0.id) }?.id
+        } else {
+            selectionLogID = id
+            subSelectionLogID = nil
+        }
+        cursorIndex = index
         cursorID = id
         // The minimal scroll keeps the row visible without jumping when it already is.
         proxy.scrollTo(id)

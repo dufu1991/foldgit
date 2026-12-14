@@ -10,7 +10,7 @@ import Observation
     }
 
     private let defaults: UserDefaults
-    private let readWorkingTree: @Sendable (URL) async throws -> WorktreeSnapshot
+    private let readWorkingTree: @Sendable (URL) async throws -> Status
     private(set) var scope = HistoryScope.currentBranch
     private(set) var snapshot: HistorySnapshot? {
         didSet {
@@ -18,7 +18,10 @@ import Observation
             if oldValue?.headHash != snapshot?.headHash { graphRevision &+= 1 }
         }
     }
-    private(set) var graphRevision = 0
+    private(set) var graphRevision = 0 {
+        didSet { cachedRows = nil }
+    }
+    @ObservationIgnored private var cachedRows: (logs: [Log], offsets: [String: Int])?
     private(set) var scrollRequest: ScrollRequest?
     private(set) var isRevealingIncoming = false
     var selectedHashes = Set<String>() {
@@ -66,7 +69,7 @@ import Observation
     }
 
     init(defaults: UserDefaults = .standard,
-         readWorkingTree: @escaping @Sendable (URL) async throws -> WorktreeSnapshot = { try await WorktreeSnapshotCache.sharedRead(in: $0) }) {
+         readWorkingTree: @escaping @Sendable (URL) async throws -> Status = { try await GitRuntime.run(GitStatus(directory: $0)) }) {
         self.defaults = defaults
         self.readWorkingTree = readWorkingTree
     }
@@ -113,7 +116,7 @@ import Observation
     }
 
     func scroll(to id: String?) {
-        guard let id, logs().contains(where: { $0.id == id }) else { return }
+        guard let id, log(for: id) != nil else { return }
         scrollRequest = ScrollRequest(target: id)
     }
 
@@ -184,7 +187,13 @@ import Observation
             graphRevision &+= 1
         }
     }
-    var notCommitted: NotCommitted? {
+    struct WorkingTree: Equatable {
+        let status: Status
+        var isEmpty: Bool { status.isEmpty }
+    }
+
+    private var loadedScope: HistoryScope?
+    var notCommitted: WorkingTree? {
         didSet {
             if oldValue != notCommitted { graphRevision &+= 1 }
         }
@@ -195,10 +204,24 @@ import Observation
     private(set) var isLoadingMore = false
     var canLoadMore: Bool { !isSearching && (totalCommitsCount.map { $0 > commits.count } ?? false) }
 
-    func logs() -> [Log] {
-        let history = commits.map(Log.committed)
-        guard searchText.isEmpty else { return history }
-        return notCommitted.map { $0.isEmpty ? history : [.notCommitted] + history } ?? history
+    // The list puts the working tree first. The graph has its own visual order.
+    private var listRows: (logs: [Log], offsets: [String: Int]) {
+        access(keyPath: \.graphRevision)
+        if let cachedRows { return cachedRows }
+        var logs: [Log] = []
+        logs.reserveCapacity(commits.count + 1)
+        if searchText.isEmpty && notCommitted?.isEmpty == false { logs.append(.notCommitted) }
+        logs.append(contentsOf: commits.lazy.map(Log.committed))
+        let offsets = Dictionary(logs.indices.lazy.map { (logs[$0].id, $0) }, uniquingKeysWith: { first, _ in first })
+        cachedRows = (logs, offsets)
+        return (logs, offsets)
+    }
+
+    func logs() -> [Log] { listRows.logs }
+
+    func log(for id: String?) -> Log? {
+        guard let id, let offset = listRows.offsets[id] else { return nil }
+        return listRows.logs[offset]
     }
 
     /// Composition events cancel pending work but never submit the marked text.
@@ -209,7 +232,7 @@ import Observation
         isSearching = true
         searchTask = Task {
             do {
-                if !searchText.isEmpty { try await Task.sleep(for: .milliseconds(300)) }
+                if !searchText.isEmpty { try await Task.sleep(for: .milliseconds(searchIndex == nil ? 140 : 60)) }
                 try Task.checkCancellation()
                 await reload(limit: number, includeWorkingTree: false)
             } catch is CancellationError {
@@ -244,7 +267,17 @@ import Observation
         cancelSearch()
         searchText = ""
         await refresh()
-        guard error == nil, let snapshot, let target = snapshot.headHash, let directory else { return nil }
+        guard let target = snapshot?.headHash else { return nil }
+        return await revealCommit(target)
+    }
+
+    func revealCommit(_ target: String) async -> String? {
+        if !searchText.isEmpty || snapshot == nil {
+            cancelSearch()
+            searchText = ""
+            await refresh()
+        }
+        guard error == nil, let snapshot, let directory else { return nil }
         if !commits.contains(where: { $0.hash == target }) {
             let request = generation
             do {
@@ -303,7 +336,15 @@ import Observation
                 hashes = []
             } else if text.isEmpty {
                 hashes = []
-                history = try await GitRuntime.run(GitLog(directory: directory, number: limit, revisionRange: revisions))
+                // Validate both decorations and reachability before reusing paged history.
+                if loadedScope == scope, let snapshot, snapshot.headHash == currentSnapshot.headHash,
+                   snapshot.branchName == currentSnapshot.branchName, snapshot.references == currentSnapshot.references,
+                   let totalCommitsCount, commits.count == min(totalCommitsCount, limit),
+                   try await revisionCount == totalCommitsCount {
+                    history = commits
+                } else {
+                    history = try await GitRuntime.run(GitLog(directory: directory, number: limit, revisionRange: revisions))
+                }
             } else {
                 hashes = try await searchResults(in: directory, revisions: revisions, text: text, request: request)
                 try Task.checkCancellation()
@@ -313,18 +354,20 @@ import Observation
             guard request == generation, !Task.isCancelled else { return }
             snapshot = currentSnapshot
             snapshotIsStale = false
+            loadedScope = text.isEmpty ? scope : nil
             if commits != history { commits = history }
             matchingHashes = hashes
 
+            let worktreeSnapshot = try await worktree
+            guard request == generation, !Task.isCancelled else { return }
+            if let worktreeSnapshot, notCommitted?.status != worktreeSnapshot {
+                notCommitted = WorkingTree(status: worktreeSnapshot)
+            }
+            // The first selection only depends on status, not the full revision count.
+            isLoadingWorkingTree = false
             let count = text.isEmpty ? try await revisionCount : hashes.count
             guard request == generation, !Task.isCancelled else { return }
             totalCommitsCount = count
-            let worktreeSnapshot = try await worktree
-            guard request == generation, !Task.isCancelled else { return }
-            if let worktreeSnapshot {
-                WorktreeSnapshotCache.store(worktreeSnapshot, in: directory)
-                if notCommitted != worktreeSnapshot.changes { notCommitted = worktreeSnapshot.changes }
-            }
             error = nil
         } catch {
             guard request == generation, !Task.isCancelled, !(error is CancellationError) else { return }
@@ -347,7 +390,7 @@ import Observation
 
     /// Keyboard navigation pages in early, so moving down never waits at the last loaded row.
     func loadMoreIfApproaching(_ id: String, within distance: Int = 20) async {
-        guard let index = commits.firstIndex(where: { $0.id == id }), commits.count - index <= distance else { return }
+        guard canLoadMore, distance > 0, commits.suffix(distance).contains(where: { $0.id == id }) else { return }
         await loadMore()
     }
 
@@ -378,14 +421,13 @@ import Observation
 
     func nextLogID(logID: String) -> String? {
         if logID == Log.notCommitted.id { return commits.first?.id }
-        guard let index = commits.firstIndex(where: { $0.id == logID }), index + 1 < commits.count else { return nil }
-        return commits[index + 1].id
+        guard let index = listRows.offsets[logID], index + 1 < listRows.logs.count else { return nil }
+        return listRows.logs[index + 1].id
     }
 
     func previousLogID(logID: String) -> String? {
-        guard logID != Log.notCommitted.id, let index = commits.firstIndex(where: { $0.id == logID }) else { return nil }
-        if index == 0 { return searchText.isEmpty && notCommitted?.isEmpty == false ? Log.notCommitted.id : nil }
-        return commits[index - 1].id
+        guard let index = listRows.offsets[logID], index > 0 else { return nil }
+        return listRows.logs[index - 1].id
     }
 }
 

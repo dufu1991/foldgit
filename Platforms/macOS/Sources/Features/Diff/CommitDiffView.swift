@@ -52,12 +52,12 @@ struct CommitDiffView: View {
             FileDiffsView(expandableFileDiffs: $filesChanges)
                 .environment(\.diffFileContext, diffFileContext)
                 .padding(.horizontal)
+                .disabled(isLoading)
                 .opacity(isLoading && !filesChanges.isEmpty ? 0.45 : 1)
         }
         .overlay {
             if isLoading {
-                ProgressView()
-                    .controlSize(.small)
+                DelayedProgressView()
                     .accessibilityLabel(Text("Loading Differences"))
             }
         }
@@ -154,14 +154,15 @@ struct CommitDiffView: View {
             if isSwapped { swap(&older, &newer) }
             let arguments = Self.diffArguments(base: older, target: newer, ignoreWhitespace: ignoreWhitespace)
             let raw = try await GitRuntime.run(RevisionDiffQuery(directory: folder, arguments: arguments))
-            let changes = try await DiffLoading.expandableFileDiffs(raw: raw, preference: fileExpansion)
+            let prepared = try await DiffLoading.prepare(raw: raw, expanded: fileExpansion.isExpanded, buildTree: false)
+            let changes = prepared.files
             try Task.checkCancellation()
             base = older
             target = newer
             filesChanges = changes
             filesChangesIsEmpty = changes.isEmpty
             shortstat = changes.isEmpty ? String(localized: "No Changes")
-                : GitSummary.describe(DiffStat(fileDiffs: changes.map(\.model)))
+                : GitSummary.describe(prepared.statistics)
         } catch {
             guard !Task.isCancelled else { return }
             filesChanges = []
@@ -205,6 +206,27 @@ enum DiffLoading {
     /// Beyond either limit every file starts collapsed, whatever the expansion preference says.
     static let largeDiffFileCount = 80
     static let largeDiffLineCount = 8_000
+
+    struct Prepared: Sendable {
+        let files: [ExpandableModel<FileDiff>]
+        let tree: ChangeFileTree
+        let statistics: DiffStat
+    }
+
+    @concurrent static func prepare(raw: String, expanded: Bool, buildTree: Bool = true) async throws -> Prepared {
+        try Task.checkCancellation()
+        return try await prepare(Diff(raw: raw), expanded: expanded, buildTree: buildTree)
+    }
+
+    @concurrent static func prepare(_ diff: Diff, expanded: Bool, buildTree: Bool = true) async throws -> Prepared {
+        try Task.checkCancellation()
+        let files = expandable(diff.fileDiffs, rawLineCount: lineCount(diff.raw), prefersExpanded: expanded)
+        try Task.checkCancellation()
+        let stats = DiffStat(diff: diff)
+        try Task.checkCancellation()
+        let tree = buildTree ? ChangeFileTree(fileDiffs: diff.fileDiffs) : ChangeFileTree()
+        return Prepared(files: files, tree: tree, statistics: stats)
+    }
 
     static func expandableFileDiffs(raw: String, preference: DiffFileExpansion) async throws -> [ExpandableModel<FileDiff>] {
         let prefersExpanded = preference.isExpanded

@@ -38,7 +38,7 @@ struct WorkspaceScreen: View {
         return isRelated ? WorkspaceEntry(url: selectionFolderURL) : nil
     }
     private var selectedTabs: RepositoryTabs? { selectionFolder.flatMap { repositoryTabs.tabs(for: $0.identity.path) } }
-    private var repositoryHeaderHeight: CGFloat { selectedTabs == nil ? 0 : RepositoryTabBar.height }
+    private var repositoryHeaderHeight: CGFloat { selectedTabs?.showsGitTabs == true ? RepositoryTabBarMetrics.height : 0 }
     @State private var error: Error?
     @State private var columnVisibility = NavigationSplitViewVisibility.all
     @State private var expandAllFiles: UUID?
@@ -47,6 +47,7 @@ struct WorkspaceScreen: View {
     @State private var sidebarRequest: SidebarRequest?
     @State private var commandLogSelection: UUID?
     @State private var showingQuickOpen = false
+    @State private var openInNewTab = false
     @State private var showingRepoSearch = false
     @State private var showingCommandPalette = false
     @State private var showingReflog = false
@@ -84,10 +85,11 @@ struct WorkspaceScreen: View {
                         selectionLog: $tab.selectionLog,
                         subSelectionLogID: $tab.subSelectionLogID,
                         isRefresh: $tab.isRefresh,
-                        browseMode: $tab.mode,
+                        tabs: tabs,
+                        tab: tab,
+                        quickOpen: { showingQuickOpen = true },
+                        searchRepository: { showingRepoSearch = true },
                         fileHistory: presentation.fileHistory,
-                        openedFilePath: tab.filePath,
-                        pendingCommitHash: $tab.pendingCommitHash,
                         onBranchChange: { tabs.branch = $0 },
                         session: presentation.session
                     )
@@ -118,7 +120,7 @@ struct WorkspaceScreen: View {
         } detail: {
             Group {
                 if let folder = selectionFolder, let tabs = selectedTabs {
-                    repositoryDetail(folder, tab: tabs.selected, fileHistory: tabs.selectedPresentation.fileHistory)
+                    repositoryDetail(folder, tabs: tabs, tab: tabs.selected, fileHistory: tabs.selectedPresentation.fileHistory)
                         .id(tabs.selected.id)
                 }
             }
@@ -134,9 +136,17 @@ struct WorkspaceScreen: View {
 
     var body: some View {
         workspaceSplitView.overlay(alignment: .top) {
-            if let tabs = selectedTabs {
-                RepositoryTabBar(tabs: tabs)
+            if let tabs = selectedTabs, tabs.showsGitTabs {
+                RepositoryTabBar(newTab: newTab, tabs: tabs)
+                    .padding(.horizontal, 9)
+                    .background(.bar)
+                    .overlay(alignment: .bottom) { Divider() }
                     .padding(.leading, columnVisibility == .all ? currentSidebarWidth : 0)
+            }
+        }
+        .background {
+            if let tabs = selectedTabs {
+                RepositoryTabShortcuts(tabs: tabs, newTab: newTab)
             }
         }
         .overlay {
@@ -198,7 +208,7 @@ struct WorkspaceScreen: View {
             showCommandLog = true
         })
         .focusedSceneValue(\.workspaceMenu, menuContext)
-        .sheet(isPresented: $showingQuickOpen) {
+        .sheet(isPresented: $showingQuickOpen, onDismiss: { openInNewTab = false }) {
             if let folder = selectionFolder {
                 QuickOpenSheet(directory: folder.url) { path, line in
                     _ = openWorkspaceFile?(path, line: line)
@@ -237,11 +247,11 @@ struct WorkspaceScreen: View {
         ]
         if let tabs = selectedTabs {
             commands.append(contentsOf: [
-                PaletteCommand(id: "quickOpen", title: String(localized: "Quick Open File…"),
+                PaletteCommand(id: "quickOpen", title: String(localized: "Quick Open File"),
                                shortcut: MenuCommand.quickOpenFile.shortcut?.symbols, systemImage: "doc.text.magnifyingglass") {
                     showingQuickOpen = true
                 },
-                PaletteCommand(id: "repoSearch", title: String(localized: "Search in Repository…"),
+                PaletteCommand(id: "repoSearch", title: String(localized: "Search in Repository"),
                                shortcut: MenuCommand.searchRepositoryContent.shortcut?.symbols, systemImage: "magnifyingglass") {
                     showingRepoSearch = true
                 },
@@ -255,13 +265,13 @@ struct WorkspaceScreen: View {
                 },
                 PaletteCommand(id: "newTab", title: String(localized: "New Tab"),
                                shortcut: MenuCommand.newTab.shortcut?.symbols, systemImage: "plus.square.on.square") {
-                    tabs.add(mode: AppPreferences.initialRepositoryView())
+                    newTab()
                 },
                 PaletteCommand(id: "refresh", title: String(localized: "Refresh"),
                                shortcut: MenuCommand.refresh.shortcut?.symbols, systemImage: "arrow.clockwise") {
                     tabs.selected.isRefresh = true
                 },
-                PaletteCommand(id: "reflog", title: String(localized: "Reflog Recovery…"),
+                PaletteCommand(id: "reflog", title: String(localized: "Reflog Recovery"),
                                systemImage: "clock.arrow.trianglehead.counterclockwise.rotate.90") {
                     showingReflog = true
                 },
@@ -274,10 +284,20 @@ struct WorkspaceScreen: View {
         return commands
     }
 
-    @ViewBuilder private func repositoryDetail(_ folder: WorkspaceEntry, tab: RepositoryTab, fileHistory: FileHistoryStore) -> some View {
+    private func newTab() {
+        guard let tabs = selectedTabs else { return }
+        if tabs.selected.mode == .files {
+            openInNewTab = true
+            showingQuickOpen = true
+        } else {
+            tabs.add(mode: .commits)
+        }
+    }
+
+    @ViewBuilder private func repositoryDetail(_ folder: WorkspaceEntry, tabs: RepositoryTabs, tab: RepositoryTab, fileHistory: FileHistoryStore) -> some View {
         @Bindable var tab = tab
         if tab.mode == .files {
-            FileHistoryDetailView(store: fileHistory)
+            FileHistoryDetailView(store: fileHistory, tabs: tabs, newTab: newTab, readingPosition: tab.readingPosition)
                 .id(tab.filePath)
         } else if let selectionLog = tab.selectionLog, let subSelectionLogID = tab.subSelectionLogID {
             CommitDiffView(selectionLogID: selectionLog.id, subSelectionLogID: subSelectionLogID)
@@ -291,10 +311,17 @@ struct WorkspaceScreen: View {
             case .committed(let commit):
                 CommitDetailStackView(commit: commit, folder: folder)
             case nil:
-                ContentUnavailableView {
-                    Label("Select a Commit", systemImage: "point.3.connected.trianglepath.dotted")
-                } description: {
-                    Text("Choose a commit or the working changes in the history list to see its details.")
+                let history = tab.session.history
+                if history.isLoadingWorkingTree || (history.totalCommitsCount == nil && history.error == nil && tab.session.error == nil) {
+                    // Avoid asking for a selection while the first one is being resolved.
+                    Label(folder.url.lastPathComponent, systemImage: "folder")
+                        .foregroundStyle(.secondary)
+                } else {
+                    ContentUnavailableView {
+                        Label("Select a Commit", systemImage: "point.3.connected.trianglepath.dotted")
+                    } description: {
+                        Text("Choose a commit or the working changes in the history list to see its details.")
+                    }
                 }
             }
         }
@@ -339,9 +366,10 @@ struct WorkspaceScreen: View {
         return OpenWorkspaceFileAction(directory: folder.url) { path, line, intent in
             switch intent {
             case .preview: tabs.previewFile(path)
-            case .keepOpen: tabs.openFile(path, in: folder.url, using: sourceFileOpening)
+            case .keepOpen: tabs.openFile(path, in: folder.url, using: openInNewTab ? .newTab : sourceFileOpening)
             }
             if let line {
+                tabs.selected.blame.returnToWorkingTree()
                 let history = tabs.selectedPresentation.fileHistory
                 history.pendingLineJump = FileLineJumpRequest(path: path, line: max(1, line))
                 history.selectDetailMode(.content)
@@ -353,8 +381,7 @@ struct WorkspaceScreen: View {
         guard let tabs = selectedTabs else { return nil }
         return OpenCommitInHistoryAction { hash in
             guard !hash.isEmpty else { return }
-            tabs.switchToMode(.commits)
-            tabs.selected.pendingCommitHash = hash
+            tabs.navigateToGit(.commit(hash))
         }
     }
 
@@ -364,9 +391,9 @@ struct WorkspaceScreen: View {
         if let tabs = selectedTabs {
             actions[.commitView] = { tabs.switchToMode(.commits) }
             actions[.directoryView] = { tabs.switchToMode(.files) }
-            actions[.newTab] = { tabs.add(mode: AppPreferences.initialRepositoryView()) }
+            actions[.newTab] = newTab
             if tabs.canClose { actions[.closeTab] = { tabs.closeSelected() } }
-            if tabs.items.count > 1 {
+            if tabs.visibleTabs.count > 1 {
                 actions[.previousTab] = { tabs.move(by: -1) }
                 actions[.nextTab] = { tabs.move(by: 1) }
             }

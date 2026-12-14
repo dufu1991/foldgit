@@ -57,11 +57,14 @@ struct RepositorySearchSheet: View {
                 } description: {
                     Text(verbatim: errorMessage)
                 }
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else if query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
                 ContentUnavailableView("Search Repository Content", systemImage: "text.magnifyingglass",
                                        description: Text("Enter text or a regular expression to search across tracked files."))
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else if matches.isEmpty {
                 ContentUnavailableView("No Results", systemImage: "magnifyingglass")
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else {
                 List(matches) { match in
                     Button {

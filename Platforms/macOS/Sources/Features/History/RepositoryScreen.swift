@@ -13,10 +13,14 @@ struct RepositoryScreen: View {
     @Binding var selectionLog: Log?
     @Binding var subSelectionLogID: String?
     @Binding var isRefresh: Bool
-    @Binding var browseMode: RepositoryBrowseMode
+    let tabs: RepositoryTabs
+    let tab: RepositoryTab
+    var quickOpen: () -> Void = {}
+    var searchRepository: () -> Void = {}
+    private var browseMode: RepositoryBrowseMode { tab.mode }
+    private var openedFilePath: String? { tab.filePath }
+    @State private var readyForNavigation = false
     var fileHistory: FileHistoryStore
-    var openedFilePath: String? = nil
-    var pendingCommitHash: Binding<String?> = .constant(nil)
     var onBranchChange: (Branch) -> Void = { _ in }
     /// Owned by the repository tab, so its loaded history survives switching tabs.
     let session: RepositorySession
@@ -40,6 +44,16 @@ struct RepositoryScreen: View {
     @State private var menuApplications = OpenInStore()
     private static let terminalURL = NSWorkspace.shared.urlForApplication(withBundleIdentifier: "com.apple.Terminal")
 
+    private func preloadSourceFiles() async {
+        guard browseMode == .commits, logStore.snapshot != nil else { return }
+        try? await Task.sleep(for: .milliseconds(300))
+        guard !Task.isCancelled, browseMode == .commits else { return }
+        let index = RepositoryFileIndex.shared
+        if await index.preview(in: folder.url) == nil {
+            _ = try? await index.read(in: folder.url)
+        }
+    }
+
     private var observedContent: some View {
         repositoryContent
         .focusedSceneValue(\.repositoryMenu, menuContext)
@@ -49,24 +63,10 @@ struct RepositoryScreen: View {
         }
         .onDisappear { logStore.cancelSearch(); fileHistory.deactivate() }
         .onChange(of: branch) { _, branch in if let branch { onBranchChange(branch) } }
-        .onChange(of: browseMode) { _, mode in
-            if mode == .files {
-                logStore.cancelSearch()
-            } else {
-                fileHistory.deactivate()
-                Task {
-                    await logStore.refresh()
-                    if let hash = pendingCommitHash.wrappedValue {
-                        await revealPendingCommit(hash)
-                    } else {
-                        logStore.scroll(to: selectionLogID)
-                    }
-                }
-            }
-        }
-        .task(id: pendingCommitHash.wrappedValue) {
-            guard browseMode == .commits, let hash = pendingCommitHash.wrappedValue else { return }
-            await revealPendingCommit(hash)
+        .task(id: readyForNavigation ? tab.navigation : nil) {
+            guard readyForNavigation, let target = tab.navigation else { return }
+            await navigate(to: target)
+            if !Task.isCancelled, tab.navigation == target { tab.navigation = nil }
         }
         .onChange(of: showing.isPresented) { _, presented in
             if presented { fileHistory.suspendQueries() }
@@ -78,7 +78,12 @@ struct RepositoryScreen: View {
                 do { try await GitSquash.recover(in: folder.url) }
                 catch { self.error = error }
             }
+            if browseMode == .commits { logStore.scroll(to: selectionLog?.id) }
             await refreshModels(fetchRemote: firstLoad)
+            readyForNavigation = true
+        }
+        .task(id: logStore.snapshot != nil, priority: .utility) {
+            await preloadSourceFiles()
         }
         .task(id: browseMode) {
             guard browseMode == .files else { return }
@@ -88,9 +93,12 @@ struct RepositoryScreen: View {
             } else if openedFilePath == nil {
                 fileHistory.selectFile(nil)
             }
-            for await _ in RepositoryChangeMonitor.changes(in: [folder.url.path]) {
+            for await change in RepositoryChangeMonitor.sourceChanges(in: folder.url.path) {
                 guard !Task.isCancelled else { return }
-                fileHistory.refresh()
+                switch change {
+                case .content: fileHistory.content.refresh()
+                case .listing: fileHistory.refresh()
+                }
             }
         }
         .onChange(of: openedFilePath) { _, path in
@@ -99,7 +107,7 @@ struct RepositoryScreen: View {
             else { fileHistory.selectFile(nil) }
         }
         .loadsApplications(menuApplications, for: folder.url)
-        .onChange(of: logStore.logs()) { syncHistorySelection() }
+        .onChange(of: logStore.graphRevision) { syncHistorySelection() }
         .onChange(of: logStore.isSearching) { syncHistorySelection() }
         .onChange(of: logStore.isLoadingWorkingTree) { _, loading in
             if !loading { syncHistorySelection() }
@@ -110,7 +118,7 @@ struct RepositoryScreen: View {
             }
         }
         .onChange(of: selectionLogID, {
-            selectionLog = logStore.logs().first { $0.id == selectionLogID }
+            selectionLog = logStore.log(for: selectionLogID)
         })
         .onChange(of: selectionLog, {
             if selectionLog == nil {
@@ -229,72 +237,54 @@ struct RepositoryScreen: View {
                 branchesButton()
                     .disabled(isLoading)
             }
-            if syncState.syncError != nil {
-                ToolbarItem(placement: .primaryAction) {
-                    Button {
-                        if let reason = syncState.syncError {
-                            error = OperationFailure("Synchronize Repository", GenericError(errorDescription: reason))
-                        }
-                    } label: {
-                        Label {
-                            Text("Sync Error")
-                        } icon: {
-                            Image(systemName: "exclamationmark.triangle.fill")
-                                .foregroundStyle(Color(nsColor: .systemOrange))
-                        }
+            ToolbarItem(id: "repositoryBrowseMode", placement: .navigation) {
+                Picker("Repository View", selection: Binding(
+                    get: { tabs.selected.mode }, set: tabs.switchToMode
+                )) {
+                    ForEach(RepositoryBrowseMode.allCases, id: \.self) { mode in
+                        Text(mode.titleResource).tag(mode)
                     }
-                    .help("Sync Error")
-                    .accessibilityLabel(Text("Sync Error"))
-                    .accessibilityHint(Text("Shows why the last synchronization failed."))
+                }
+                .pickerStyle(.segmented)
+                .labelsHidden()
+                .fixedSize()
+                .accessibilityIdentifier("repositoryBrowseMode")
+            }
+            .sharedBackgroundVisibility(.hidden)
+            if browseMode == .commits {
+                syncTools
+                gitTools
+            } else {
+                ToolbarSpacer(.flexible, placement: .primaryAction)
+                ToolbarItem(id: "quickOpenFile", placement: .primaryAction) {
+                    Button("Quick Open File", systemImage: "doc.text.magnifyingglass", action: quickOpen)
+                        .help("Quick Open File")
+                }
+                ToolbarItem(id: "searchRepository", placement: .primaryAction) {
+                    Button("Search in Repository", systemImage: "magnifyingglass", action: searchRepository)
+                        .help("Search in Repository")
                 }
             }
-            ToolbarItem(placement: .primaryAction) {
-                fetchButton()
-                    .disabled(isLoading)
-            }
-            ToolbarSpacer(.fixed, placement: .primaryAction)
-            ToolbarItem(id: "repositoryPull", placement: .primaryAction) {
-                pullButton()
-                    .disabled(isFetching || isLoading)
-            }
-            ToolbarSpacer(.fixed, placement: .primaryAction)
-            ToolbarItem(id: "repositoryPush", placement: .primaryAction) {
-                pushButton()
-                    .disabled(isFetching || isLoading)
-            }
-            ToolbarSpacer(.fixed, placement: .primaryAction)
-            ToolbarSpacer(.fixed, placement: .primaryAction)
-            ToolbarItem(placement: .primaryAction) {
-                addBranchButton()
-                    .disabled(isLoading)
-            }
-            ToolbarSpacer(.fixed, placement: .primaryAction)
-            ToolbarItem(placement: .primaryAction) {
-                tagButton()
-                    .disabled(isLoading)
-            }
-            ToolbarSpacer(.fixed, placement: .primaryAction)
-            ToolbarSpacer(.fixed, placement: .primaryAction)
-            ToolbarItem(placement: .primaryAction) {
-                stashButton()
-                    .disabled(isLoading)
-            }
-            ToolbarSpacer(.fixed, placement: .primaryAction)
-            ToolbarItem(placement: .primaryAction) {
-                compareButton()
-                    .disabled(isLoading)
-            }
-            ToolbarSpacer(.fixed, placement: .primaryAction)
             ToolbarItem(placement: .primaryAction) {
                 OpenInMenu(directory: folder.url, store: menuApplications, onError: { error = $0 })
             }
-            ToolbarSpacer(.flexible, placement: .primaryAction)
-            ToolbarItem(id: "commandLog", placement: .primaryAction) {
-                Button { toggleCommandLog() } label: {
-                    Label("Log", systemImage: "terminal")
+            if browseMode == .commits {
+                ToolbarSpacer(.flexible, placement: .primaryAction)
+                ToolbarItem(id: "commandLog", placement: .primaryAction) {
+                    Button { toggleCommandLog() } label: {
+                        Label("Log", systemImage: "terminal")
+                    }
+                    .help("Log")
+                    .accessibilityIdentifier("toggleCommandLog")
                 }
-                .help("Log")
-                .accessibilityIdentifier("toggleCommandLog")
+            } else {
+                ToolbarItem(id: "sourceMore", placement: .primaryAction) {
+                    Menu("More", systemImage: "ellipsis") {
+                        Button("Refresh", systemImage: "arrow.clockwise") { Task { await refreshModels() } }
+                        Button("Log", systemImage: "terminal") { toggleCommandLog() }
+                    }
+                    .help("More")
+                }
             }
         }
         .onChange(of: showing.stashChanged) { _, new in
@@ -320,6 +310,64 @@ struct RepositoryScreen: View {
         }
     }
 
+    @ToolbarContentBuilder private var syncTools: some ToolbarContent {
+        if syncState.syncError != nil {
+            ToolbarItem(placement: .primaryAction) {
+                Button {
+                    if let reason = syncState.syncError {
+                        error = OperationFailure("Synchronize Repository", GenericError(errorDescription: reason))
+                    }
+                } label: {
+                    Label {
+                        Text("Sync Error")
+                    } icon: {
+                        Image(systemName: "exclamationmark.triangle.fill")
+                            .foregroundStyle(Color(nsColor: .systemOrange))
+                    }
+                }
+                .help("Sync Error")
+                .accessibilityLabel(Text("Sync Error"))
+                .accessibilityHint(Text("Shows why the last synchronization failed."))
+            }
+        }
+        ToolbarItem(placement: .primaryAction) {
+            fetchButton()
+                .disabled(isLoading)
+        }
+        ToolbarSpacer(.fixed, placement: .primaryAction)
+        ToolbarItem(id: "repositoryPull", placement: .primaryAction) {
+            pullButton()
+                .disabled(isFetching || isLoading)
+        }
+        ToolbarSpacer(.fixed, placement: .primaryAction)
+        ToolbarItem(id: "repositoryPush", placement: .primaryAction) {
+            pushButton()
+                .disabled(isFetching || isLoading)
+        }
+        ToolbarSpacer(.fixed, placement: .primaryAction)
+    }
+
+    @ToolbarContentBuilder private var gitTools: some ToolbarContent {
+        ToolbarItem(placement: .primaryAction) {
+            addBranchButton()
+                .disabled(isLoading)
+        }
+        ToolbarItem(placement: .primaryAction) {
+            tagButton()
+                .disabled(isLoading)
+        }
+        ToolbarSpacer(.fixed, placement: .primaryAction)
+        ToolbarItem(placement: .primaryAction) {
+            stashButton()
+                .disabled(isLoading)
+        }
+        ToolbarItem(placement: .primaryAction) {
+            compareButton()
+                .disabled(isLoading)
+        }
+        ToolbarSpacer(.fixed, placement: .primaryAction)
+    }
+
     private var repositoryContent: some View {
         VStack(spacing: 0) {
             // Shares the toolbar edge with the detail column, whose scroll view draws its line there.
@@ -333,7 +381,6 @@ struct RepositoryScreen: View {
                         logStore.search(text, isComposing: composing)
                     }
                     .frame(height: 26)
-                    if logStore.isSearching { ProgressView().controlSize(.small) }
                     Menu {
                         Picker("History Scope", selection: Binding(get: { logStore.scope }, set: { scope in
                             Task { await logStore.setScope(scope) }
@@ -414,6 +461,11 @@ struct RepositoryScreen: View {
                         .font(.callout)
                     Spacer()
                 }
+                .overlay(alignment: .leading) {
+                    if logStore.isSearching || logStore.isLoadingMore {
+                        DelayedProgressView().padding(.leading, 12)
+                    }
+                }
                 .overlay(alignment: .trailing, content: {
                     Toggle(isOn: $showGraph) {
                         Label("Commit Graph", systemImage: "arrow.trianglehead.branch")
@@ -432,7 +484,10 @@ struct RepositoryScreen: View {
             }
         }
         .overlay {
-            if browseMode == .commits && logStore.commits.isEmpty && !logStore.searchText.isEmpty && !logStore.isSearching {
+            if browseMode == .commits && logStore.commits.isEmpty && logStore.totalCommitsCount == nil
+                && logStore.error == nil && session.error == nil && !logStore.isSearching && logStore.notCommitted?.isEmpty != false {
+                DelayedProgressView()
+            } else if browseMode == .commits && logStore.commits.isEmpty && !logStore.searchText.isEmpty && !logStore.isSearching {
                 Text("No Results").foregroundStyle(.secondary)
             } else if browseMode == .commits && logStore.searchText.isEmpty && !logStore.isSearching
                         && logStore.totalCommitsCount == 0 && logStore.error == nil {
@@ -452,12 +507,12 @@ struct RepositoryScreen: View {
         guard !logStore.isSearching else { return }
         let logs = logStore.logs()
         // Only write a change, since every graph row observes the selection.
-        let visible = logStore.selectedHashes.intersection(logs.map(\.id))
+        let visible = logStore.selectedHashes.filter { logStore.log(for: $0) != nil }
         if visible != logStore.selectedHashes { logStore.selectedHashes = visible }
-        if let subSelectionLogID, !logs.contains(where: { $0.id == subSelectionLogID }) {
+        if let subSelectionLogID, logStore.log(for: subSelectionLogID) == nil {
             self.subSelectionLogID = nil
         }
-        guard !logStore.isLoadingWorkingTree, !logs.contains(where: { $0.id == selectionLogID }) else { return }
+        guard !logStore.isLoadingWorkingTree, logStore.log(for: selectionLogID) == nil else { return }
         subSelectionLogID = nil
         selectionLogID = logs.first?.id
         selectionLog = logs.first
@@ -468,33 +523,15 @@ struct RepositoryScreen: View {
         if !isLoading && !isFetching && !showing.isPresented {
             actions[.refresh] = { Task { await refreshModels() } }
             actions[.fetch] = fetchChanges
-            actions[.searchCommits] = { browseMode = .commits; searchFocusRequest = UUID() }
+            actions[.searchCommits] = { tabs.navigateToGit(.search) }
             actions[.showBranches] = { showing.branches = true }
             actions[.newBranch] = { showing.createNewBranchFrom = branch ?? Branch(name: "HEAD", isCurrent: true) }
             actions[.showTags] = { showing.tags = true }
             actions[.showStashes] = { showing.stashChanged = true }
             actions[.compare] = { showing.compareRevisions = true }
-            actions[.showChanges] = {
-                browseMode = .commits
-                searchText = ""
-                Task {
-                    await logStore.revealWorkingTree()
-                    subSelectionLogID = nil
-                    selectionLogID = Log.notCommitted.id
-                    selectionLog = .notCommitted
-                }
-            }
-            if logStore.snapshot?.headHash != nil {
-                actions[.revealHead] = {
-                    browseMode = .commits
-                    searchText = ""
-                    Task {
-                        if let target = await logStore.revealHead() {
-                            subSelectionLogID = nil
-                            selectionLogID = target
-                        }
-                    }
-                }
+            actions[.showChanges] = { tabs.navigateToGit(.workingTree) }
+            if browseMode == .files || logStore.snapshot?.headHash != nil {
+                actions[.revealHead] = { tabs.navigateToGit(.head) }
             }
             if let branch, !branch.isDetached {
                 actions[.renameBranch] = { showing.renameBranch = branch }
@@ -527,7 +564,7 @@ struct RepositoryScreen: View {
                 actions[.newTag] = { showing.createNewTagAt = head }
             }
             // Amending always rewrites HEAD, whichever commit is selected, as long as nothing is staged.
-            if !disableCommitOperations, logStore.notCommitted?.diffCached.isEmpty != false,
+            if !disableCommitOperations, logStore.notCommitted?.status.hasStagedChanges != true,
                let head = logStore.commits.first(where: { $0.hash == logStore.snapshot?.headHash }) {
                 actions[.amendCommit] = { showing.amendCommitAt = head }
             }
@@ -676,8 +713,8 @@ struct RepositoryScreen: View {
         await session.refresh(in: folder.url, fetchRemote: fetchRemote, loadHistory: browseMode == .commits)
         guard !Task.isCancelled else { return }
         if let error = session.error { self.error = OperationFailure("Load Repository", error) }
-        if browseMode == .files { fileHistory.refresh() }
-        if browseMode == .commits, let selectionLog { self.selectionLog = logStore.logs().first { $0.id == selectionLog.id } }
+        if browseMode == .files && !fetchRemote { fileHistory.refresh() }
+        if browseMode == .commits, let selectionLog { self.selectionLog = logStore.log(for: selectionLog.id) }
     }
 
     fileprivate func branchesButton() -> some View {
@@ -782,16 +819,26 @@ struct RepositoryScreen: View {
         .help("Compare Branches or Tags")
     }
 
-    private func revealPendingCommit(_ hash: String) async {
-        pendingCommitHash.wrappedValue = nil
-        if !logStore.logs().contains(where: { $0.id == hash }) {
-            await logStore.refresh()
+    private func navigate(to target: RepositoryTab.GitNavigation) async {
+        let id: String?
+        switch target {
+        case .search:
+            searchFocusRequest = UUID()
+            return
+        case .workingTree:
+            await logStore.revealWorkingTree()
+            id = Log.notCommitted.id
+        case .head:
+            id = await logStore.revealHead()
+        case .commit(let hash):
+            id = await logStore.revealCommit(hash)
         }
-        guard logStore.logs().contains(where: { $0.id == hash }) else { return }
+        guard !Task.isCancelled else { return }
+        searchText = logStore.searchText
+        guard let id else { return }
         subSelectionLogID = nil
-        selectionLogID = hash
-        logStore.selectedHashes = [hash]
-        logStore.scroll(to: hash)
+        selectionLogID = id
+        logStore.selectedHashes = [id]
     }
 
     private func fetchButton() -> some View {
@@ -969,6 +1016,7 @@ private struct ToolbarOperationIcon: View {
 }
 
 #Preview {
+    @Previewable @State var tabs = RepositoryTabs(layout: .init(modes: [.commits], selectedIndex: 0))
     @Previewable @State var selection: Log?
     @Previewable @State var subSelection: String?
     @Previewable @State var refresh = false
@@ -977,7 +1025,7 @@ private struct ToolbarOperationIcon: View {
         selectionLog: $selection,
         subSelectionLogID: $subSelection,
         isRefresh: $refresh,
-        browseMode: .constant(.commits),
+        tabs: tabs, tab: tabs.selected,
         fileHistory: FileHistoryStore(),
         session: RepositorySession()
     )

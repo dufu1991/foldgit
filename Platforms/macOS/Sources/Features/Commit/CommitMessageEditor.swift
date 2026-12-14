@@ -86,7 +86,7 @@ struct CommitMessageEditor: View {
                 if isCommitting {
                     HStack(spacing: 6) {
                         ProgressView().controlSize(.small)
-                        Text(amend ? LocalizedStringKey("Amending…") : "Committing…")
+                        Text(amend ? LocalizedStringKey("Amending") : "Committing")
                             .font(.caption)
                             .foregroundStyle(.secondary)
                     }

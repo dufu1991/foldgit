@@ -9,16 +9,20 @@ struct QuickOpenSheet: View {
     @Environment(\.colorScheme) private var colorScheme
     @State private var query = ""
     @State private var focusRequest = UUID()
-    @State private var allFiles: [String] = []
-    @State private var isLoading = true
+    @State private var files: RepositoryFileIndex.Files?
+    @State private var matches: [String] = []
+    @State private var completedSearch: Search?
+    private var search: Search { Search(files: files.map(ObjectIdentifier.init), query: parsedQuery.query) }
+    private var isLoading: Bool { completedSearch != search }
     @State private var selectedIndex = 0
 
     private var parsedQuery: (query: String, line: Int?) {
         FuzzyMatcher.parseFileQuery(query)
     }
 
-    private var matches: [String] {
-        FuzzyMatcher.rank(allFiles, query: parsedQuery.query, limit: 60)
+    private struct Search: Equatable {
+        let files: ObjectIdentifier?
+        let query: String
     }
 
     var body: some View {
@@ -29,11 +33,8 @@ struct QuickOpenSheet: View {
                     placeholder: String(localized: "Open File by Name (e.g. App.swift:42)"),
                     accessibilityIdentifier: "quickOpenSearchField",
                     focusRequest: focusRequest
-                ) { value, composing in
-                    if !composing {
-                        query = value
-                        selectedIndex = 0
-                    }
+                ) { _, composing in
+                    if !composing { selectedIndex = 0 }
                 }
                 .frame(height: 28)
 
@@ -50,9 +51,8 @@ struct QuickOpenSheet: View {
 
             Divider()
 
-            if isLoading {
-                ProgressView()
-                    .controlSize(.small)
+            if isLoading && matches.isEmpty {
+                DelayedProgressView()
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else if matches.isEmpty {
                 ContentUnavailableView("No Matching Files", systemImage: "doc.text.magnifyingglass")
@@ -90,6 +90,9 @@ struct QuickOpenSheet: View {
                         .onTapGesture(count: 1) { selectedIndex = index }
                     }
                     .listStyle(.inset)
+                    .disabled(isLoading)
+                    .opacity(isLoading ? 0.55 : 1)
+                    .overlay { if isLoading { DelayedProgressView() } }
                     .onChange(of: selectedIndex) { _, idx in
                         if matches.indices.contains(idx) {
                             proxy.scrollTo(matches[idx])
@@ -106,7 +109,7 @@ struct QuickOpenSheet: View {
                 Spacer()
                 Button("Open") { openSelected() }
                     .keyboardShortcut(.defaultAction)
-                    .disabled(!matches.indices.contains(selectedIndex))
+                    .disabled(isLoading || !matches.indices.contains(selectedIndex))
                 Button("Cancel") { dismiss() }
                     .keyboardShortcut(.cancelAction)
             }
@@ -116,19 +119,39 @@ struct QuickOpenSheet: View {
         }
         .frame(width: 600, height: 420)
         .onKeyPress(.downArrow) {
-            if !matches.isEmpty { selectedIndex = min(matches.count - 1, selectedIndex + 1) }
+            if !isLoading && !matches.isEmpty { selectedIndex = min(matches.count - 1, selectedIndex + 1) }
             return .handled
         }
         .onKeyPress(.upArrow) {
-            if !matches.isEmpty { selectedIndex = max(0, selectedIndex - 1) }
+            if !isLoading && !matches.isEmpty { selectedIndex = max(0, selectedIndex - 1) }
             return .handled
         }
-        .task {
-            isLoading = true
-            let files = (try? await GitRuntime.run(GitRepositoryFiles(directory: directory))) ?? []
-            allFiles = files
-            isLoading = false
+        .task(id: directory) {
             focusRequest = UUID()
+            let index = RepositoryFileIndex.shared
+            files = await index.preview(in: directory)?.files
+            let current = try? await index.read(in: directory)
+            guard !Task.isCancelled else { return }
+            files = current?.files ?? RepositoryFileIndex.Files([])
+        }
+        .task(id: search) {
+            guard let files else { return }
+            let request = search
+            let text = request.query
+            if text.isEmpty {
+                matches = Array(files.paths.prefix(60))
+                selectedIndex = 0
+                completedSearch = request
+                return
+            }
+            let task = Task.detached(priority: .userInitiated) {
+                FuzzyMatcher.rank(files.paths, query: text, limit: 60)
+            }
+            let result = await withTaskCancellationHandler { await task.value } onCancel: { task.cancel() }
+            guard !Task.isCancelled, text == parsedQuery.query, self.files === files else { return }
+            matches = result
+            selectedIndex = 0
+            completedSearch = request
         }
     }
 
@@ -138,6 +161,7 @@ struct QuickOpenSheet: View {
     }
 
     private func open(_ path: String) {
+        guard !isLoading, matches.contains(path) else { return }
         let line = parsedQuery.line
         dismiss()
         onOpen(path, line)

@@ -31,26 +31,30 @@ enum RepositoryFileDetailMode: String {
     private(set) var revealRequest: UUID?
     private(set) var selectedEntry: FileHistoryEntry?
     private(set) var entries: [FileHistoryEntry] = []
-    private(set) var rows: [ChangeFileTree.Row] = [] {
-        didSet {
-            rowByID = Dictionary(uniqueKeysWithValues: rows.map { ($0.id, $0) })
-            fileRowIDByPath = Dictionary(
-                rows.lazy.filter { !$0.isDirectory }.map { ($0.path, $0.id) },
-                uniquingKeysWith: { first, _ in first }
-            )
+    private struct RowIndex: Sendable {
+        let revision = UUID()
+        let rows: [ChangeFileTree.Row]
+        let byID: [ChangeFileTree.Row.ID: Int]
+
+        init(_ rows: [ChangeFileTree.Row] = []) {
+            self.rows = rows
+            byID = Dictionary(uniqueKeysWithValues: rows.indices.lazy.map { (rows[$0].id, $0) })
         }
     }
-    @ObservationIgnored private var rowByID: [ChangeFileTree.Row.ID: ChangeFileTree.Row] = [:]
-    @ObservationIgnored private var fileRowIDByPath: [String: ChangeFileTree.Row.ID] = [:]
-
-    func row(for id: ChangeFileTree.Row.ID) -> ChangeFileTree.Row? { rowByID[id] }
-    func rowID(forFilePath path: String) -> ChangeFileTree.Row.ID? { fileRowIDByPath[path] }
-    func containsFile(path: String) -> Bool { pathSet.contains(path) }
+    private var visible = RowIndex()
+    var rows: [ChangeFileTree.Row] { visible.rows }
+    var rowsRevision: UUID { visible.revision }
+    func offset(for id: ChangeFileTree.Row.ID) -> Int? { visible.byID[id] }
+    func row(for id: ChangeFileTree.Row.ID) -> ChangeFileTree.Row? { visible.byID[id].map { rows[$0] } }
+    func rowID(forFilePath path: String) -> ChangeFileTree.Row.ID? { visible.byID[.file(path)] == nil ? nil : .file(path) }
+    func containsFile(path: String) -> Bool { files.pathSet.contains(path) }
     private(set) var fileCount = 0
     private(set) var collapsedDirectories: Set<String> = []
     private(set) var searchText = ""
     private(set) var canLoadMore = false
     private(set) var isLoadingFiles = false
+    private(set) var isPreparingRows = false
+    private(set) var displayedSearch = ""
     private(set) var isLoadingHistory = false
     private(set) var isLoadingDiff = false
     private(set) var diff: Diff?
@@ -65,11 +69,8 @@ enum RepositoryFileDetailMode: String {
     @ObservationIgnored private(set) var historyTask: Task<Void, Never>?
     @ObservationIgnored private(set) var diffTask: Task<Void, Never>?
     @ObservationIgnored private(set) var treeTask: Task<Void, Never>?
-    private var paths: [String] = [] {
-        didSet { pathSet = Set(paths) }
-    }
-    @ObservationIgnored private var pathSet: Set<String> = []
-    private var tree = ChangeFileTree()
+    private var files = RepositoryFileIndex.Files([])
+    private var savedExpansion: Set<String>?
     private var head: String?
     private var hasSnapshot = false
     private var hasHistory = false
@@ -114,12 +115,13 @@ enum RepositoryFileDetailMode: String {
             selectedEntry = nil
             entries = []
             diff = nil
-            paths = []
-            rows = []
-            tree = ChangeFileTree()
+            files = RepositoryFileIndex.Files([])
+            visible = RowIndex()
+            savedExpansion = nil
             fileCount = 0
             collapsedDirectories = []
             searchText = ""
+            displayedSearch = ""
             searchCollapsedDirectories = []
             pendingRevealPath = nil
             head = nil
@@ -132,12 +134,19 @@ enum RepositoryFileDetailMode: String {
             error = nil
         }
         isActive = true
-        refresh()
+        refresh(activating: true)
     }
 
     func deactivate() {
         isActive = false
         suspendQueries()
+        // Do not pin an entire large index in each inactive repository tab.
+        if files.paths.count >= 10_000 {
+            savedExpansion = files.directories.subtracting(collapsedDirectories)
+            files = RepositoryFileIndex.Files([])
+            collapsedDirectories = []
+            visible = RowIndex()
+        }
     }
 
     /// Called before repository writes too, so long-running readers can release the command queue.
@@ -151,12 +160,13 @@ enum RepositoryFileDetailMode: String {
         historyTask?.cancel()
         diffTask?.cancel()
         treeTask?.cancel()
+        isPreparingRows = false
         isLoadingFiles = false
         isLoadingHistory = false
         isLoadingDiff = false
     }
 
-    func refresh() {
+    func refresh(activating: Bool = false) {
         guard isActive, let directory else { return }
         if detailMode == .content {
             content.show(directory: directory, path: selectedPath)
@@ -168,47 +178,26 @@ enum RepositoryFileDetailMode: String {
         isLoadingFiles = true
         refreshTask = Task {
             do {
-                // Coalesce focus, fetch and operation completion notifications.
-                try await Task.sleep(for: .milliseconds(150))
-                let snapshot = try await GitRuntime.read(at: directory, readOnly: true) { session in
-                    async let files = session.run(GitRepositoryFiles(directory: directory))
-                    let revision = try await GitRuntime.runHead(in: session)
-                    return try await (files, revision)
+                let index = RepositoryFileIndex.shared
+                if activating, !hasSnapshot || savedExpansion != nil, let preview = await index.preview(in: directory) {
+                    try Task.checkCancellation()
+                    showFiles(preview.files)
+                } else if !activating && hasSnapshot {
+                    try await Task.sleep(for: .milliseconds(150))
                 }
+                let snapshot = try await index.read(in: directory, afterChange: !activating)
                 try Task.checkCancellation()
                 guard request == refreshGeneration else { return }
-                let changedHistory = !hasSnapshot || head != snapshot.1
-                var needsRows = false
-                if paths != snapshot.0 {
-                    let paths = snapshot.0
-                    let calculation = Task.detached(priority: .userInitiated) { ChangeFileTree(untrackedFiles: paths) }
-                    let built = await withTaskCancellationHandler { await calculation.value } onCancel: { calculation.cancel() }
-                    try Task.checkCancellation()
-                    guard request == refreshGeneration else { return }
-                    let addedDirectories = built.directoryPaths.subtracting(tree.directoryPaths)
-                    tree = built
-                    self.paths = paths
-                    fileCount = paths.count
-                    collapsedDirectories.formIntersection(tree.directoryPaths)
-                    collapsedDirectories.formUnion(addedDirectories)
-                    needsRows = true
-                }
-                if let pendingRevealPath {
-                    expandParents(of: pendingRevealPath)
-                    self.pendingRevealPath = nil
-                    needsRows = true
-                }
-                if needsRows || treeTask?.isCancelled == true {
-                    updateRows()
-                }
-                head = snapshot.1
+                let changedHistory = !hasSnapshot || head != snapshot.head
+                showFiles(snapshot.files)
+                head = snapshot.head
                 hasSnapshot = true
                 if changedHistory {
                     histories = [:]
                     recentPaths = []
                     hasHistory = false
                 }
-                if let selectedPath, !pathSet.contains(selectedPath), detailMode == .history { selectFile(nil) }
+                if let selectedPath, !files.pathSet.contains(selectedPath), detailMode == .history { selectFile(nil) }
                 else if selectedPath != nil && (changedHistory || (!hasHistory && !isLoadingHistory)) { loadHistory() }
                 else if diff == nil && !isLoadingDiff, let selectedEntry { selectCommit(selectedEntry) }
                 isLoadingFiles = false
@@ -219,6 +208,29 @@ enum RepositoryFileDetailMode: String {
                 self.error = error
             }
         }
+    }
+
+    private func showFiles(_ next: RepositoryFileIndex.Files) {
+        let changed = files !== next
+        if changed {
+            if let savedExpansion {
+                collapsedDirectories = next.directories.subtracting(savedExpansion)
+                self.savedExpansion = nil
+            } else if files.directories.isEmpty {
+                collapsedDirectories = next.directories
+            } else {
+                collapsedDirectories.formIntersection(next.directories)
+                collapsedDirectories.formUnion(next.directories.subtracting(files.directories))
+            }
+            files = next
+            fileCount = next.paths.count
+        }
+        let reveal = pendingRevealPath
+        if let reveal {
+            expandParents(of: reveal)
+            if next.pathSet.contains(reveal) { pendingRevealPath = nil }
+        }
+        if changed || reveal != nil || treeTask?.isCancelled == true { updateRows() }
     }
 
     func openFile(_ path: String, line: Int? = nil, revealInTree: Bool = true) {
@@ -233,12 +245,19 @@ enum RepositoryFileDetailMode: String {
             selectFile(path)
             return
         }
-        if fileRowIDByPath[path] != nil {
+        if rowID(forFilePath: path) != nil {
             selectFile(path)
             revealRequest = UUID()
         } else {
             revealFile(path)
         }
+    }
+
+    /// A context menu can request history for a tab other than the one currently displayed.
+    func openHistory(for path: String) {
+        if selectedPath != path { selectFile(nil) }
+        selectDetailMode(.history)
+        if selectedPath != path { revealFile(path) }
     }
 
     func revealFile(_ path: String) {
@@ -398,7 +417,7 @@ enum RepositoryFileDetailMode: String {
     func search(_ text: String) {
         searchText = text.trimmingCharacters(in: .whitespacesAndNewlines)
         searchCollapsedDirectories = []
-        updateRows(debounce: true)
+        updateRows(debounce: !searchText.isEmpty && files.paths.count > 2_000)
     }
 
     func isDirectoryCollapsed(_ path: String) -> Bool {
@@ -415,8 +434,8 @@ enum RepositoryFileDetailMode: String {
     }
 
     func collapseDirectories() {
-        if searchText.isEmpty { collapsedDirectories = tree.directoryPaths }
-        else { searchCollapsedDirectories = tree.directoryPaths }
+        if searchText.isEmpty { collapsedDirectories = files.directories }
+        else { searchCollapsedDirectories = files.directories }
         updateRows()
     }
 
@@ -424,22 +443,25 @@ enum RepositoryFileDetailMode: String {
         treeTask?.cancel()
         treeGeneration += 1
         let request = treeGeneration
-        let tree = tree
-        let paths = paths
+        let files = files
         let collapsed = searchText.isEmpty ? collapsedDirectories : searchCollapsedDirectories
         let text = searchText
+        isPreparingRows = true
         treeTask = Task {
+            defer { if request == treeGeneration { isPreparingRows = false } }
             do {
-                if debounce { try await Task.sleep(for: .milliseconds(150)) }
+                if debounce { try await Task.sleep(for: .milliseconds(80)) }
                 let calculation = Task.detached(priority: .userInitiated) {
-                    if text.isEmpty { return tree.visibleRows(collapsedDirectories: collapsed) }
-                    let matches = paths.filter { $0.localizedStandardContains(text) }
-                    return ChangeFileTree(untrackedFiles: matches).visibleRows(collapsedDirectories: collapsed)
+                    if text.isEmpty { return RowIndex(files.visibleRows(collapsed: collapsed)) }
+                    let matches = files.paths.filter { !Task.isCancelled && $0.localizedStandardContains(text) }
+                    guard !Task.isCancelled else { return RowIndex() }
+                    return RowIndex(ChangeFileTree(untrackedFiles: matches).visibleRows(collapsedDirectories: collapsed))
                 }
                 let result = await withTaskCancellationHandler { await calculation.value } onCancel: { calculation.cancel() }
                 try Task.checkCancellation()
                 guard request == treeGeneration else { return }
-                rows = result
+                displayedSearch = text
+                visible = result
             } catch { /* A newer search or directory expansion owns the result. */ }
         }
     }
@@ -470,9 +492,30 @@ enum RepositoryFileDetailMode: String {
     }
 }
 
-private extension GitRuntime {
-    static func runHead(in session: GitRuntime.Session) async throws -> String? {
-        let value = try await session.run(GitHeadRevision(directory: session.directory))
-        return value.isEmpty ? nil : value
+extension RepositoryFileIndex.Files {
+    /// Only materialize and sort the children of expanded directories.
+    func visibleRows(collapsed: Set<String>) -> [ChangeFileTree.Row] {
+        typealias Row = ChangeFileTree.Row
+        var result: [Row] = []
+        func append(_ parent: String, depth: Int) {
+            guard !Task.isCancelled else { return }
+            for folders in [true, false] {
+                let paths = folders ? subdirectories[parent] : children[parent]
+                guard let paths else { continue }
+                let rows = paths.map { path in
+                    let name = path.lastIndex(of: "/").map { String(path[path.index(after: $0)...]) } ?? path
+                    return Row(id: folders ? .directory(path) : .file(path), path: path, name: name, depth: depth)
+                }.sorted {
+                    let order = $0.name.localizedStandardCompare($1.name)
+                    return order == .orderedSame ? $0.path < $1.path : order == .orderedAscending
+                }
+                for row in rows {
+                    result.append(row)
+                    if folders && !collapsed.contains(row.path) { append(row.path, depth: depth + 1) }
+                }
+            }
+        }
+        append("", depth: 0)
+        return result
     }
 }

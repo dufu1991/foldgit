@@ -184,7 +184,7 @@ struct AppMenuCommands: Commands {
             command("Open Repository", .openRepository)
             command("Clone Remote Repository", .cloneRepository)
             command("New Group", .newGroup)
-            command("Quick Open File…", .quickOpenFile)
+            command("Quick Open File", .quickOpenFile)
             Menu("Open Recent") {
                 ForEach(workspace?.recentRepositories ?? [], id: \.identity) { entry in
                     Button {
@@ -202,9 +202,9 @@ struct AppMenuCommands: Commands {
             Divider()
             if file != nil { command("Find in File", .findInFile) }
             else { command("Search Commits", .searchCommits) }
-            command("Search in Repository…", .searchRepositoryContent)
+            command("Search in Repository", .searchRepositoryContent)
             command("Filter Diff Content", .filterDiff)
-            command("Command Palette…", .commandPalette)
+            command("Command Palette", .commandPalette)
             command("Copy Commit Hash", .copyCommitHash)
         }
         CommandGroup(replacing: .sidebar) {
@@ -258,7 +258,7 @@ struct AppMenuCommands: Commands {
 
     @ViewBuilder private var repositoryCommands: some View {
         command("Refresh", .refresh)
-        command("Reflog Recovery…", .showReflog)
+        command("Reflog Recovery", .showReflog)
         Divider()
         command("Fetch", .fetch)
         command("Pull", .pull)
@@ -399,9 +399,9 @@ struct KeyboardShortcutsView: View {
             Section("View") {
                 shortcut("Git View", .commitView)
                 shortcut("Source View", .directoryView)
-                shortcut("Quick Open File…", .quickOpenFile)
-                shortcut("Search in Repository…", .searchRepositoryContent)
-                shortcut("Command Palette…", .commandPalette)
+                shortcut("Quick Open File", .quickOpenFile)
+                shortcut("Search in Repository", .searchRepositoryContent)
+                shortcut("Command Palette", .commandPalette)
                 shortcut("Search Commits", .searchCommits)
                 shortcut("Filter Diff Content", .filterDiff)
                 shortcut("Uncommitted Changes", .showChanges)

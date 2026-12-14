@@ -1,31 +1,32 @@
 import AppKit
 import SwiftUI
 
-struct RepositoryTabBar: View {
-    static let height: CGFloat = 36
+enum RepositoryTabBarMetrics {
+    static let height: CGFloat = 42
+}
+
+struct RepositoryTabBar<TabMenu: View>: View {
+    let newTab: () -> Void
+    @Environment(\.colorScheme) private var colorScheme
     let tabs: RepositoryTabs
+    let tabMenu: (RepositoryTab) -> TabMenu
     @State private var hoveredTab: UUID?
     private let tabSpacing: CGFloat = 4
     private let minimumTabWidth: CGFloat = 148
+    private let maximumTabWidth: CGFloat = 220
+
+    init(newTab: @escaping () -> Void, tabs: RepositoryTabs,
+         @ViewBuilder tabMenu: @escaping (RepositoryTab) -> TabMenu = { _ in EmptyView() }) {
+        self.newTab = newTab
+        self.tabs = tabs
+        self.tabMenu = tabMenu
+    }
 
     var body: some View {
         HStack(spacing: 4) {
-            Picker("Repository View", selection: Binding(
-                get: { tabs.selected.mode },
-                set: { tabs.switchToMode($0) }
-            )) {
-                ForEach(RepositoryBrowseMode.allCases, id: \.self) { mode in
-                    Text(mode.titleResource).tag(mode)
-                }
-            }
-            .pickerStyle(.segmented)
-            .labelsHidden()
-            .fixedSize()
-            .padding(.trailing, 5)
-            .accessibilityIdentifier("repositoryBrowseMode")
-
             tabStrip
-            Button { tabs.add(mode: AppPreferences.initialRepositoryView()) } label: {
+                .frame(maxWidth: CGFloat(tabs.visibleTabs.count) * (maximumTabWidth + tabSpacing) - tabSpacing)
+            Button(action: newTab) {
                 Image(systemName: "plus")
                     .font(.callout.weight(.medium))
                     .frame(width: 28, height: 28)
@@ -38,11 +39,8 @@ struct RepositoryTabBar: View {
             .accessibilityIdentifier("newRepositoryTab")
             .help(Text("New Tab"))
         }
-        .padding(.horizontal, 9)
-        .frame(height: Self.height)
-        .background(.bar, ignoresSafeAreaEdges: [])
-        .background(RepositoryTabShortcuts(tabs: tabs))
-        .overlay(alignment: .bottom) { Divider() }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .frame(height: RepositoryTabBarMetrics.height)
         .accessibilityElement(children: .contain)
         .accessibilityLabel(Text("Tabs"))
         .accessibilityIdentifier("repositoryTabBar")
@@ -50,19 +48,19 @@ struct RepositoryTabBar: View {
 
     private var tabStrip: some View {
         GeometryReader { geometry in
-            let count = CGFloat(tabs.items.count)
+            let count = CGFloat(tabs.visibleTabs.count)
             let width = (geometry.size.width - (count - 1) * tabSpacing) / count
 
             if width >= minimumTabWidth {
                 HStack(spacing: tabSpacing) {
                     tabButtons(width: width)
                 }
-                .frame(maxHeight: .infinity)
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
             } else {
                 ScrollViewReader { proxy in
                     ScrollView(.horizontal) {
                         LazyHStack(spacing: tabSpacing) {
-                            tabButtons(width: minimumTabWidth)
+                            tabButtons(width: min(minimumTabWidth, geometry.size.width))
                         }
                     }
                     .scrollIndicators(.never)
@@ -73,9 +71,17 @@ struct RepositoryTabBar: View {
     }
 
     private func tabButtons(width: CGFloat) -> some View {
-        ForEach(tabs.items) { tab in
+        ForEach(tabs.visibleTabs) { tab in
             tabButton(tab)
                 .frame(width: width)
+                .contentShape(Rectangle())
+                .contextMenu {
+                    tabMenu(tab)
+                    if tabs.canClose {
+                        if tab.filePath != nil { Divider() }
+                        Button("Close Tab", systemImage: "xmark") { tabs.close(tab) }
+                    }
+                }
                 .id(tab.id)
         }
     }
@@ -86,18 +92,28 @@ struct RepositoryTabBar: View {
         let title = tabs.title(for: tab)
         return ZStack(alignment: .leading) {
             Button { tabs.select(tab) } label: {
-                Text(verbatim: title)
-                    .italic(tab.isPreview)
-                    .font(.callout.weight(isSelected ? .medium : .regular))
-                    .foregroundStyle(isSelected ? .primary : .secondary)
-                    .lineLimit(1)
-                    .truncationMode(.middle)
-                    .padding(.horizontal, tabs.canClose ? 27 : 10)
-                    .frame(maxWidth: .infinity, alignment: .center)
-                    .frame(height: 28)
-                    .contentShape(.capsule)
+                HStack(spacing: 5) {
+                    if let path = tab.filePath {
+                        Image(nsImage: FileIconTheme.bundled.image(filePath: path, isDark: colorScheme == .dark))
+                            .resizable().scaledToFit().frame(width: 15, height: 15)
+                    }
+                    Text(verbatim: title)
+                        .italic(tab.isPreview)
+                        .font(.callout.weight(isSelected ? .medium : .regular))
+                        .foregroundStyle(isSelected ? .primary : .secondary)
+                        .lineLimit(1)
+                        .truncationMode(.middle)
+                }
+                .padding(.leading, 26)
+                .padding(.trailing, 10)
+                .frame(maxWidth: .infinity, alignment: .center)
+                .frame(height: 28)
+                .contentShape(.capsule)
             }
             .buttonStyle(.plain)
+            .simultaneousGesture(TapGesture(count: 2).onEnded {
+                tabs.keepPreview(tab)
+            })
             .accessibilityLabel(Text(verbatim: title))
             .accessibilityValue(tab.isPreview ? Text("Preview Tab") : Text(verbatim: ""))
             .accessibilityIdentifier("repositoryTab")
@@ -134,15 +150,21 @@ struct RepositoryTabBar: View {
 }
 
 /// Route repository tab shortcuts before AppKit handles window closing or focus traversal.
-private struct RepositoryTabShortcuts: NSViewRepresentable {
+struct RepositoryTabShortcuts: NSViewRepresentable {
     let tabs: RepositoryTabs
 
+    let newTab: () -> Void
+
     func makeNSView(context: Context) -> MonitorView { MonitorView() }
-    func updateNSView(_ view: MonitorView, context: Context) { view.tabs = tabs }
+    func updateNSView(_ view: MonitorView, context: Context) {
+        view.tabs = tabs
+        view.newTab = newTab
+    }
     static func dismantleNSView(_ view: MonitorView, coordinator: ()) { view.stopMonitoring() }
 
     final class MonitorView: NSView {
         var tabs: RepositoryTabs?
+        var newTab: (() -> Void)?
         private var monitor: Any?
 
         override func viewDidMoveToWindow() {
@@ -151,7 +173,7 @@ private struct RepositoryTabShortcuts: NSViewRepresentable {
             guard window != nil else { return }
             monitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
                 guard let self, let window, (event.window ?? NSApp.keyWindow) === window,
-                      window.attachedSheet == nil, tabs?.handleShortcut(event) == true else { return event }
+                      window.attachedSheet == nil, let newTab, tabs?.handleShortcut(event, newTab: newTab) == true else { return event }
                 return nil
             }
         }

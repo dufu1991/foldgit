@@ -32,7 +32,7 @@ struct UntrackedTextPreviewView: View {
             case .loading:
                 HStack(spacing: 8) {
                     ProgressView().controlSize(.small)
-                    Text("Loading Preview…")
+                    Text("Loading Preview")
                         .font(.caption)
                         .foregroundStyle(.secondary)
                 }

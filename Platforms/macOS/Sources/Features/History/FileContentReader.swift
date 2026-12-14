@@ -116,6 +116,15 @@ enum FileContentReader {
         return FileContentSnapshot(metadata: metadata, content: content)
     }
 
+    static func historicalDocument(in directory: URL, revision: GitBlameRevision) async throws -> FileContentDocument {
+        guard let data = try await GitFileContent.read(at: directory, path: revision.path,
+                                                       version: .revision(revision.hash), maximumBytes: maximumBytes),
+              case let .text(source, plain, layout) = try decode(data, plain: data.count > automaticLimit) else {
+            throw GitExecutionError(description: String(localized: "Cannot Preview File"))
+        }
+        return FileContentDocument(text: source, plain: plain, layout: layout)
+    }
+
     static func decode(_ data: Data, plain: Bool) throws -> FileContentSnapshot.Content {
         let source: String?
         if data.starts(with: [0xFF, 0xFE]) {

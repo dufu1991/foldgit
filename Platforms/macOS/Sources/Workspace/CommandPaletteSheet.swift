@@ -32,7 +32,7 @@ struct CommandPaletteSheet: View {
         VStack(spacing: 0) {
             NativeSearchField(
                 text: $query,
-                placeholder: String(localized: "Type a Command…"),
+                placeholder: String(localized: "Type a Command"),
                 accessibilityIdentifier: "commandPaletteSearchField",
                 focusRequest: focusRequest
             ) { value, composing in

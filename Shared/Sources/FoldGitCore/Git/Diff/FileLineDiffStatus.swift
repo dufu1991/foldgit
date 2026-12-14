@@ -43,6 +43,37 @@ public enum FileLineDiffStatus {
         return marks
     }
 
+    /// Use the same pairing as the main diff for the preview and the jump to the earlier version.
+    static func change(of line: Int, unifiedZeroDiff: String) -> (row: SideBySideDiff.Row?, previousLine: Int, wasAdded: Bool) {
+        let lines = unifiedZeroDiff.utf8.split(separator: 10)
+        var offset = 0
+        for (index, bytes) in lines.enumerated() where bytes.starts(with: "@@ ".utf8) {
+            let fields = String(decoding: bytes, as: UTF8.self).split(separator: " ")
+            guard fields.count >= 4 else { continue }
+            let old = parseRange(fields[1].dropFirst())
+            let new = parseRange(fields[2].dropFirst())
+            if line < new.start || (line == new.start && new.count == 0) { break }
+            if line < new.start + new.count {
+                // Only align the selected hunk. Normalize CRLF without stripping code indentation.
+                let hunk = lines[index...].prefix { $0.startIndex == bytes.startIndex || !$0.starts(with: "@@ ".utf8) }
+                let raw = hunk.map { String(decoding: $0.last == 13 ? $0.dropLast() : $0, as: UTF8.self) }
+                    .joined(separator: "\n")
+                let rows = Chunk(raw: raw).presentation.rows
+                var boundary = old.start
+                for row in rows {
+                    if row.new?.lineNumber == line {
+                        if let number = row.old?.lineNumber { return (row, number, false) }
+                        return (row, old.count == 0 ? old.start + 1 : boundary, true)
+                    }
+                    if let number = row.old?.lineNumber { boundary = number + 1 }
+                }
+                break
+            }
+            offset += old.count - new.count
+        }
+        return (nil, max(1, line + offset), false)
+    }
+
     private static func parseCount(_ spec: Substring) -> Int {
         let parts = spec.split(separator: ",", maxSplits: 1)
         if parts.count == 2 { return Int(parts[1]) ?? 1 }

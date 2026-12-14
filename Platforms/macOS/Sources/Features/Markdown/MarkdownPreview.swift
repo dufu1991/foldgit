@@ -569,7 +569,7 @@ struct MarkdownPreview: View {
                     attachment.width = key.width
                     attachment.line = line
                     attachment.fontSize = key.size
-                    attachment.attachmentCell = NSTextAttachmentCell(textCell: "Mermaid…")
+                    attachment.attachmentCell = NSTextAttachmentCell(textCell: "Mermaid")
                     result.append(NSAttributedString(attachment: attachment))
                     append("\n\n")
                     continue

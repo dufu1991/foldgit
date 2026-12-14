@@ -21,10 +21,15 @@ struct CommitLogView: View {
                     }
             }
             .onChange(of: selectionLogIDs) { _, newValue in
-                let ordered = logStore.logs().filter { newValue.contains($0.id) }
-                selectionLogID = ordered.first?.id
-                subSelectionLogID = ordered.count > 1 ? ordered.last?.id : nil
-                if newValue.count == 1 { logStore.selectionAnchor = newValue.first }
+                if newValue.count <= 1 {
+                    selectionLogID = newValue.first
+                    subSelectionLogID = nil
+                    if let id = newValue.first { logStore.selectionAnchor = id }
+                } else {
+                    let logs = logStore.logs()
+                    selectionLogID = logs.first { newValue.contains($0.id) }?.id
+                    subSelectionLogID = logs.last { newValue.contains($0.id) }?.id
+                }
             }
             .onChange(of: selectionLogID ?? "") {
                 syncSelection()

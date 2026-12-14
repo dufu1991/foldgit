@@ -9,16 +9,22 @@ struct CommitDetailView: View {
 
     var body: some View {
         VStack {
-            if let commit {
+            if let commit, commit.hash == commitHash {
                 CommitDetailContentView(commit: commit, folder: folder)
+                    .id(commit.hash)
+            } else if error == nil {
+                DelayedProgressView()
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(Color(NSColor.textBackgroundColor))
-        .task {
+        .task(id: commitHash) {
             do {
-                commit = try await GitRuntime.run(GitShow(directory: folder.url, object: commitHash)).commit
+                let commits = try await GitRuntime.run(GitLog(directory: folder.url, number: 1, noWalk: true, revisionRange: [commitHash]))
+                try Task.checkCancellation()
+                commit = commits.first
             } catch {
+                guard !Task.isCancelled else { return }
                 self.error = error
             }
         }

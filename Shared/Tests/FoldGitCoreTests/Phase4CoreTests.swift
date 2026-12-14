@@ -22,6 +22,80 @@ struct Phase4CoreTests {
         #expect(blame[4]?.summary == "Second sample commit")
         #expect(blame[3]?.commitHash == blame[4]?.commitHash)
         #expect(blame[5]?.isUncommitted == true)
+
+        let single = try await GitRuntime.run(GitBlame(directory: repository.url, path: "sample.swift", line: 4))
+        #expect(single.count == 1)
+        #expect(single[4] == blame[4])
+        let local = try await GitRuntime.run(GitBlame(directory: repository.url, path: "sample.swift", line: 5))
+        #expect(local[5]?.isUncommitted == true)
+    }
+
+    @Test func blameFollowsOriginalLinesAcrossRenamesAndStopsAtCreation() async throws {
+        let repo = try await TestRepository.create(commits: 0)
+        defer { repo.remove() }
+        let old = "旧 名.txt", path = "new name.txt"
+        let initial = "alpha\r\nbeta\r\noriginal\r\ndelta\r\nepsilon\r\nomega\r\n"
+        try repo.write(old, initial)
+        try await repo.commit("Create file")
+        let root = try await repo.git(["rev-parse", "HEAD"])
+        try await repo.git(["mv", old, path])
+        let changed = "prefix\r\n" + initial.replacingOccurrences(of: "original", with: "changed")
+        try repo.write(path, changed)
+        try await repo.commit("Rename and edit")
+        let renamed = try await repo.git(["rev-parse", "HEAD"])
+        try repo.write(path, "later\r\n" + changed)
+        try await repo.commit("Shift lines")
+        try repo.write(path, "local\r\n" + changed)
+        let lines = try await GitRuntime.run(GitBlame(directory: repo.url, path: path))
+        let edited = try #require(lines[5])
+        #expect(edited.commitHash == renamed)
+        #expect(edited.originalLine == 4)
+        #expect(edited.originalPath == path)
+        #expect(edited.previous?.hash == root)
+        #expect(edited.previous?.path == old)
+        let mapped = try await edited.previousLocation(in: repo.url)
+        #expect(mapped?.line == 3)
+        #expect(mapped?.wasAdded == false)
+        let change = try #require(try await edited.lineChange(in: repo.url))
+        #expect(change.old?.text == "original")
+        #expect(change.new?.text == "changed")
+        #expect(change.old?.lineNumber == 3)
+        #expect(change.new?.lineNumber == 4)
+        let inserted = try #require(lines[2])
+        #expect(try await inserted.previousLocation(in: repo.url)?.wasAdded == true)
+        let snapshot = try await GitRuntime.run(GitBlame(directory: repo.url, path: path, revision: edited.previous))
+        #expect(snapshot[3]?.commitHash == root)
+        #expect(snapshot[3]?.previous == nil)
+        let creation = try #require(try await snapshot[3]?.lineChange(in: repo.url))
+        #expect(creation.old == nil)
+        #expect(creation.new?.text == "original")
+        let local = try #require(lines[1])
+        #expect(local.isUncommitted)
+        let draft = try #require(try await local.lineChange(in: repo.url))
+        #expect(draft.old?.text == "later")
+        #expect(draft.new?.text == "local")
+        #expect(try await local.previousLocation(in: repo.url)?.line == 1)
+        let head = try await GitRuntime.run(GitBlame(directory: repo.url, path: path, revision: local.previous))
+        #expect(head[1]?.summary == "Shift lines")
+    }
+
+    @Test func lineChangeAlignsAdjacentEditsWithAnInsertion() async throws {
+        let repo = try await TestRepository.create(commits: 0)
+        defer { repo.remove() }
+        let path = "multi.swift"
+        try repo.write(path, "let alpha = 1\nlet beta = 2")
+        try await repo.commit("First values")
+        try repo.write(path, "let alpha = 3\n// 新增内容 😀\nlet beta = 4")
+        try await repo.commit("Replace both values")
+        let lines = try await GitRuntime.run(GitBlame(directory: repo.url, path: path))
+        let added = try #require(try await lines[2]?.lineChange(in: repo.url))
+        #expect(added.old == nil)
+        #expect(added.new?.text == "// 新增内容 😀")
+        let last = try #require(try await lines[3]?.lineChange(in: repo.url))
+        #expect(last.old?.text == "let beta = 2")
+        #expect(last.new?.text == "let beta = 4")
+        #expect(last.new?.changedRanges.isEmpty == false)
+        #expect(try await lines[3]?.previousLocation(in: repo.url)?.line == 2)
     }
 
     @Test func gitGrepSupportsCaseRegexAndEmptyResultsWithoutError() async throws {

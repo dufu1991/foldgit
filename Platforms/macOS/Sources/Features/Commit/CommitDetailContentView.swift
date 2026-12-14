@@ -7,7 +7,7 @@ struct CommitDetailContentView: View {
     @AppStorage(PreferenceKey.diffIgnoreWhitespace.rawValue) private var ignoreWhitespace = false
     var commit: Commit
     var folder: WorkspaceEntry
-    @State private var commitDetail: CommitDetail?
+    @State private var loadingDiff = false
     @State private var shortstat = ""
     @State private var fileDiffs: [ExpandableModel<FileDiff>] = []
     @State private var mergedIn: Commit?
@@ -31,11 +31,6 @@ struct CommitDetailContentView: View {
 
     private var trimmedFilterQuery: String {
         diffFilterQuery.trimmingCharacters(in: .whitespacesAndNewlines)
-    }
-
-    /// File identities only, so expanding a file does not rebuild the tree.
-    private var treeFileIDs: [String] {
-        (commit.parentHashes.count == 2 ? mergeCommitFilesChanged : fileDiffs).map(\.model.id)
     }
 
     var body: some View {
@@ -71,9 +66,15 @@ struct CommitDetailContentView: View {
                             layout: changeFileLayout,
                             tree: fileTree,
                             collapsedDirectories: $collapsedDirectories,
-                            filterQuery: trimmedFilterQuery
+                            filterQuery: trimmedFilterQuery,
+                            onPrepared: applySummary
                         )
                     } else {
+                        if loadingDiff && fileDiffs.isEmpty {
+                            DelayedProgressView()
+                                .accessibilityLabel(Text("Loading Differences"))
+                                .frame(maxWidth: .infinity).padding(.vertical)
+                        }
                         FileDiffsView(expandableFileDiffs: $fileDiffs, layout: changeFileLayout,
                                       tree: fileTree, collapsedDirectories: $collapsedDirectories,
                                       filterQuery: trimmedFilterQuery)
@@ -81,6 +82,9 @@ struct CommitDetailContentView: View {
                                 old: commit.parentHashes.first.map { .revision($0) } ?? .absent,
                                 new: .revision(commit.hash)))
                             .environment(\.folder, folder.url)
+                            .disabled(loadingDiff)
+                            .opacity(loadingDiff ? 0.55 : 1)
+                            .overlay { if loadingDiff && !fileDiffs.isEmpty { DelayedProgressView() } }
                     }
                 }
                 Spacer(minLength: 0)
@@ -110,57 +114,44 @@ struct CommitDetailContentView: View {
             )
         })
         .focusedSceneValue(\.diffMenu, menuActions)
-        .onChange(of: [folder.identity.absoluteString, commit.hash]) { _, _ in
-            collapsedDirectories = []
-        }
-        .onChange(of: treeFileIDs, initial: true) { _, _ in
-            let files = commit.parentHashes.count == 2 ? mergeCommitFilesChanged : fileDiffs
-            fileTree = ChangeFileTree(fileDiffs: files.map(\.model))
-            collapsedDirectories.formIntersection(fileTree.directoryPaths)
-            if commit.parentHashes.count == 2 {
-                shortstat = GitSummary.describe(DiffStat(fileDiffs: mergeCommitFilesChanged.map(\.model)))
-            }
+        .task(id: reviewScope) {
+            // Ancestry is supplementary. Never delay or clear the patch for this lookup.
+            mergedIn = nil
+            let merged = try? await Self.findMergedInCommit(for: commit.hash, in: folder.url)
+            guard !Task.isCancelled else { return }
+            mergedIn = merged
         }
         .task(id: CommitLoadKey(commit: commit, ignoreWhitespace: ignoreWhitespace)) {
-            // Selection can change quickly; a canceled load must not overwrite the newer commit.
-            do {
-                if commit.parentHashes.count == 2 {
-                    commitDetail = nil
-                    shortstat = GitSummary.describe(DiffStat(fileDiffs: mergeCommitFilesChanged.map(\.model)))
-                    mergedIn = try await Self.findMergedInCommit(for: commit.hash, in: folder.url)
-                } else {
-                    async let detailTask = GitRuntime.run(GitShow(directory: folder.url, object: commit.hash, ignoreWhitespace: ignoreWhitespace))
-                    async let mergedTask = Self.findMergedInCommit(for: commit.hash, in: folder.url)
-                    let (detail, merged) = try await (detailTask, mergedTask)
-                    try Task.checkCancellation()
-                    commitDetail = detail
-                    mergedIn = merged
-                }
-            } catch {
-                guard !Task.isCancelled, !(error is CancellationError) else { return }
-                commitDetail = nil
-                mergedIn = nil
-                shortstat = ""
-                self.error = error
-            }
+            guard commit.parentHashes.count != 2 else { return }
+            await loadDiff()
         }
-        .onChange(of: commitDetail, { _, newValue in
-            if let newValue {
-                fileDiffs = DiffLoading.expandable(newValue.diff.fileDiffs,
-                                                   rawLineCount: DiffLoading.lineCount(newValue.diff.raw),
-                                                   prefersExpanded: fileExpansion.isExpanded)
-                    .map { entry in
-                        DiffReviewStore.shared.isViewed(entry.model.changeTreePath, scope: reviewScope)
-                            ? ExpandableModel(isExpanded: false, model: entry.model)
-                            : entry
-                    }
-                shortstat = GitSummary.describe(DiffStat(diff: newValue.diff))
-            } else {
-                fileDiffs = []
-                if commit.parentHashes.count != 2 { shortstat = "" }
-            }
-        })
         .errorSheet($error, operation: "Load Differences")
+    }
+
+    private func applySummary(_ prepared: DiffLoading.Prepared) {
+        fileTree = prepared.tree
+        collapsedDirectories.formIntersection(fileTree.directoryPaths)
+        shortstat = GitSummary.describe(prepared.statistics)
+    }
+
+    private func loadDiff() async {
+        loadingDiff = true
+        defer { if !Task.isCancelled { loadingDiff = false } }
+        do {
+            let detail = try await GitRuntime.run(GitShow(directory: folder.url, object: commit.hash, ignoreWhitespace: ignoreWhitespace))
+            let prepared = try await DiffLoading.prepare(detail.diff, expanded: fileExpansion.isExpanded)
+            try Task.checkCancellation()
+            fileDiffs = prepared.files.map { entry in
+                DiffReviewStore.shared.isViewed(entry.model.changeTreePath, scope: reviewScope)
+                    ? ExpandableModel(isExpanded: false, model: entry.model) : entry
+            }
+            applySummary(prepared)
+        } catch {
+            guard !Task.isCancelled else { return }
+            fileDiffs = []
+            shortstat = ""
+            self.error = error
+        }
     }
 
     private var diffFilterBar: some View {

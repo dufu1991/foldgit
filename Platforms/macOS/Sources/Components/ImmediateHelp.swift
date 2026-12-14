@@ -130,6 +130,15 @@ final class ImmediateHelpView: NSView {
         hideHelp()
     }
 
+    /// An owner-drawn view can supply an anchor after its own hover delay.
+    func showHelp(_ content: ImmediateHelpDetails, at anchor: NSRect) {
+        hideHelp()
+        frame = anchor
+        details = content
+        text = content.text
+        showHelp()
+    }
+
     private func showHelp() {
         guard panel == nil, !text.isEmpty, let window, window.attachedSheet == nil,
               let screen = window.screen else { return }

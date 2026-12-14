@@ -2,6 +2,14 @@ import AppKit
 import FoldGitCore
 import SwiftUI
 
+/// Keep the viewport with its tab without retaining the document or TextKit hierarchy.
+@MainActor final class FileReadingPosition {
+    var path: String?
+    var origin: CGPoint = .zero
+    var handledLineJumpID: UUID?
+    var selection: NSRange?
+}
+
 struct FileContentView: View {
     var store: FileContentStore
     let path: String
@@ -12,7 +20,10 @@ struct FileContentView: View {
     @Environment(\.openWorkspaceFile) private var openWorkspaceFile
     var showsSource = false
     var showBlame = false
+    var step: FileBlameHistory.Step?
+    var onTrace: ((GitBlameLine) -> Void)?
     var lineJumpRequest: FileLineJumpRequest? = nil
+    var readingPosition: FileReadingPosition? = nil
     var scrollToHeading: HeadingScrollRequest? = nil
     var onHeadingsChange: (([MarkdownHeading]) -> Void)? = nil
     var onSelectionReferenceChange: ((String?) -> Void)? = nil
@@ -20,8 +31,42 @@ struct FileContentView: View {
     @Environment(\.openCommitInHistory) private var openCommitInHistory
     @State private var highlightingFailed = false
     @State private var gutterChanges: [Int: GutterChangeKind] = [:]
-    @State private var blameLines: [Int: GitBlameLine] = [:]
-    @State private var inspectedBlame: GitBlameLine?
+    @State private var selectedLine: Int?
+    @State private var blameResult: (key: BlameTaskKey, lines: [Int: GitBlameLine])?
+    private struct LineInspection: Identifiable {
+        let id = UUID()
+        let line: Int
+        let known: GitBlameLine?
+    }
+
+    @State private var inspectedBlame: LineInspection?
+    @State private var blameAnchor: CGRect = .zero
+    @State private var historicalState = FileContentStore.State.loading
+    @State private var historicalJump: FileLineJumpRequest?
+    @State private var wasAdded = false
+    @State private var blameFailure: String?
+    @State private var retryID = UUID()
+
+    private var displayedState: FileContentStore.State { step == nil ? store.state : historicalState }
+
+    private func loadHistoricalFile() async {
+        guard let step, let directory else { return }
+        historicalState = .loading
+        do {
+            let document = try await FileContentReader.historicalDocument(in: directory, revision: step.revision)
+            try Task.checkCancellation()
+            if step.position.path == nil, let location = try await step.source.previousLocation(in: directory) {
+                try Task.checkCancellation()
+                let count = document.layout.lineCount - (document.text.utf8.last == 10 ? 1 : 0)
+                historicalJump = FileLineJumpRequest(path: path, line: max(1, min(location.line, count)))
+                wasAdded = location.wasAdded
+            }
+            historicalState = .text(document)
+        } catch {
+            guard !Task.isCancelled else { return }
+            historicalState = .failed(error.localizedDescription)
+        }
+    }
 
     private struct GutterTaskKey: Hashable {
         let directory: URL?
@@ -29,30 +74,41 @@ struct FileContentView: View {
         let documentID: UUID?
     }
 
-    private struct BlameTaskKey: Hashable {
-        let directory: URL?
+    private struct BlameTaskKey: Equatable {
+        let directory: URL
         let path: String
-        let documentID: UUID?
-        let showBlame: Bool
+        let documentID: UUID
+        let line: Int?
+    }
+
+    private func blameRequest(for document: FileContentDocument) -> BlameTaskKey? {
+        guard let directory, !document.plain, showBlame || selectedLine != nil else { return nil }
+        return BlameTaskKey(directory: directory, path: path, documentID: document.id,
+                            line: showBlame ? nil : selectedLine)
     }
 
     private var currentDocumentID: UUID? {
-        if case let .text(document) = store.state { return document.id }
+        if case let .text(document) = displayedState { return document.id }
         return nil
     }
 
     var body: some View {
         VStack(spacing: 0) {
-            switch store.state {
+            if wasAdded {
+                Label("This line did not exist in the earlier version.", systemImage: "info.circle")
+                    .font(.callout).foregroundStyle(.secondary)
+                    .frame(maxWidth: .infinity, alignment: .leading).padding(8).background(.bar)
+            }
+            switch displayedState {
             case .idle, .loading:
-                ProgressView().controlSize(.small).frame(maxWidth: .infinity, maxHeight: .infinity)
+                DelayedProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
             case .requiresLoad:
                 message("Large Text File", description: "Load the complete file as plain text. Syntax highlighting and line wrapping are disabled for performance.") {
                     Button("Load Plain Text") { store.load(allowLarge: true) }
                         .accessibilityIdentifier("loadFilePlainText")
                 }
             case .text(let document):
-                let kind = store.previewKind(for: path)
+                let kind = step == nil ? store.previewKind(for: path) : nil
                 if highlightingFailed && (kind == nil || directory == nil || showsSource) {
                     Text("Syntax highlighting is unavailable. The original text is shown.")
                         .font(.callout).foregroundStyle(.secondary).padding(8)
@@ -79,19 +135,61 @@ struct FileContentView: View {
                             .id(document.id)
                     }
                 } else {
+                    let request = blameRequest(for: document)
+                    let lines = blameResult?.key == request ? blameResult?.lines : nil
+                    if showBlame, let blameFailure {
+                        Label("No Commit History", systemImage: "info.circle")
+                            .font(.callout).foregroundStyle(.secondary)
+                            .frame(maxWidth: .infinity, alignment: .leading).padding(8).background(.bar)
+                            .help(Text(verbatim: blameFailure))
+                    }
                     FileContentTextViewer(document: document, path: path, fontSize: fontSize,
                                           wraps: wraps && !document.plain,
                                           showBlame: showBlame && !document.plain,
                                           gutterChanges: gutterChanges,
-                                          blameLines: blameLines,
+                                          blameLines: lines ?? [:],
+                                          onSelectedLineChange: { selectedLine = $0 },
                                           findRequest: findRequest,
-                                          lineJumpRequest: lineJumpRequest,
+                                          lineJumpRequest: step == nil ? lineJumpRequest : historicalJump,
+                                          readingPosition: step?.position ?? readingPosition,
                                           onSelectionReferenceChange: onSelectionReferenceChange,
-                                          onSelectBlame: { inspectedBlame = $0 },
+                                          onSelectBlame: { line, anchor in
+                                              blameAnchor = anchor
+                                              inspectedBlame = LineInspection(line: line, known: lines?[line])
+                                          },
+                                          onTrace: onTrace,
                                           onHighlightFailure: { highlightingFailed = true })
                         .accessibilityIdentifier("fileContentText")
-                        .popover(item: $inspectedBlame) { blame in
-                            BlameCommitPopover(blame: blame) { hash in
+                        .task(id: request) {
+                            blameFailure = nil
+                            guard let request else {
+                                blameResult = nil
+                                return
+                            }
+                            // Dragging a selection or stepping through lines should not start a process per event.
+                            if request.line != nil {
+                                try? await Task.sleep(for: .milliseconds(220))
+                                guard !Task.isCancelled else { return }
+                            }
+                            let command = GitBlame(directory: request.directory, path: request.path, line: request.line,
+                                                   revision: step?.revision)
+                            do {
+                                let lines = try await GitRuntime.run(command)
+                                guard !Task.isCancelled else { return }
+                                blameResult = (request, lines)
+                            } catch {
+                                guard !Task.isCancelled else { return }
+                                blameResult = nil
+                                if request.line == nil { blameFailure = error.localizedDescription }
+                            }
+                        }
+                        .onDisappear {
+                            selectedLine = nil
+                            blameResult = nil
+                        }
+                        .popover(item: $inspectedBlame, attachmentAnchor: .rect(.rect(blameAnchor))) { target in
+                            BlameCommitPopover(directory: directory, path: path, revision: step?.revision,
+                                               line: target.line, known: target.known) { hash in
                                 inspectedBlame = nil
                                 openCommitInHistory?(hash)
                             }
@@ -115,31 +213,26 @@ struct FileContentView: View {
                 } description: {
                     Text(verbatim: reason)
                 } actions: {
-                    Button("Retry") { store.load() }
+                    Button("Retry") {
+                        if step != nil { retryID = UUID() } else { store.load() }
+                    }
                 }
             }
         }
-        .onChange(of: path) {
+        .task(id: retryID) { await loadHistoricalFile() }
+        .onChange(of: currentDocumentID) {
+            selectedLine = nil
             highlightingFailed = false
             inspectedBlame = nil
         }
         .task(id: GutterTaskKey(directory: directory, path: path, documentID: currentDocumentID)) {
-            guard let directory, currentDocumentID != nil else {
+            guard step == nil, let directory, currentDocumentID != nil else {
                 gutterChanges = [:]
                 return
             }
             let marks = await FileLineDiffStatus.read(in: directory, path: path)
             guard !Task.isCancelled else { return }
             gutterChanges = marks
-        }
-        .task(id: BlameTaskKey(directory: directory, path: path, documentID: currentDocumentID, showBlame: showBlame)) {
-            guard showBlame, let directory, currentDocumentID != nil else {
-                blameLines = [:]
-                return
-            }
-            let lines = (try? await GitRuntime.run(GitBlame(directory: directory, path: path))) ?? [:]
-            guard !Task.isCancelled else { return }
-            blameLines = lines
         }
     }
 
@@ -181,10 +274,13 @@ struct FileContentTextViewer: NSViewRepresentable {
     var showBlame = false
     var gutterChanges: [Int: GutterChangeKind] = [:]
     var blameLines: [Int: GitBlameLine] = [:]
+    var onSelectedLineChange: ((Int?) -> Void)? = nil
     var findRequest: UUID? = nil
     var lineJumpRequest: FileLineJumpRequest? = nil
+    var readingPosition: FileReadingPosition? = nil
     var onSelectionReferenceChange: ((String?) -> Void)? = nil
-    var onSelectBlame: ((GitBlameLine) -> Void)? = nil
+    var onSelectBlame: ((Int, NSRect) -> Void)? = nil
+    var onTrace: ((GitBlameLine) -> Void)? = nil
     var onHighlightFailure: (() -> Void)? = nil
 
     func makeCoordinator() -> Coordinator { Coordinator() }
@@ -201,6 +297,7 @@ struct FileContentTextViewer: NSViewRepresentable {
         let lineNumbers = FileLineNumberView()
         lineNumbers.identifier = NSUserInterfaceItemIdentifier("fileContentLineNumbers")
         let blameGutter = FileBlameGutterView()
+        blameGutter.clipsToBounds = true
         blameGutter.identifier = NSUserInterfaceItemIdentifier("fileContentBlameGutter")
         scroll.lineNumbers = lineNumbers
         scroll.blameGutter = blameGutter
@@ -240,15 +337,15 @@ struct FileContentTextViewer: NSViewRepresentable {
         let blameWidth = blameGutter.widthAnchor.constraint(equalToConstant: 0)
         blameGutter.widthConstraint = blameWidth
         NSLayoutConstraint.activate([
-            lineNumbers.leadingAnchor.constraint(equalTo: container.leadingAnchor),
+            lineNumbers.leadingAnchor.constraint(equalTo: blameGutter.trailingAnchor),
             lineNumbers.topAnchor.constraint(equalTo: container.topAnchor),
             lineNumbers.bottomAnchor.constraint(equalTo: container.bottomAnchor),
             lineNumberWidth,
-            blameGutter.leadingAnchor.constraint(equalTo: lineNumbers.trailingAnchor),
+            blameGutter.leadingAnchor.constraint(equalTo: container.leadingAnchor),
             blameGutter.topAnchor.constraint(equalTo: container.topAnchor),
             blameGutter.bottomAnchor.constraint(equalTo: container.bottomAnchor),
             blameWidth,
-            scroll.leadingAnchor.constraint(equalTo: blameGutter.trailingAnchor),
+            scroll.leadingAnchor.constraint(equalTo: lineNumbers.trailingAnchor),
             scroll.trailingAnchor.constraint(equalTo: container.trailingAnchor),
             scroll.topAnchor.constraint(equalTo: container.topAnchor),
             scroll.bottomAnchor.constraint(equalTo: container.bottomAnchor),
@@ -260,14 +357,15 @@ struct FileContentTextViewer: NSViewRepresentable {
         guard let scroll = container.subviews.compactMap({ $0 as? FileContentScrollView }).first,
               let text = scroll.documentView as? FileContentTextView else { return }
         let coordinator = context.coordinator
+        coordinator.readingPosition = readingPosition
         coordinator.relativePath = path
         coordinator.lineStarts = document.layout.lineStarts
-        coordinator.onSelectionReferenceChange = onSelectionReferenceChange
         text.relativePath = path
         text.lineStarts = document.layout.lineStarts
         scroll.lineNumbers?.updateGutterChanges(gutterChanges)
-        scroll.blameGutter?.update(showBlame: showBlame, lineStarts: document.layout.lineStarts,
-                                   blameLines: blameLines, onSelectBlame: onSelectBlame)
+        scroll.blameGutter?.update(lines: showBlame ? blameLines : [:], locale: context.environment.locale,
+                                   onSelectBlame: document.plain ? nil : onSelectBlame, onTrace: onTrace)
+        text.updateInlineBlame(showBlame ? nil : blameLines.values.first, locale: context.environment.locale)
         if let findRequest, findRequest != coordinator.findRequest {
             coordinator.findRequest = findRequest
             Task { @MainActor [weak text] in
@@ -300,8 +398,9 @@ struct FileContentTextViewer: NSViewRepresentable {
             let lineHeight = ceil(font.ascender - font.descender + font.leading) + 4
             let spaceWidth = (" " as NSString).size(withAttributes: [.font: font]).width
             scroll.lineNumbers?.update(lineStarts: document.layout.lineStarts, font: font)
+            text.unwrappedWidth = CGFloat(document.layout.maximumColumns) * spaceWidth + 32
             text.setFrameSize(NSSize(
-                width: wraps ? max(1, scroll.contentSize.width) : max(scroll.contentSize.width, CGFloat(document.layout.maximumColumns) * spaceWidth + 32),
+                width: wraps ? max(1, scroll.contentSize.width) : max(scroll.contentSize.width, text.unwrappedWidth),
                 height: wraps ? max(1, scroll.contentSize.height) : max(scroll.contentSize.height, CGFloat(document.layout.lineCount) * lineHeight + 16)))
             let paragraph = NSMutableParagraphStyle()
             paragraph.minimumLineHeight = lineHeight
@@ -313,10 +412,34 @@ struct FileContentTextViewer: NSViewRepresentable {
                 .font: font, .foregroundColor: NSColor.textColor, .paragraphStyle: paragraph,
             ]
             if changedDocument {
+                let hadSelection = text.selectedRange().length > 0
+                coordinator.onSelectionReferenceChange = nil
+                text.onSelectedLineChange = nil
                 text.textStorage?.setAttributedString(NSAttributedString(string: document.text, attributes: attributes))
                 text.setSelectedRange(NSRange(location: 0, length: 0))
                 scroll.contentView.scroll(to: .zero)
-                onSelectionReferenceChange?(nil)
+                if let readingPosition, readingPosition.path == path {
+                    coordinator.handledLineJumpID = readingPosition.handledLineJumpID
+                    let origin = readingPosition.origin
+                    Task { @MainActor [weak scroll] in
+                        await Task.yield()
+                        guard let scroll, coordinator.documentID == document.id,
+                              lineJumpRequest == nil || lineJumpRequest?.id == readingPosition.handledLineJumpID else { return }
+                        scroll.layoutSubtreeIfNeeded()
+                        if let selection = readingPosition.selection, let text = scroll.documentView as? NSTextView,
+                           NSMaxRange(selection) <= (text.textStorage?.length ?? 0) {
+                            text.setSelectedRange(selection)
+                        }
+                        scroll.contentView.scroll(to: origin)
+                        scroll.reflectScrolledClipView(scroll.contentView)
+                    }
+                }
+                if hadSelection {
+                    Task { @MainActor [weak text] in
+                        guard coordinator.documentID == document.id, text?.selectedRange().length == 0 else { return }
+                        onSelectionReferenceChange?(nil)
+                    }
+                }
             } else if let storage = text.textStorage {
                 storage.setAttributes(attributes, range: NSRange(location: 0, length: storage.length))
             }
@@ -326,6 +449,8 @@ struct FileContentTextViewer: NSViewRepresentable {
                                       textView: text, onFailure: onHighlightFailure)
             }
         }
+        coordinator.onSelectionReferenceChange = onSelectionReferenceChange
+        text.onSelectedLineChange = document.plain ? nil : onSelectedLineChange
         if let lineJumpRequest, lineJumpRequest.path == path, coordinator.handledLineJumpID != lineJumpRequest.id {
             coordinator.handledLineJumpID = lineJumpRequest.id
             let starts = document.layout.lineStarts
@@ -348,9 +473,17 @@ struct FileContentTextViewer: NSViewRepresentable {
 
     static func dismantleNSView(_ nsView: NSView, coordinator: Coordinator) {
         coordinator.highlightTask?.cancel()
+        if let position = coordinator.readingPosition,
+           let scroll = nsView.subviews.compactMap({ $0 as? FileContentScrollView }).first {
+            position.path = coordinator.relativePath
+            position.origin = scroll.contentView.bounds.origin
+            position.selection = (scroll.documentView as? NSTextView)?.selectedRange()
+            position.handledLineJumpID = coordinator.handledLineJumpID
+        }
     }
 
     @MainActor final class Coordinator: NSObject, NSTextViewDelegate {
+        var readingPosition: FileReadingPosition?
         var documentID: UUID?
         var fontSize: Double?
         var wraps: Bool?
@@ -366,6 +499,7 @@ struct FileContentTextViewer: NSViewRepresentable {
             guard let textView = notification.object as? NSTextView,
                   let storage = textView.textStorage else { return }
             let selection = textView.selectedRange()
+            (textView as? FileContentTextView)?.reportSelectedLine()
             guard selection.length > 0,
                   let range = SourceReferenceFormatter.lineRange(for: selection, lineStarts: lineStarts, textLength: storage.length) else {
                 onSelectionReferenceChange?(nil)
@@ -411,25 +545,25 @@ private final class FileContentScrollView: NSScrollView {
     }
     override func tile() {
         super.tile()
-        guard let text = documentView as? NSTextView else { return }
+        guard let text = documentView as? FileContentTextView else { return }
         let width = max(1, contentSize.width)
         if text.textContainer?.widthTracksTextView == true {
             text.setFrameSize(NSSize(width: width, height: max(text.frame.height, contentSize.height)))
+        } else if text.frame.width != max(width, text.unwrappedWidth) {
+            text.setFrameSize(NSSize(width: max(width, text.unwrappedWidth), height: text.frame.height))
         }
     }
 }
 
 /// A sibling of the scroll view avoids NSRulerView's window-level separator drawing.
 private final class FileLineNumberView: NSView {
-    weak var textView: NSTextView?
+    weak var textView: FileContentTextView?
     var widthConstraint: NSLayoutConstraint?
-    private var lineStarts = [0]
     private var gutterChanges: [Int: GutterChangeKind] = [:]
     private var font = NSFont.monospacedSystemFont(ofSize: 12, weight: .regular)
     override var isFlipped: Bool { true }
 
     func update(lineStarts: [Int], font: NSFont) {
-        self.lineStarts = lineStarts
         self.font = NSFont.monospacedSystemFont(ofSize: max(9, font.pointSize - 1), weight: .regular)
         widthConstraint?.constant = max(42, CGFloat(String(lineStarts.count).count) * self.font.maximumAdvancement.width + 20)
         needsDisplay = true
@@ -448,19 +582,15 @@ private final class FileLineNumberView: NSView {
         NSBezierPath(rect: rulerBounds).addClip()
         NSColor.textBackgroundColor.setFill()
         rulerBounds.intersection(rect).fill()
-        guard let text = textView,
-              let manager = text.textLayoutManager, let content = text.textContentStorage,
-              let viewport = manager.textViewportLayoutController.viewportRange else { return }
-        let visible = text.visibleRect
+        guard let text = textView else { return }
         let attributes: [NSAttributedString.Key: Any] = [.font: font, .foregroundColor: NSColor.secondaryLabelColor]
-        var lastDrawnLine = 0
-        manager.enumerateTextLayoutFragments(from: viewport.location, options: []) { fragment in
-            let y = fragment.layoutFragmentFrame.minY + text.textContainerOrigin.y
-            if y > visible.maxY { return false }
-            let offset = content.offset(from: content.documentRange.location, to: fragment.rangeInElement.location)
-            let lineNumber = SourceReferenceFormatter.lineNumber(forUTF16Offset: offset, lineStarts: self.lineStarts)
-            let fragmentHeight = max(self.font.ascender - self.font.descender + 4, fragment.layoutFragmentFrame.height)
-            let topY = self.convert(NSPoint(x: 0, y: y), from: text).y
+        text.enumerateVisibleLines { lineNumber, frame, fragment in
+            let fragmentHeight = max(self.font.ascender - self.font.descender + 4, frame.height)
+            let topY = self.convert(frame.origin, from: text).y
+            if text.isBlameHighlighted(lineNumber) {
+                NSColor.controlAccentColor.withAlphaComponent(0.09).setFill()
+                NSRect(x: 0, y: topY, width: self.bounds.width, height: frame.height).fill()
+            }
             if let change = self.gutterChanges[lineNumber] {
                 switch change {
                 case .added:
@@ -474,164 +604,563 @@ private final class FileLineNumberView: NSView {
                     NSRect(x: self.bounds.width - 6, y: topY + fragmentHeight - 2.5, width: 5.5, height: 2.5).fill()
                 }
             }
-            if lineNumber != lastDrawnLine {
-                lastDrawnLine = lineNumber
-                let label = String(lineNumber) as NSString
-                let baseline = fragment.textLineFragments.first.map {
-                    y + $0.typographicBounds.minY + $0.glyphOrigin.y
-                } ?? y + self.font.ascender
-                let point = self.convert(NSPoint(x: 0, y: baseline - self.font.ascender), from: text)
-                label.draw(at: NSPoint(x: self.bounds.width - label.size(withAttributes: attributes).width - 8, y: point.y),
-                           withAttributes: attributes)
-            }
-            return true
+            let label = String(lineNumber) as NSString
+            let baseline = fragment.textLineFragments.first.map {
+                topY + $0.typographicBounds.minY + $0.glyphOrigin.y
+            } ?? topY + self.font.ascender
+            label.draw(at: NSPoint(x: self.bounds.width - label.size(withAttributes: attributes).width - 8,
+                                   y: baseline - self.font.ascender), withAttributes: attributes)
         }
+    }
+}
+
+@MainActor private struct BlameLabel {
+    static let font = NSFont.systemFont(ofSize: 11)
+
+    static func timestamp(_ line: GitBlameLine) -> String {
+        CommitTimeFormatter.display(line.authorTime, mode: .absolute, now: .now, locale: .current, timeZone: .current).text
+    }
+    let author: String
+    let time: String
+
+    init(_ line: GitBlameLine, locale: Locale) {
+        author = line.isUncommitted ? String(localized: "Uncommitted") : line.author
+        time = line.isUncommitted ? "" : CommitTimeFormatter.display(
+            line.authorTime, mode: .relative, now: .now, locale: locale, timeZone: .current
+        ).text
+    }
+
+    var inline: String { time.isEmpty ? author : "\(author)  ·  \(time)" }
+
+    func draw(in row: NSRect, baseline: CGFloat, highlighted: Bool, showAction: Bool) {
+        let font = Self.font
+        let style = NSMutableParagraphStyle()
+        style.lineBreakMode = .byTruncatingTail
+        let attributes: [NSAttributedString.Key: Any] = [
+            .font: font, .paragraphStyle: style,
+            .foregroundColor: highlighted ? NSColor.labelColor : NSColor.secondaryLabelColor
+        ]
+        let timeWidth = min(ceil((time as NSString).size(withAttributes: attributes).width), row.width * 0.6)
+        let nameWidth = row.width - (showAction ? 20 : (time.isEmpty ? 0 : timeWidth + 8))
+        let y = baseline - font.ascender
+        let height = ceil(font.ascender - font.descender + font.leading) + 1
+        (author as NSString).draw(in: NSRect(x: row.minX, y: y, width: nameWidth, height: height),
+                                  withAttributes: attributes)
+        guard !showAction else { return }
+        (time as NSString).draw(in: NSRect(x: row.maxX - timeWidth, y: y, width: timeWidth, height: height),
+                                withAttributes: attributes)
     }
 }
 
 private final class FileBlameGutterView: NSView {
-    private static let blameWidth: CGFloat = 196
-    weak var textView: NSTextView?
+    weak var textView: FileContentTextView?
     var widthConstraint: NSLayoutConstraint?
-    private var showBlame = false
-    private var lineStarts = [0]
-    private var blameLines: [Int: GitBlameLine] = [:]
-    private var onSelectBlame: ((GitBlameLine) -> Void)?
+    var onSelectBlame: ((Int, NSRect) -> Void)?
+    private var onTrace: ((GitBlameLine) -> Void)?
+    private var actionLine: GitBlameLine?
+    private lazy var previousButton: NSButton = {
+        let label = String(localized: "Blame Before This Change")
+        let image = NSImage(systemSymbolName: "arrow.uturn.backward.circle", accessibilityDescription: label)!
+        let button = NSButton(image: image, target: self, action: #selector(tracePrevious))
+        button.identifier = NSUserInterfaceItemIdentifier("blamePreviousButton")
+        button.isBordered = false
+        button.contentTintColor = .controlAccentColor
+        button.toolTip = label
+        button.isHidden = true
+        addSubview(button)
+        return button
+    }()
+
+    @objc private func tracePrevious() {
+        if let actionLine { onTrace?(actionLine) }
+    }
+    private var lines: [Int: GitBlameLine] = [:]
+    private var shaded = IndexSet()
+    private var locale = Locale.current
     private var hitTargets: [(NSRect, GitBlameLine)] = []
-    private let font = NSFont.monospacedSystemFont(ofSize: 10.5, weight: .regular)
+    private var tracking: NSTrackingArea?
+    private var hoverLocation: NSPoint?
+    private var previewTask: Task<Void, Never>?
+    private var previewLine: Int?
+    private let preview = ImmediateHelpView(frame: .zero)
+    private var hoveredHash: String? {
+        didSet {
+            if oldValue != hoveredHash {
+                needsDisplay = true
+                textView?.needsDisplay = true
+                (textView?.enclosingScrollView as? FileContentScrollView)?.lineNumbers?.needsDisplay = true
+            }
+        }
+    }
     override var isFlipped: Bool { true }
 
-    func update(showBlame: Bool, lineStarts: [Int], blameLines: [Int: GitBlameLine],
-                onSelectBlame: ((GitBlameLine) -> Void)?) {
-        self.lineStarts = lineStarts
+    func update(lines: [Int: GitBlameLine], locale: Locale, onSelectBlame: ((Int, NSRect) -> Void)?,
+                onTrace: ((GitBlameLine) -> Void)?) {
         self.onSelectBlame = onSelectBlame
-        let changedVisibility = self.showBlame != showBlame
-        let changedLines = self.blameLines != blameLines
-        self.showBlame = showBlame
-        self.blameLines = blameLines
-        if changedVisibility {
-            widthConstraint?.constant = showBlame ? Self.blameWidth : 0
+        self.onTrace = onTrace
+        guard self.lines != lines || self.locale != locale else { return }
+        self.lines = lines
+        self.locale = locale
+        hoverLocation = nil
+        updateHover()
+        hitTargets.removeAll()
+        widthConstraint?.constant = lines.isEmpty ? 0 : 140
+        // Keep the stripe for each contiguous commit stable when scrolling into the middle of a group.
+        shaded.removeAll()
+        var alternate = false
+        for index in 0..<lines.count {
+            if lines[index + 1]?.commitHash != lines[index]?.commitHash { alternate.toggle() }
+            if alternate { shaded.insert(index + 1) }
         }
-        if changedVisibility || changedLines {
+        needsDisplay = true
+    }
+
+    override func updateTrackingAreas() {
+        super.updateTrackingAreas()
+        if let tracking { removeTrackingArea(tracking) }
+        let area = NSTrackingArea(rect: .zero, options: [.activeInKeyWindow, .mouseEnteredAndExited, .mouseMoved, .inVisibleRect],
+                                  owner: self, userInfo: nil)
+        addTrackingArea(area)
+        tracking = area
+    }
+
+    override func resetCursorRects() {
+        super.resetCursorRects()
+        addCursorRect(bounds, cursor: .pointingHand)
+    }
+
+    private func updateHover() {
+        let point = hoverLocation.map { convert($0, from: nil) }
+        let target = point.flatMap { point in hitTargets.first { $0.0.contains(point) } }
+        hoveredHash = target?.1.commitHash
+        let line = target?.1
+        let action = line?.previous != nil && onTrace != nil ? line : nil
+        if actionLine != action {
+            actionLine = action
+            previousButton.isHidden = action == nil
             needsDisplay = true
+        }
+        if let target, action != nil {
+            let side = min(20, target.0.height)
+            let frame = NSRect(x: bounds.maxX - side - 6, y: target.0.minY, width: side, height: side)
+            if previousButton.frame != frame { previousButton.frame = frame }
+        }
+        let canPreview = target.map { row, line in
+            !line.isUncommitted && (action == nil || (point?.x ?? row.maxX) < row.maxX - 28)
+        } == true
+        let number = canPreview ? line?.lineNumber : nil
+        guard previewLine != number else { return }
+        cancelPreview()
+        guard let (row, line) = target, canPreview else { return }
+        previewLine = number
+        previewTask = Task { @MainActor [weak self] in
+            try? await Task.sleep(for: .milliseconds(420))
+            guard !Task.isCancelled, let self, self.window?.isKeyWindow == true else { return }
+            let date = BlameLabel.timestamp(line)
+            let details = ImmediateHelpDetails(title: line.summary,
+                summary: "\(line.author) · \(date) · \(line.shortHash)", sections: [])
+            if self.preview.superview == nil { self.addSubview(self.preview) }
+            self.preview.showHelp(details, at: row)
+        }
+    }
+
+    private func cancelPreview() {
+        guard previewLine != nil else { return }
+        previewLine = nil
+        previewTask?.cancel()
+        preview.hideHelp()
+        preview.frame = .zero
+        preview.text = ""
+    }
+
+    override func viewWillMove(toWindow newWindow: NSWindow?) {
+        cancelPreview()
+        super.viewWillMove(toWindow: newWindow)
+    }
+
+    override func mouseEntered(with event: NSEvent) { mouseMoved(with: event) }
+    override func mouseMoved(with event: NSEvent) {
+        hoverLocation = event.locationInWindow
+        updateHover()
+    }
+    override func mouseExited(with event: NSEvent) {
+        hoverLocation = nil
+        updateHover()
+    }
+
+    override func mouseDown(with event: NSEvent) {
+        cancelPreview()
+        let point = convert(event.locationInWindow, from: nil)
+        if let (row, line) = hitTargets.first(where: { $0.0.contains(point) }) {
+            onSelectBlame?(line.lineNumber, NSRect(x: row.midX, y: point.y, width: 1, height: 1))
+        }
+    }
+
+    func isHighlighted(_ number: Int) -> Bool {
+        guard let hoveredHash else { return false }
+        return lines[number]?.commitHash == hoveredHash
+    }
+
+    func drawHighlights(in text: FileContentTextView, dirtyRect: NSRect) {
+        guard hoveredHash != nil else { return }
+        NSColor.controlAccentColor.withAlphaComponent(0.09).setFill()
+        text.enumerateVisibleLines { number, frame, _ in
+            guard self.isHighlighted(number) else { return }
+            NSRect(x: text.bounds.minX, y: frame.minY, width: text.bounds.width, height: frame.height)
+                .intersection(dirtyRect).fill()
         }
     }
 
     override func draw(_ rect: NSRect) {
-        hitTargets.removeAll(keepingCapacity: true)
-        guard showBlame, bounds.width > 1 else { return }
-        NSGraphicsContext.saveGraphicsState()
-        defer { NSGraphicsContext.restoreGraphicsState() }
-        NSBezierPath(rect: bounds).addClip()
+        guard let text = textView, !lines.isEmpty else { return }
         NSColor.textBackgroundColor.setFill()
         bounds.intersection(rect).fill()
-        NSColor.separatorColor.withAlphaComponent(0.45).setFill()
-        NSRect(x: bounds.width - 1, y: 0, width: 1, height: bounds.height).fill()
-
-        guard let text = textView,
-              let manager = text.textLayoutManager, let content = text.textContentStorage,
-              let viewport = manager.textViewportLayoutController.viewportRange else { return }
-        let visible = text.visibleRect
-        let normalAttrs: [NSAttributedString.Key: Any] = [
-            .font: font, .foregroundColor: NSColor.secondaryLabelColor
-        ]
-        let uncommittedAttrs: [NSAttributedString.Key: Any] = [
-            .font: font, .foregroundColor: NSColor.tertiaryLabelColor
-        ]
-
-        var lastLine = 0
+        hitTargets.removeAll(keepingCapacity: true)
         var previousCommit: String?
-        manager.enumerateTextLayoutFragments(from: viewport.location, options: []) { fragment in
-            let y = fragment.layoutFragmentFrame.minY + text.textContainerOrigin.y
-            if y > visible.maxY { return false }
-            let offset = content.offset(from: content.documentRange.location, to: fragment.rangeInElement.location)
-            let lineNumber = SourceReferenceFormatter.lineNumber(forUTF16Offset: offset, lineStarts: self.lineStarts)
-            guard lineNumber != lastLine else { return true }
-            lastLine = lineNumber
-            guard let blame = self.blameLines[lineNumber] else { return true }
-
-            let rowY = self.convert(NSPoint(x: 0, y: y), from: text).y
-            let rowHeight = max(14, fragment.layoutFragmentFrame.height)
-            let rowRect = NSRect(x: 0, y: rowY, width: self.bounds.width - 1, height: rowHeight)
-            self.hitTargets.append((rowRect, blame))
-
-            if blame.commitHash != previousCommit {
-                if previousCommit != nil {
-                    NSColor.separatorColor.withAlphaComponent(0.25).setFill()
-                    NSRect(x: 6, y: rowY, width: self.bounds.width - 12, height: 1).fill()
-                }
-                previousCommit = blame.commitHash
-                let label: String
-                if blame.isUncommitted {
-                    label = String(localized: "Uncommitted")
-                } else {
-                    let dateText = blame.authorTime.formatted(.dateTime.year().month(.twoDigits).day(.twoDigits))
-                    label = "\(blame.shortHash) \(blame.author) · \(dateText)"
-                }
-                let attrs = blame.isUncommitted ? uncommittedAttrs : normalAttrs
-                let drawRect = NSRect(x: 8, y: rowY + 1, width: max(10, self.bounds.width - 14), height: rowHeight - 2)
-                (label as NSString).draw(with: drawRect, options: [.usesLineFragmentOrigin, .truncatesLastVisibleLine], attributes: attrs)
+        text.enumerateVisibleLines { number, frame, fragment in
+            guard let line = self.lines[number], let first = fragment.textLineFragments.first else { return }
+            let top = self.convert(frame.origin, from: text).y
+            let row = NSRect(x: 0, y: top, width: self.bounds.width, height: frame.height)
+            self.hitTargets.append((row, line))
+            let highlighted = line.commitHash == self.hoveredHash
+            if highlighted {
+                NSColor.controlAccentColor.withAlphaComponent(0.16).setFill()
+            } else {
+                NSColor.labelColor.withAlphaComponent(self.shaded.contains(number) ? 0.055 : 0.018).setFill()
             }
-            return true
+            row.fill()
+            guard previousCommit != line.commitHash else { return }
+            previousCommit = line.commitHash
+            let baseline = top + first.typographicBounds.minY + first.glyphOrigin.y
+            BlameLabel(line, locale: self.locale).draw(in: row.insetBy(dx: 9, dy: 0), baseline: baseline,
+                                                     highlighted: highlighted,
+                                                     showAction: number == self.actionLine?.lineNumber)
         }
-    }
-
-    override func mouseDown(with event: NSEvent) {
-        let location = convert(event.locationInWindow, from: nil)
-        if let match = hitTargets.first(where: { $0.0.contains(location) }) {
-            onSelectBlame?(match.1)
-            return
-        }
-        super.mouseDown(with: event)
+        if hoverLocation != nil { updateHover() }
     }
 }
 
-private struct BlameCommitPopover: View {
-    let blame: GitBlameLine
+/// Each popover keeps just the visited line pairs, independently of full-file navigation.
+@MainActor @Observable final class BlameLineHistory {
+    struct Entry {
+        let blame: GitBlameLine
+        let change: SideBySideDiff.Row?
+
+        var predecessor: (revision: GitBlameRevision, line: Int)? {
+            // Insertions have no predecessor, even if the file itself has an earlier version.
+            guard let previous = blame.previous, let number = change?.old?.lineNumber else { return nil }
+            return (previous, number)
+        }
+    }
+
+    private var entries: [Entry] = []
+    private(set) var index = 0
+    private(set) var requestID = 0
+    private(set) var loading = true
+    private(set) var failure: String?
+    var current: Entry? { entries.isEmpty ? nil : entries[index] }
+    var canGoEarlier: Bool { !loading && current?.predecessor != nil }
+    var canGoLater: Bool { !loading && index > 0 }
+
+    func earlier() {
+        guard canGoEarlier else { return }
+        if index + 1 < entries.count {
+            index += 1
+        } else {
+            requestNext()
+        }
+    }
+
+    func later() {
+        guard canGoLater else { return }
+        failure = nil
+        index -= 1
+    }
+
+    func requestNext() {
+        guard !loading else { return }
+        failure = nil
+        loading = true
+        requestID += 1
+    }
+
+    func load(in directory: URL, path: String, revision: GitBlameRevision?, line: Int, known: GitBlameLine?) async {
+        guard loading else { return }
+        defer { if !Task.isCancelled { loading = false } }
+        do {
+            let blame: GitBlameLine
+            if entries.isEmpty, let known {
+                blame = known
+            } else {
+                let previous = current?.predecessor
+                guard entries.isEmpty || previous != nil else { return }
+                let number = previous?.line ?? line
+                let query = GitBlame(directory: directory, path: previous?.revision.path ?? path,
+                                     line: number, revision: previous?.revision ?? revision)
+                guard let result = try await GitRuntime.run(query)[number] else {
+                    failure = String(localized: "No Commit History")
+                    return
+                }
+                blame = result
+            }
+            try Task.checkCancellation()
+            let change = try await blame.lineChange(in: directory)
+            try Task.checkCancellation()
+            entries.append(Entry(blame: blame, change: change))
+            index = entries.count - 1
+        } catch {
+            if !Task.isCancelled { failure = error.localizedDescription }
+        }
+    }
+}
+
+struct BlameCommitPopover: View {
+    let directory: URL?
+    let path: String
+    let revision: GitBlameRevision?
+    let line: Int
+    let known: GitBlameLine?
     let onJumpToCommit: (String) -> Void
+    @State var history = BlameLineHistory()
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
-            if blame.isUncommitted {
-                Label("Uncommitted Line Change", systemImage: "pencil.line")
-                    .font(.headline)
-                Text("This line has local changes that have not been committed yet.")
-                    .font(.callout)
-                    .foregroundStyle(.secondary)
-            } else {
-                Text(verbatim: blame.summary.isEmpty ? blame.shortHash : blame.summary)
-                    .font(.headline)
-                    .lineLimit(3)
-                VStack(alignment: .leading, spacing: 4) {
-                    Text(verbatim: "\(blame.author) · \(blame.authorTime.formatted(date: .abbreviated, time: .shortened))")
-                        .font(.callout)
-                        .foregroundStyle(.secondary)
-                    Text(verbatim: blame.commitHash)
-                        .font(.caption)
-                        .monospaced()
-                        .foregroundStyle(.secondary)
-                        .textSelection(.enabled)
+            if let entry = history.current {
+                let blame = entry.blame
+                if blame.isUncommitted {
+                    Label("Uncommitted Line Change", systemImage: "pencil.line").font(.headline)
+                } else {
+                    Text(verbatim: blame.summary.isEmpty ? blame.shortHash : blame.summary)
+                        .font(.headline).lineLimit(3)
+                    HStack {
+                        Text(verbatim: "\(blame.author) · \(BlameLabel.timestamp(blame))")
+                            .lineLimit(1)
+                        Spacer(minLength: 4)
+                        Text(verbatim: blame.shortHash).monospaced().textSelection(.enabled)
+                            .help(Text(verbatim: blame.commitHash))
+                    }
+                    .font(.callout).foregroundStyle(.secondary)
+                }
+                if let change = entry.change {
+                    BlameLineDiff(row: change).id(history.index)
+                } else {
+                    Text("No Changes").foregroundStyle(.secondary)
                 }
                 HStack(spacing: 8) {
-                    Button("Copy Commit Hash", systemImage: "doc.on.doc") {
-                        SourceReferenceFormatter.copyToPasteboard(blame.commitHash)
+                    navigation
+                    if history.loading { ProgressView().controlSize(.small) }
+                    Spacer(minLength: 4)
+                    if !blame.isUncommitted {
+                        Button("Copy Commit Hash", systemImage: "doc.on.doc") {
+                            SourceReferenceFormatter.copyToPasteboard(blame.commitHash)
+                        }
+                        .labelStyle(.iconOnly).help("Copy Commit Hash")
+                        Button("Jump to Commit", systemImage: "arrow.uturn.left") { onJumpToCommit(blame.commitHash) }
                     }
-                    Button("Jump to Commit", systemImage: "arrow.uturn.left") {
-                        onJumpToCommit(blame.commitHash)
-                    }
-                    .buttonStyle(.borderedProminent)
+                }
+                .font(.callout).controlSize(.small)
+            } else if history.loading {
+                ProgressView("Loading Differences").controlSize(.small).frame(height: 56)
+            }
+            if let failure = history.failure {
+                HStack {
+                    Label("Unable to Load Changes", systemImage: "exclamationmark.triangle")
+                        .foregroundStyle(.secondary).help(Text(verbatim: failure))
+                    Spacer()
+                    Button("Retry", action: history.requestNext)
                 }
                 .controlSize(.small)
             }
         }
+        .frame(width: BlameLineDiff.width, alignment: .leading)
         .padding(14)
-        .frame(width: 320, alignment: .leading)
+        .task(id: history.requestID) {
+            guard let directory else { return }
+            await history.load(in: directory, path: path, revision: revision, line: line, known: known)
+        }
+    }
+
+    private var navigation: some View {
+        ViewThatFits(in: .horizontal) {
+            navigationButtons(labels: true).fixedSize()
+            navigationButtons(labels: false).fixedSize()
+        }
+    }
+
+    private func navigationButtons(labels: Bool) -> some View {
+        HStack(spacing: 5) {
+            Button(action: history.earlier) {
+                HStack(spacing: 4) {
+                    Image(systemName: "chevron.left")
+                    if labels { Text("Earlier Change") }
+                }
+            }
+            .disabled(!history.canGoEarlier)
+            .accessibilityLabel("Earlier Change")
+            .accessibilityIdentifier("tracePreviousBlame")
+            .help(history.current?.predecessor == nil ? Text("No Earlier Version") : Text("Earlier Change"))
+            Button(action: history.later) {
+                HStack(spacing: 4) {
+                    if labels { Text("Later Change") }
+                    Image(systemName: "chevron.right")
+                }
+            }
+            .disabled(!history.canGoLater)
+            .accessibilityLabel("Later Change")
+            .accessibilityIdentifier("traceNextBlame")
+            .help("Later Change")
+        }
     }
 }
 
-private final class FileContentTextView: NSTextView {
+private struct BlameLineDiff: View {
+    static let width: CGFloat = 408
+    let row: SideBySideDiff.Row
+    private let theme = FileDiffTheme(fontSize: 12)
+
+    var body: some View {
+        ScrollView(.horizontal) {
+            VStack(alignment: .leading, spacing: 0) {
+                if let old = row.old { code(old) }
+                if let new = row.new { code(new) }
+            }
+            .frame(minWidth: Self.width, alignment: .leading)
+        }
+        .fixedSize(horizontal: false, vertical: true)
+        .background(Color(nsColor: .textBackgroundColor))
+        .clipShape(RoundedRectangle(cornerRadius: 6))
+        .accessibilityIdentifier("blameLineDiff")
+    }
+
+    private func code(_ cell: SideBySideDiff.Cell) -> some View {
+        let removed = cell.kind == .removed
+        return HStack(alignment: .firstTextBaseline, spacing: 8) {
+            Text(verbatim: cell.lineNumber.map(String.init) ?? "")
+                .foregroundStyle(.secondary).frame(width: 42, alignment: .trailing)
+            Text(verbatim: removed ? "−" : "+").foregroundStyle(removed ? Color.red : .green)
+            Text(highlighted(cell)).fixedSize().textSelection(.enabled)
+        }
+        .font(.system(size: 12, design: .monospaced))
+        .padding(.vertical, 6).padding(.trailing, 12)
+        .frame(minWidth: Self.width, maxWidth: .infinity, alignment: .leading)
+        .background(Color(nsColor: theme.backGroundColor(for: cell.kind) ?? .clear))
+        .accessibilityLabel(removed ? Text("Before") : Text("After"))
+    }
+
+    private func highlighted(_ cell: SideBySideDiff.Cell) -> AttributedString {
+        var value = AttributedString(cell.text)
+        if let color = theme.inlineBackgroundColor(for: cell.kind) {
+            for range in cell.changedRanges {
+                if let indices = Range(NSRange(location: range.lowerBound, length: range.count), in: value) {
+                    value[indices].backgroundColor = Color(nsColor: color)
+                }
+            }
+        }
+        return value
+    }
+}
+
+final class FileContentTextView: NSTextView {
     var relativePath = ""
     var lineStarts: [Int] = [0]
+
+    var unwrappedWidth: CGFloat = 0
+    var onSelectedLineChange: ((Int?) -> Void)?
+    private(set) var inlineBlame: GitBlameLine?
+    private var inlineLabel: String?
+    private(set) var inlineRect: NSRect = .zero
+    private var gutter: FileBlameGutterView? { (enclosingScrollView as? FileContentScrollView)?.blameGutter }
+
+    func isBlameHighlighted(_ number: Int) -> Bool {
+        gutter?.isHighlighted(number) == true
+    }
+
+    func reportSelectedLine() {
+        guard let onSelectedLineChange else { return }
+        let selection = selectedRange()
+        guard selectedRanges.count == 1, selection.location != NSNotFound,
+              let range = SourceReferenceFormatter.lineRange(for: selection, lineStarts: lineStarts,
+                                                             textLength: textStorage?.length ?? 0),
+              range.lowerBound == range.upperBound else {
+            onSelectedLineChange(nil)
+            return
+        }
+        onSelectedLineChange(range.lowerBound)
+    }
+
+    func updateInlineBlame(_ line: GitBlameLine?, locale: Locale) {
+        let label = line.map { BlameLabel($0, locale: locale).inline }
+        guard inlineBlame != line || inlineLabel != label else { return }
+        inlineBlame = line
+        inlineLabel = label
+        if !inlineRect.isEmpty {
+            inlineRect = .zero
+            window?.invalidateCursorRects(for: self)
+        }
+        needsDisplay = true
+    }
+
+    func enumerateVisibleLines(_ visit: @escaping (Int, NSRect, NSTextLayoutFragment) -> Void) {
+        guard let manager = textLayoutManager, let content = textContentStorage,
+              let viewport = manager.textViewportLayoutController.viewportRange else { return }
+        let visible = visibleRect
+        let origin = textContainerOrigin
+        var previous = 0
+        manager.enumerateTextLayoutFragments(from: viewport.location, options: []) { fragment in
+            let frame = fragment.layoutFragmentFrame.offsetBy(dx: origin.x, dy: origin.y)
+            guard frame.minY < visible.maxY else { return false }
+            guard frame.maxY > visible.minY else { return true }
+            let offset = content.offset(from: content.documentRange.location, to: fragment.rangeInElement.location)
+            let number = SourceReferenceFormatter.lineNumber(forUTF16Offset: offset, lineStarts: self.lineStarts)
+            if number != previous { visit(number, frame, fragment) }
+            previous = number
+            return true
+        }
+    }
+
+    override func drawBackground(in rect: NSRect) {
+        super.drawBackground(in: rect)
+        gutter?.drawHighlights(in: self, dirtyRect: rect)
+    }
+
+    override func draw(_ dirtyRect: NSRect) {
+        super.draw(dirtyRect)
+        guard let inlineBlame, let inlineLabel else { return }
+        var target = NSRect.zero
+        enumerateVisibleLines { number, frame, fragment in
+            guard number == inlineBlame.lineNumber,
+                  let last = fragment.textLineFragments.last(where: { $0.characterRange.length > 0 }) else { return }
+            let font = BlameLabel.font
+            let attributes: [NSAttributedString.Key: Any] = [.font: font, .foregroundColor: NSColor.secondaryLabelColor]
+            let label = inlineLabel as NSString
+            let size = label.size(withAttributes: attributes)
+            // Only paint in free space after the last visual line. Never modify the text or its wrapping.
+            let x = ceil(frame.minX + last.typographicBounds.maxX) + 22
+            let baseline = frame.minY + last.typographicBounds.minY + last.glyphOrigin.y
+            guard x + size.width + 8 <= self.bounds.maxX else { return }
+            target = NSRect(x: x, y: baseline - font.ascender, width: ceil(size.width), height: ceil(size.height))
+            label.draw(at: target.origin, withAttributes: attributes)
+        }
+        if target != inlineRect {
+            inlineRect = target
+            window?.invalidateCursorRects(for: self)
+        }
+    }
+
+    override func resetCursorRects() {
+        super.resetCursorRects()
+        if !inlineRect.isEmpty { addCursorRect(inlineRect, cursor: .pointingHand) }
+    }
+
+    override func mouseDown(with event: NSEvent) {
+        if let inlineBlame, inlineRect.contains(convert(event.locationInWindow, from: nil)) {
+            if let gutter { gutter.onSelectBlame?(inlineBlame.lineNumber, convert(inlineRect, to: gutter)) }
+            return
+        }
+        super.mouseDown(with: event)
+        // A click on the initial insertion point does not change the native selection.
+        reportSelectedLine()
+    }
 
     // The default getter can ensure layout for the entire document while finding its origin.
     // Code is always aligned to the top-left, so the origin never depends on document layout.
@@ -642,17 +1171,25 @@ private final class FileContentTextView: NSTextView {
     override func menu(for event: NSEvent) -> NSMenu? {
         let menu = super.menu(for: event) ?? NSMenu()
         guard !relativePath.isEmpty else { return menu }
+        let clicked = clickedLine(for: event)
         let selection = selectedRange()
         let reference: String
         if selection.length > 0,
            let range = SourceReferenceFormatter.lineRange(for: selection, lineStarts: lineStarts, textLength: textStorage?.length ?? 0) {
             reference = SourceReferenceFormatter.format(path: relativePath, lineRange: range)
-        } else if let line = clickedLine(for: event) {
+        } else if let line = clicked {
             reference = SourceReferenceFormatter.format(path: relativePath, line: line)
         } else {
             reference = relativePath
         }
         menu.addItem(.separator())
+        if let line = clicked, let gutter, gutter.onSelectBlame != nil {
+            let item = menu.addItem(withTitle: String(localized: "Show Changes to This Line"),
+                                    action: #selector(inspectLine(_:)), keyEquivalent: "")
+            item.target = self
+            let point = gutter.convert(event.locationInWindow, from: nil)
+            item.representedObject = (line, NSRect(origin: point, size: NSSize(width: 1, height: 1)))
+        }
         let copyReferenceItem = menu.addItem(
             withTitle: String(localized: "Copy Path & Line Reference"),
             action: #selector(copyReferenceAction(_:)),
@@ -672,13 +1209,16 @@ private final class FileContentTextView: NSTextView {
 
     private func clickedLine(for event: NSEvent) -> Int? {
         let point = convert(event.locationInWindow, from: nil)
-        let containerPoint = NSPoint(x: max(0, point.x - textContainerOrigin.x), y: max(0, point.y - textContainerOrigin.y))
-        guard let manager = textLayoutManager, let content = textContentStorage,
-              let fragment = manager.textLayoutFragment(for: containerPoint) else {
-            return SourceReferenceFormatter.lineNumber(forUTF16Offset: selectedRange().location, lineStarts: lineStarts)
+        var clicked: Int?
+        enumerateVisibleLines { number, frame, _ in
+            if point.y >= frame.minY && point.y < frame.maxY { clicked = number }
         }
-        let offset = content.offset(from: content.documentRange.location, to: fragment.rangeInElement.location)
-        return SourceReferenceFormatter.lineNumber(forUTF16Offset: offset, lineStarts: lineStarts)
+        return clicked
+    }
+
+    @objc private func inspectLine(_ item: NSMenuItem) {
+        guard let (number, anchor) = item.representedObject as? (Int, NSRect) else { return }
+        gutter?.onSelectBlame?(number, anchor)
     }
 
     @objc private func copyReferenceAction(_ sender: NSMenuItem) {

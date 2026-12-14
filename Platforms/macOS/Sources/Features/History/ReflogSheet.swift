@@ -94,7 +94,7 @@ struct ReflogSheet: View {
                             Button("Copy Hash") {
                                 SourceReferenceFormatter.copyToPasteboard(entry.hash)
                             }
-                            Button("Create Branch…") {
+                            Button("Create Branch") {
                                 branchName = "recover-\(entry.shortHash)"
                                 branchTarget = entry
                             }

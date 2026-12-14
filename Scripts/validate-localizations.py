@@ -10,6 +10,7 @@ import re
 ROOT = Path(__file__).resolve().parents[1]
 CATALOGS = ROOT / "Shared/Resources/Localization"
 PLACEHOLDER = re.compile(r"%(?:\d+\$)?(?:lld|ld|d|u|@)")
+TRAILING_ELLIPSIS = re.compile(r"(?:…|⋯|\.{3,}|．{3,})\s*$")
 PLURALS = {
     "en": {"one", "other"},
     "zh-Hans": {"other"},
@@ -50,6 +51,9 @@ def validate(extracted_directory, check_unused=False):
             if not categories.issubset(variants):
                 errors.append(f"{language} / {key}: missing plural categories")
             units.extend((key, value) for value in variants.values())
+        for key, value in units + list(catalog["windows"].items()):
+            if TRAILING_ELLIPSIS.search(key) or TRAILING_ELLIPSIS.search(value):
+                errors.append(f"{language} / {key}: trailing ellipsis in UI text")
         for key, value in units:
             if not value.strip() or "\ufffd" in value:
                 errors.append(f"{language} / {key}: incomplete or invalid translation")

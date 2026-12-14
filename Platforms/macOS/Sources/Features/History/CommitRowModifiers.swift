@@ -52,7 +52,7 @@ private struct CommitContextMenu: View {
                 Button("Hard") { showing.commitOperation = .reset(commit, .hard) }
             }
             // Amending always rewrites HEAD, so only the HEAD row offers it, and only without staged changes.
-            if commit.hash == logStore.snapshot?.headHash, logStore.notCommitted?.diffCached.isEmpty != false {
+            if commit.hash == logStore.snapshot?.headHash, logStore.notCommitted?.status.hasStagedChanges != true {
                 Button("Amend Commit with a New Message") { showing.amendCommitAt = commit }
             }
             if logStore.selectedHashes.contains(commit.hash), logStore.selectedHashes.count >= 2 {

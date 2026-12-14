@@ -12,7 +12,10 @@ struct MergeCommitContentView: View {
     var tree = ChangeFileTree()
     var collapsedDirectories: Binding<Set<String>> = .constant([])
     var filterQuery = ""
+    var onPrepared: ((DiffLoading.Prepared) -> Void)?
     @State private var commits: [Commit] = []
+    @State private var loadingCommits = true
+    @State private var loadingFiles = true
     @State private var error: Error?
 
     private struct LoadKey: Hashable {
@@ -33,21 +36,36 @@ struct MergeCommitContentView: View {
             .environment(\.folder, directoryURL)
             .environment(\.diffFileContext, DiffFileContext(
                 old: .revision(mergeCommit.parentHashes[0]), new: .revision(mergeCommit.hash)))
-            .task(id: LoadKey(commit: mergeCommit, ignoreWhitespace: ignoreWhitespace)) {
+            .overlay(alignment: .bottom) {
+                if tab == 0 ? loadingCommits : loadingFiles { DelayedProgressView() }
+            }
+            .task(id: mergeCommit.hash) {
+                loadingCommits = true
+                defer { if !Task.isCancelled { loadingCommits = false } }
                 do {
-                    async let logTask = GitRuntime.run(GitLog(directory: directoryURL, revisionRange: ["\(mergeCommit.parentHashes[0])..\(mergeCommit.hash)"]))
-                    async let diffTask = GitRuntime.run(
+                    let log = try await GitRuntime.run(GitLog(directory: directoryURL, revisionRange: ["\(mergeCommit.parentHashes[0])..\(mergeCommit.hash)"]))
+                    try Task.checkCancellation()
+                    commits = Array(log.dropFirst())
+                } catch {
+                    guard !Task.isCancelled else { return }
+                    self.error = error
+                }
+            }
+            .task(id: LoadKey(commit: mergeCommit, ignoreWhitespace: ignoreWhitespace)) {
+                loadingFiles = true
+                defer { if !Task.isCancelled { loadingFiles = false } }
+                filesChanged = []
+                do {
+                    let raw = try await GitRuntime.run(
                         GitDiff(directory: directoryURL, noRenames: false, ignoreWhitespace: ignoreWhitespace,
                                 commitRange: mergeCommit.parentHashes[0] + ".." + mergeCommit.hash)
                     )
-                    let (logCommits, diffRaw) = try await (logTask, diffTask)
-                    let updatedCommits = Array(logCommits.dropFirst())
-                    let changes = try await DiffLoading.expandableFileDiffs(raw: diffRaw, preference: fileExpansion)
+                    let prepared = try await DiffLoading.prepare(raw: raw, expanded: fileExpansion.isExpanded)
                     try Task.checkCancellation()
-                    commits = updatedCommits
-                    filesChanged = changes
+                    filesChanged = prepared.files
+                    onPrepared?(prepared)
                 } catch {
-                    guard !Task.isCancelled, !(error is CancellationError) else { return }
+                    guard !Task.isCancelled else { return }
                     self.error = error
                 }
             }

@@ -18,7 +18,7 @@ struct FileDiffsView: View {
             ? index.files
             : index.files.filter { $0.model.matchesFilter(trimmedQuery) }
         let activeTree = trimmedQuery.isEmpty ? tree : ChangeFileTree(fileDiffs: filteredFiles.map(\.model))
-        VStack(alignment: .leading, spacing: 0) {
+        fileStack(count: filteredFiles.count) {
             if !trimmedQuery.isEmpty && filteredFiles.isEmpty && !expandableFileDiffs.isEmpty {
                 ContentUnavailableView {
                     Label("No Matching Diffs", systemImage: "line.3.horizontal.decrease.circle")
@@ -52,6 +52,15 @@ struct FileDiffsView: View {
         }
         .font(Font.system(.body, design: .monospaced))
         .padding(.top)
+    }
+
+    /// Avoid building hundreds of offscreen focusable headers when jumping to a large commit.
+    @ViewBuilder private func fileStack<Rows: View>(count: Int, @ViewBuilder rows: () -> Rows) -> some View {
+        if count > DiffLoading.largeDiffFileCount {
+            LazyVStack(alignment: .leading, spacing: 0, content: rows)
+        } else {
+            VStack(alignment: .leading, spacing: 0, content: rows)
+        }
     }
 
     private func fileView(_ original: ExpandableModel<FileDiff>, sourceIndex: Int, treeDepth: Int? = nil) -> some View {

@@ -1,12 +1,31 @@
 import AppKit
+import CoreServices
 import FoldGitCore
 import FoldGitTestSupport
 import SwiftUI
 import Testing
+import XCTest
 @testable import FoldGit
 
 @MainActor
 struct FileHistoryStoreTests {
+    @Test func visibleDirectoryRowsMatchFullyBuiltTree() {
+        let paths = ["A/z", "A/b", "A/sub/1", "A/sub/12", "A/sub/2", "A", "B/中文.txt", ".gitignore"]
+        let index = RepositoryFileIndex.Files(paths)
+        let full = ChangeFileTree(untrackedFiles: paths)
+        for collapsed: Set<String> in [[], ["A"], ["A/sub"], full.directoryPaths] {
+            #expect(index.visibleRows(collapsed: collapsed) == full.visibleRows(collapsedDirectories: collapsed))
+        }
+    }
+
+    @Test func contentOnlyEventsSkipDirectoryScan() {
+        let edit = UInt32(kFSEventStreamEventFlagItemIsFile | kFSEventStreamEventFlagItemModified)
+        #expect(RepositoryChangeMonitor.sourceChange(path: "/repo/a", flags: edit) == .content)
+        #expect(RepositoryChangeMonitor.sourceChange(path: "/repo/.gitignore", flags: edit) == .listing)
+        #expect(RepositoryChangeMonitor.sourceChange(path: "/repo/.git/FETCH_HEAD", flags: edit) == nil)
+        #expect(RepositoryChangeMonitor.sourceChange(path: "/repo/a", flags: edit | UInt32(kFSEventStreamEventFlagItemCreated)) == .listing)
+    }
+
     @Test func revealingAnOffscreenFileScrollsItIntoViewIncludingRepeatedRequests() async throws {
         let repository = try await TestRepository.create()
         defer { repository.remove() }
@@ -41,6 +60,34 @@ struct FileHistoryStoreTests {
             table.scrollRowToVisible(0)
             #expect(table.visibleRect.minY == 0)
         }
+    }
+
+    @Test func tabHistoryTargetsTheRequestedFileWithoutReadingThePreviousHistory() async throws {
+        let repository = try await TestRepository.create()
+        defer { repository.remove() }
+        try repository.write("docs/guide.md", "# Guide\n")
+        try await repository.commit("add guide")
+        let tabs = RepositoryTabs(layout: .init(modes: [.files, .files], selectedIndex: 0,
+                                                filePaths: ["example.swift", "docs/guide.md"]))
+        let store = tabs.selectedPresentation.fileHistory
+        defer { store.deactivate() }
+        store.activate(in: repository.url)
+        await store.refreshTask?.value
+        store.openFile("example.swift")
+        await store.content.readTask?.value
+        let target = tabs.items[1]
+        let path = try #require(target.filePath)
+        tabs.select(target)
+        store.openHistory(for: path)
+        await settle(store)
+        #expect(store.detailMode == .history)
+        #expect(store.selectedPath == path)
+        #expect(store.selectedEntry?.commit.title == "add guide")
+        #expect(await historyCommands(in: repository).count == 1)
+        store.openHistory(for: path)
+        #expect(await historyCommands(in: repository).count == 1)
+        store.selectDetailMode(.content)
+        #expect(store.content.url == repository.url.appendingPathComponent(path))
     }
 
     @Test func demandLoadingPaginationCachesAndRefreshInvalidation() async throws {
@@ -349,4 +396,26 @@ private actor ReaderProbe {
     private(set) var started = false
     private(set) var count = 0
     func start() { started = true; count += 1 }
+}
+
+final class RepositoryFilePerformanceTests: XCTestCase {
+    func testCollapsedSourceTreePerformance() {
+        let output = (0..<50_000).map { "Sources/Package\($0 / 100)/File\($0).swift" }.joined(separator: "\0")
+        let command = GitRepositoryFiles(directory: URL(fileURLWithPath: "/tmp"))
+        measure {
+            let index = RepositoryFileIndex.Files(command.parse(for: output))
+            let rows = index.visibleRows(collapsed: index.directories)
+            XCTAssertEqual(index.paths.count, 50_000)
+            XCTAssertEqual(rows.map(\.path), ["Sources"])
+        }
+    }
+
+    func testQuickOpenRankingPerformance() {
+        let paths = (0..<10_000).map { "Sources/Package\($0 / 100)/File\($0).swift" }
+        measure {
+            let matches = FuzzyMatcher.rank(paths, query: "file", limit: 60)
+            XCTAssertEqual(matches.count, 60)
+            XCTAssertEqual(matches.first, "Sources/Package0/File0.swift")
+        }
+    }
 }

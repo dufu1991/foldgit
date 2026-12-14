@@ -38,16 +38,41 @@ final class WorkspaceColumnLayoutView: NSView {
     var maxSidebarWidth: CGFloat = 420
     private var eventMonitor: Any?
 
+    private weak var initializedWindow: NSWindow?
+
+    override var acceptsFirstResponder: Bool { true }
+    override var canBecomeKeyView: Bool { false }
     override func hitTest(_ point: NSPoint) -> NSView? { nil }
 
     override func viewDidMoveToWindow() {
         super.viewDidMoveToWindow()
         stopMonitoring()
-        guard window != nil else { return }
+        guard let window else { return }
+        if initializedWindow !== window {
+            if window.isKeyWindow {
+                clearInitialToolbarFocus()
+            } else {
+                NotificationCenter.default.addObserver(self, selector: #selector(clearInitialToolbarFocus),
+                                                       name: NSWindow.didBecomeKeyNotification, object: window)
+            }
+        }
         configureSidebarBounds()
         eventMonitor = NSEvent.addLocalMonitorForEvents(matching: .leftMouseDown) { [weak self] event in
             guard let self, self.resetWidth(for: event) else { return event }
             return nil
+        }
+    }
+
+    // AppKit picks the first toolbar control when the window becomes key.
+    // Only clear that initial choice, never a field or a later keyboard selection.
+    @objc private func clearInitialToolbarFocus() {
+        guard let window, initializedWindow !== window else { return }
+        initializedWindow = window
+        NotificationCenter.default.removeObserver(self, name: NSWindow.didBecomeKeyNotification, object: window)
+        DispatchQueue.main.async { [weak self] in
+            guard let self, let window = self.window, window.isKeyWindow,
+                  !(window.firstResponder is NSTextView) else { return }
+            window.makeFirstResponder(self)
         }
     }
 
@@ -96,6 +121,7 @@ final class WorkspaceColumnLayoutView: NSView {
     }
 
     func stopMonitoring() {
+        NotificationCenter.default.removeObserver(self, name: NSWindow.didBecomeKeyNotification, object: nil)
         if let eventMonitor {
             NSEvent.removeMonitor(eventMonitor)
             self.eventMonitor = nil

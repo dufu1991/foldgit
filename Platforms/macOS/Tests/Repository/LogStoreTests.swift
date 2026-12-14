@@ -8,6 +8,69 @@ import Testing
 
 @MainActor
 struct HistoryStoreTests {
+    @Test func rowLookupsFollowPaginationSearchAndWorkingTreeChanges() async throws {
+        let repository = try await TestRepository.create(commits: 3)
+        defer { repository.remove() }
+        let store = HistoryStore()
+        store.directory = repository.url
+        store.number = 2
+        await store.refresh()
+        let first = try #require(store.commits.first?.id)
+        let second = try #require(store.commits.last?.id)
+        #expect(store.previousLogID(logID: first) == nil)
+        #expect(store.nextLogID(logID: second) == nil)
+        await store.loadMore()
+        let last = try #require(store.commits.last?.id)
+        #expect(store.nextLogID(logID: second) == last)
+        try repository.write("pending.txt", "pending")
+        await store.refresh()
+        #expect(store.previousLogID(logID: first) == Log.notCommitted.id)
+        #expect(store.log(for: Log.notCommitted.id) == .notCommitted)
+        store.search("commit 0")
+        await store.searchTask?.value
+        #expect(store.log(for: first) == nil)
+        #expect(store.log(for: last)?.id == last)
+        #expect(store.log(for: Log.notCommitted.id) == nil)
+        store.removeAll()
+        #expect(store.log(for: last) == nil)
+    }
+
+    @Test func backgroundDiffPreparationPreservesRowsStatisticsAndExpansion() async throws {
+        let repository = try await TestRepository.create()
+        defer { repository.remove() }
+        try repository.write("Sources/File.swift", "first\nsecond\n")
+        try await repository.commit("add file")
+        let detail = try await GitRuntime.run(GitShow(directory: repository.url, object: "HEAD"))
+        let result = try await DiffLoading.prepare(detail.diff, expanded: true)
+        #expect(result.statistics.insertionsTotal == 2)
+        #expect(result.files.first?.isExpanded == true)
+        #expect(result.tree.rows.map(\.path) == ["Sources", "Sources/File.swift"])
+        let comparison = try await DiffLoading.prepare(raw: detail.diff.raw, expanded: false, buildTree: false)
+        #expect(comparison.files.first?.isExpanded == false)
+        #expect(comparison.tree.rows.isEmpty)
+        #expect(comparison.statistics.insertionsTotal == 2)
+    }
+
+    @Test func worktreeRefreshSkipsPatchesAndUnchangedHistory() async throws {
+        let repository = try await TestRepository.create()
+        defer { repository.remove() }
+        let store = HistoryStore()
+        store.directory = repository.url
+        await store.refresh()
+        try repository.write("example.swift", "changed")
+        try await repository.git(["add", "example.swift"])
+        await GitCommandLog.shared.clear(in: repository.url)
+        await store.refresh()
+        #expect(store.notCommitted?.status.hasStagedChanges == true)
+        let commands = await GitCommandLog.shared.records(in: repository.url).map(\.command)
+        #expect(commands.contains { $0.contains(" status ") })
+        #expect(!commands.contains { $0.contains(" diff ") || $0.contains(" log ") })
+        try await repository.commit("new head")
+        await store.refresh()
+        #expect(store.commits.first?.title == "new head")
+        #expect(store.notCommitted?.isEmpty == true)
+    }
+
     @Test func rangeSelectionUsesParentsAndKeepsComparisonSelectionSeparate() async throws {
         let repository = try await TestRepository.create(commits: 5)
         defer { repository.remove() }
@@ -46,7 +109,7 @@ struct HistoryStoreTests {
         let (scanGate, releaseScan) = AsyncStream<Void>.makeStream()
         let store = HistoryStore(readWorkingTree: { directory in
             for await _ in scanGate { break }
-            return try await WorktreeSnapshot.read(in: directory)
+            return try await GitRuntime.run(GitStatus(directory: directory))
         })
         store.directory = repository.url
         let refresh = Task { await store.refresh() }
@@ -82,12 +145,13 @@ struct HistoryStoreTests {
 
     private func initialSelection(in repository: TestRepository) async throws -> Log {
         var selection: Log?
+        let tabs = RepositoryTabs(layout: .init(modes: [.commits], selectedIndex: 0))
         let view = RepositoryScreen(
             folder: WorkspaceEntry(url: repository.url),
             selectionLog: Binding(get: { selection }, set: { selection = $0 }),
             subSelectionLogID: .constant(nil),
             isRefresh: .constant(false),
-            browseMode: .constant(.commits),
+            tabs: tabs, tab: tabs.selected,
             fileHistory: FileHistoryStore(),
             session: RepositorySession()
         )
@@ -412,6 +476,23 @@ struct HistoryStoreTests {
         let target = await session.history.revealIncoming()
         #expect(target == incoming)
         #expect(session.history.commits.first?.hash == incoming)
+    }
+
+    @Test func fileHistoryJumpClearsSearchAndReachesACommitBeyondTheFirstPage() async throws {
+        let repository = try await TestRepository.create(commits: 6)
+        defer { repository.remove() }
+        let history = HistoryStore()
+        history.directory = repository.url
+        history.number = 2
+        await history.refresh()
+        let target = try await repository.git(["rev-parse", "HEAD~5"]).trimmingCharacters(in: .whitespacesAndNewlines)
+        #expect(history.log(for: target) == nil)
+        history.search("unrelated search")
+        let revealed = await history.revealCommit(target)
+        #expect(revealed == target)
+        #expect(history.log(for: target)?.id == target)
+        #expect(history.scrollRequest?.target == target)
+        #expect(history.searchText.isEmpty)
     }
 
     @Test func revealHeadClearsSearchAndLoadsPastOtherBranches() async throws {

@@ -192,6 +192,35 @@ struct FileContentStoreTests {
         store.deactivate()
     }
 
+    @Test func revisitingSmallTextValidatesTheFileBeforeReusingItsLayout() async throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let first = directory.appendingPathComponent("a.txt")
+        try Data("first".utf8).write(to: first)
+        try Data("other".utf8).write(to: directory.appendingPathComponent("b.txt"))
+        let probe = ContentReadProbe()
+        let store = FileContentStore(reader: { url, large in
+            await probe.record()
+            return try FileContentReader.read(url, allowLarge: large)
+        })
+        for path in ["a.txt", "b.txt", "a.txt", "b.txt"] {
+            store.show(directory: directory, path: path)
+            await store.readTask?.value
+        }
+        #expect(await probe.count == 2)
+        try Data("newer".utf8).write(to: first, options: .atomic)
+        store.show(directory: directory, path: "a.txt")
+        await store.readTask?.value
+        #expect(await probe.count == 3)
+        guard case .text(let document) = store.state else { Issue.record("Expected fresh text"); return }
+        #expect(document.text == "newer")
+        store.hide()
+        store.show(directory: directory, path: "a.txt")
+        await store.readTask?.value
+        #expect(await probe.count == 4)
+    }
+
     @Test func refreshOnlyRereadsSelectedFileWhenItsFingerprintChanges() async throws {
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)

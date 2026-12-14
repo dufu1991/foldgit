@@ -64,6 +64,7 @@ import Observation
         var modes: [RepositoryBrowseMode]
         var selectedIndex: Int
         var filePaths: [String?]? = nil
+        var otherSelectedIndex: Int? = nil
     }
 
     private(set) var items: [RepositoryTab]
@@ -73,22 +74,28 @@ import Observation
     // All file tabs share one mounted browser and one repository session.
     @ObservationIgnored private var fileTabPresentation: RepositoryTab?
     private var previewOriginID: UUID?
+    private var otherSelectionID: UUID?
+    var visibleTabs: [RepositoryTab] { items.filter { $0.mode == selected.mode } }
+    var showsGitTabs: Bool { selected.mode == .commits && visibleTabs.count > 1 }
     var selected: RepositoryTab { items[selectedIndex] }
     var selectedPresentation: RepositoryTab {
-        guard selected.usesSourcePresentation else { return selected }
+        guard selected.mode == .files else { return selected }
         if let fileTabPresentation { return fileTabPresentation }
         let presentation = RepositoryTab(mode: .files)
         fileTabPresentation = presentation
         return presentation
     }
-    var canClose: Bool { items.count > 1 || selected.isPreview }
+    var canClose: Bool { visibleTabs.count > 1 || selected.filePath != nil }
     var layout: Layout {
         let permanentTabs = items.filter { !$0.isPreview }
         let selectionID = selected.isPreview ? previewOriginID : selected.id
         let paths = permanentTabs.map(\.filePath)
+        let other = permanentTabs.firstIndex { $0.id == otherSelectionID }
+        let firstOther = permanentTabs.firstIndex { $0.mode != selected.mode }
         return Layout(modes: permanentTabs.map(\.mode),
                       selectedIndex: permanentTabs.firstIndex { $0.id == selectionID } ?? 0,
-                      filePaths: paths.contains { $0 != nil } ? paths : nil)
+                      filePaths: paths.contains { $0 != nil } ? paths : nil,
+                      otherSelectedIndex: other == firstOther ? nil : other)
     }
     /// Whether any tab has created its repository state.
     var isLoaded: Bool { fileTabPresentation?.isLoaded == true || items.contains(where: \.isLoaded) }
@@ -111,6 +118,10 @@ import Observation
             ? retainedIndices.first { modes[$0] == .files } ?? savedIndex
             : savedIndex
         selectedIndex = retainedIndices.firstIndex(of: restoredIndex).map { $0 - retainedIndices.startIndex } ?? 0
+        if let index = layout.otherSelectedIndex, let position = retainedIndices.firstIndex(of: index),
+           modes[index] != selected.mode {
+            otherSelectionID = items[position - retainedIndices.startIndex].id
+        }
     }
 
     func setTabLimit(_ count: Int) {
@@ -128,6 +139,11 @@ import Observation
 
     func title(for tab: RepositoryTab) -> String {
         if tab.mode == .files, let path = tab.filePath { return (path as NSString).lastPathComponent }
+        switch tab.selectionLog {
+        case .notCommitted: return String(localized: "Uncommitted Changes")
+        case .committed(let commit): return String(commit.hash.prefix(7)) + " · " + commit.title
+        case nil: break
+        }
         guard let branch else { return tab.mode.title }
         let branchName = branch.isDetached ? "\(String(localized: "Detached HEAD")) \(branch.point)" : branch.name
         return "\(branchName) · \(tab.mode.title)"
@@ -136,17 +152,24 @@ import Observation
     func select(_ tab: RepositoryTab) {
         guard let index = items.firstIndex(where: { $0.id == tab.id }) else { return }
         let previous = selected
+        if previous.mode != tab.mode { otherSelectionID = previous.id }
         selectedIndex = index
         if previous.isPreview, previous !== tab, tab.filePath != nil { close(previous) }
     }
 
     func switchToMode(_ mode: RepositoryBrowseMode) {
         guard selected.mode != mode else { return }
-        if let tab = items.first(where: { $0.mode == mode }) {
+        if let tab = items.first(where: { $0.id == otherSelectionID && $0.mode == mode })
+            ?? items.first(where: { $0.mode == mode }) {
             select(tab)
         } else {
             add(mode: mode)
         }
+    }
+
+    func navigateToGit(_ target: RepositoryTab.GitNavigation) {
+        switchToMode(.commits)
+        selected.navigation = target
     }
 
     func add(mode: RepositoryBrowseMode) {
@@ -154,6 +177,7 @@ import Observation
     }
 
     private func append(_ tab: RepositoryTab) {
+        if selected.mode != tab.mode { otherSelectionID = selected.id }
         items.append(tab)
         selectedIndex = items.count - 1
         closeOldestTabsOverLimit()
@@ -164,14 +188,18 @@ import Observation
         showFileTab(path, asPreview: true)
     }
 
+    func keepPreview(_ tab: RepositoryTab) {
+        guard tab.isPreview else { return }
+        select(tab)
+        tab.isPreview = false
+    }
+
     private func showFileTab(_ path: String, asPreview: Bool) {
         if let tab = items.first(where: { $0.filePath == path }) {
-            tab.mode = .files
             if !asPreview { tab.isPreview = false }
             select(tab)
         } else if let tab = items.first(where: \.isPreview)
             ?? (selected.isEmptySource ? selected : items.first(where: \.isEmptySource)) {
-            tab.mode = .files
             tab.filePath = path
             tab.isPreview = asPreview
             select(tab)
@@ -187,10 +215,10 @@ import Observation
             return
         }
 
+        switchToMode(.files)
         let target = selected.isPreview
-            ? items.first { $0.id == previewOriginID } ?? selected
+            ? items.first { $0.id == previewOriginID && $0.mode == .files } ?? selected
             : selected
-        target.mode = .files
         target.filePath = path
         target.isPreview = false
         select(target)
@@ -201,17 +229,23 @@ import Observation
     }
 
     func close(_ tab: RepositoryTab) {
-        guard canClose, let index = items.firstIndex(where: { $0.id == tab.id }) else { return }
-        if items.count == 1 {
-            tab.mode = .files
+        guard let index = items.firstIndex(where: { $0 === tab }) else { return }
+        let siblings = items.filter { $0.mode == tab.mode && $0 !== tab }
+        if selected === tab && siblings.isEmpty {
+            guard tab.mode == .files else { return }
             tab.filePath = nil
             tab.isPreview = false
             previewOriginID = nil
             return
         }
-        let selectedID = selected === tab && tab.isPreview ? previewOriginID : selected.id
+        var next = selected
+        if selected === tab, let previous = siblings.last {
+            let origin = tab.isPreview ? siblings.first { $0.id == previewOriginID } : nil
+            next = origin ?? items.dropFirst(index + 1).first { $0.mode == tab.mode } ?? previous
+        }
         items.remove(at: index)
-        selectedIndex = items.firstIndex(where: { $0.id == selectedID }) ?? min(index, items.count - 1)
+        selectedIndex = items.firstIndex { $0 === next }!
+        if otherSelectionID == tab.id { otherSelectionID = siblings.first?.id }
         releaseUnusedSourcePresentation()
     }
 
@@ -223,7 +257,7 @@ import Observation
     }
 
     private func releaseUnusedSourcePresentation() {
-        if fileTabPresentation != nil, !items.contains(where: \.usesSourcePresentation) { fileTabPresentation = nil }
+        if fileTabPresentation != nil, !items.contains(where: { $0.mode == .files }) { fileTabPresentation = nil }
     }
 
     @discardableResult func closeSelected() -> Bool {
@@ -233,21 +267,23 @@ import Observation
     }
 
     func move(by offset: Int) {
-        select(items[(selectedIndex + offset % items.count + items.count) % items.count])
+        let visible = visibleTabs
+        guard let index = visible.firstIndex(where: { $0 === selected }) else { return }
+        select(visible[(index + offset % visible.count + visible.count) % visible.count])
     }
 
-    func handleShortcut(_ event: NSEvent) -> Bool {
+    func handleShortcut(_ event: NSEvent, newTab: () -> Void) -> Bool {
         let commands: [MenuCommand] = [.newTab, .closeTab, .previousTab, .nextTab]
         switch commands.first(where: { $0.shortcut?.matches(event) == true }) {
         case .newTab:
-            if !event.isARepeat { add(mode: AppPreferences.initialRepositoryView()) }
+            if !event.isARepeat { newTab() }
             return true
         case .closeTab:
             return event.isARepeat || closeSelected()
-        case .previousTab where items.count > 1:
+        case .previousTab where visibleTabs.count > 1:
             move(by: -1)
             return true
-        case .nextTab where items.count > 1:
+        case .nextTab where visibleTabs.count > 1:
             move(by: 1)
             return true
         default:
@@ -256,17 +292,57 @@ import Observation
     }
 }
 
+/// A tab retains navigation and reading positions, never a chain of file contents.
+@MainActor @Observable final class FileBlameHistory {
+    struct Step: Identifiable {
+        let id = UUID()
+        let revision: GitBlameRevision
+        let source: GitBlameLine
+        let returnToBlame: Bool
+        let position: FileReadingPosition
+    }
+
+    private var steps: [Step] = []
+    var current: Step? { steps.last }
+    var isShown = false
+
+    func trace(_ line: GitBlameLine) {
+        guard let revision = line.previous, revision != current?.revision else { return }
+        steps.append(Step(revision: revision, source: line, returnToBlame: isShown, position: FileReadingPosition()))
+        isShown = true
+    }
+
+    func back() {
+        if let step = steps.popLast() { isShown = step.returnToBlame }
+    }
+
+    func returnToWorkingTree() {
+        if let first = steps.first { isShown = first.returnToBlame }
+        steps.removeAll()
+    }
+
+    func reset() {
+        steps.removeAll()
+        isShown = false
+    }
+}
+
 @MainActor @Observable final class RepositoryTab: Identifiable {
     let id = UUID()
-    private let beganInSourceView: Bool
-    var mode: RepositoryBrowseMode
-    var filePath: String?
+    let mode: RepositoryBrowseMode
+    var filePath: String? {
+        didSet { if oldValue != filePath { blame.reset() } }
+    }
+    let blame = FileBlameHistory()
     var isPreview: Bool
     var isEmptySource: Bool { mode == .files && filePath == nil }
-    var usesSourcePresentation: Bool { beganInSourceView || filePath != nil }
     var selectionLog: Log?
     var subSelectionLogID: String?
-    var pendingCommitHash: String? = nil
+    enum GitNavigation: Equatable {
+        case search, workingTree, head, commit(String)
+    }
+    var navigation: GitNavigation?
+    let readingPosition = FileReadingPosition()
     var isRefresh = false
     @ObservationIgnored private var loadedFileHistory: FileHistoryStore?
     @ObservationIgnored private var loadedSession: RepositorySession?
@@ -287,7 +363,6 @@ import Observation
     }
 
     init(mode: RepositoryBrowseMode, filePath: String? = nil, isPreview: Bool = false) {
-        beganInSourceView = mode == .files
         self.mode = mode
         self.filePath = filePath
         self.isPreview = isPreview

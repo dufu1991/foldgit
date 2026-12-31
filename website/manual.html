@@ -319,7 +319,7 @@ brew upgrade --cask dufu1991/tap/foldgit</code></pre>
               <li><b>复制路径</b>：在主仓库或工作树上右键，选择「复制路径」，即可复制对应目录的本地绝对路径。macOS 和 Windows 均支持。</li>
               <li>「<b>搜索仓库</b>」可按目录名、仓库名或显示名称过滤。旁边的「仓库排序」菜单可按名称、最近打开、最近修改或最近添加排序。</li>
               <li><b>分支显示</b>：在「设置 → 工作区 → 仓库边栏」打开「显示普通仓库分支」，可在未启用工作树的仓库名称下方显示当前分支，终端或编辑器切换分支后也会更新。</li>
-              <li><b>重新定位</b>：仓库文件夹不存在时，侧栏显示警告。右键「重新定位」，选择仓库的新位置即可恢复访问。</li>
+              <li><b>重新定位</b>：仓库文件夹不存在或不再是 Git 仓库时，侧栏显示警告，主区域显示内联引导，提供「重新定位仓库」「重试」和「从边栏移除」。</li>
               <li><b>移除与撤销</b>：右键「从边栏移除」或按删除键，只移除列表条目，磁盘文件保留；多选移除时先确认。移除仓库和解散分组后可用「编辑 → 撤销」恢复。</li>
             </ul>
           </div>
@@ -331,7 +331,7 @@ brew upgrade --cask dufu1991/tap/foldgit</code></pre>
               <li><b>Copy Path</b> — right-click a main repository or worktree and choose Copy Path to copy that folder’s absolute local path. Available on macOS and Windows.</li>
               <li><b>Search Repositories</b> filters by folder, repository or display name. Use the Sort Repositories menu next to it to order by name, recently opened, recently modified, or recently added.</li>
               <li><b>Branch names</b> — enable Show Branch for Repositories Without Worktrees under Settings → Workspace → Repository Sidebar. The subtitle follows branch switches made in Terminal or an editor too.</li>
-              <li><b>Locate</b> — a missing repository folder shows a warning. Right-click Locate and select its new location to restore access.</li>
+              <li><b>Locate</b> — when a repository folder is missing or is no longer a Git repository, the sidebar shows a warning and the main pane shows inline actions for Locate Repository, Try Again, and Remove from Sidebar.</li>
               <li><b>Remove and undo</b> — Remove from Sidebar or the Delete key removes the entry and keeps files on disk; batch removal asks for confirmation. Edit → Undo restores removed repositories or a dissolved group.</li>
             </ul>
           </div>
@@ -357,15 +357,15 @@ brew upgrade --cask dufu1991/tap/foldgit</code></pre>
         <section class="m-section frosted-card" id="review" data-reveal>
           <h2><span class="show-zh">目录树与差异</span><span class="show-en">Trees and diffs</span></h2>
           <div class="show-zh">
-            <p>选中仓库，点击提交列表顶部的「未提交的更改」，或按 <kbd>⌘</kbd><kbd>1</kbd>。右侧分别显示「未暂存的更改」和「已暂存的更改」。先确认涉及哪些文件，再展开需要审查的代码。</p>
+            <p>选中仓库，点击提交列表顶部的「未提交的更改」，或按 <kbd>⌘</kbd><kbd>1</kbd>。右侧分别显示「未暂存的更改」和「已暂存的更改」。先确认涉及哪些文件，再展开需要审查的代码。窗口处于前台时，工作区改动会在文件变化后自动刷新。</p>
           </div>
           <div class="show-en">
-            <p>Select a repository and click Uncommitted Changes at the top of the commit list, or press <kbd>⌘</kbd><kbd>1</kbd>. The detail pane separates Unstaged Changes from Staged Changes. Start with the affected files, then expand the code you want to review.</p>
+            <p>Select a repository and click Uncommitted Changes at the top of the commit list, or press <kbd>⌘</kbd><kbd>1</kbd>. The detail pane separates Unstaged Changes from Staged Changes. Start with the affected files, then expand the code you want to review. Uncommitted changes refresh automatically when files change while the window is active.</p>
           </div>
           <h3><span class="show-zh">目录展开与差异展开，各自控制</span><span class="show-en">Control folders and diffs independently</span></h3>
           <div class="show-zh">
             <ul>
-              <li><b>列表与目录树</b>：底部的「更改文件显示」可切换「列表」和「目录树」。默认使用目录树，目录展开，文件差异折叠。列表显示文件路径，目录树按文件夹组织改动。</li>
+              <li><b>列表与目录树</b>：在提交、对比或贮藏差异底部的「已更改文件的显示方式」中可切换「列表」和「目录树」，并与菜单栏「显示 → 已更改文件的显示方式」和「设置 → 历史与差异」共用同一设置。默认使用目录树，目录展开，文件差异折叠。列表直接显示文件路径，目录树按文件夹组织改动。</li>
               <li><b>查看一个目录或文件</b>：点击目录行展开或收起子项；点击文件名展开或收起该文件的差异。收起目录会保留其中各文件的差异展开状态。</li>
               <li><b>批量操作</b>：「展开目录／折叠目录」控制文件夹结构；「展开差异／折叠差异」控制代码内容，两组操作互不联动。「展开差异」不会自动打开已折叠的目录。</li>
               <li><b>快捷键与菜单</b>：<kbd>⌥</kbd><kbd>→</kbd> 展开差异，<kbd>⌥</kbd><kbd>←</kbd> 折叠差异。菜单栏「显示」中也提供这些操作；目录展开选项在目录树模式下出现。</li>
@@ -374,7 +374,7 @@ brew upgrade --cask dufu1991/tap/foldgit</code></pre>
           </div>
           <div class="show-en">
             <ul>
-              <li><b>List and Directory Tree</b> — use Changed File Display at the bottom to switch between them. Directory Tree is the default, with folders expanded and file diffs collapsed. List shows file paths; Directory Tree groups changes by folder.</li>
+              <li><b>List and Directory Tree</b> — use Changed File Display at the bottom of commit, comparison, or stash diffs to switch between them. The same choice is shared with View → Changed File Display and Settings → History and Diffs. Directory Tree is the default, with folders expanded and file diffs collapsed. List shows file paths directly; Directory Tree groups changes by folder.</li>
               <li><b>Inspect a folder or file</b> — click a folder row to show or hide its children, or a filename to expand or collapse its diff. Collapsing a folder preserves the expansion state of its file diffs.</li>
               <li><b>Bulk controls</b> — Expand Directories and Collapse Directories control the folder structure; Expand Diffs and Collapse Diffs control code content independently. Expand Diffs does not open collapsed folders.</li>
               <li><b>Shortcuts and menus</b> — <kbd>⌥</kbd><kbd>→</kbd> expands diffs and <kbd>⌥</kbd><kbd>←</kbd> collapses them. The View menu offers the same actions; directory controls appear in Directory Tree mode.</li>
@@ -392,26 +392,30 @@ brew upgrade --cask dufu1991/tap/foldgit</code></pre>
             <p>On macOS, unified and side-by-side diffs use the full file before and after a change for syntax highlighting. Multiline comments and strings retain their highlighting even if they start outside the visible hunk. The colors follow the light or dark appearance.</p>
             <p class="tip">For a narrow window or long code lines, choose Unified or enable Wrap Long Lines under Settings → Appearance → Code Display.</p>
           </div>
-          <h3><span class="show-zh">筛选差异与审阅进度</span><span class="show-en">Filter diffs and track review progress</span></h3>
-          <p class="show-zh">在提交详情底部点击「筛选差异内容」，按文件名或文本缩小范围。可开启「忽略空白字符更改」，集中查看实际代码改动。点击文件行右侧的圆圈标记为已阅，底部显示当前提交的已阅文件数。</p>
-          <p class="show-en">Use Filter Diff Content at the bottom of a commit to filter by file name or text. Turn on Ignore Whitespace Changes to focus on code edits. Click the circle beside a file to mark it as viewed. The bottom bar shows how many files in the commit you have reviewed.</p>
+          <h3><span class="show-zh">筛选差异与快捷跳转</span><span class="show-en">Filter diffs and jump by keyboard</span></h3>
+          <p class="show-zh">在提交详情底部点击「筛选差异内容」，按文件名或文本缩小范围。可开启「忽略空白字符更改」，集中查看实际代码改动。</p>
+          <p class="show-en">Use Filter Diff Content at the bottom of a commit to filter by file name or text. Turn on Ignore Whitespace Changes to focus on code edits.</p>
+          <p class="show-zh">用 <kbd>⌥</kbd><kbd>⌘</kbd><kbd>↓</kbd> / <kbd>↑</kbd> 在更改块间跳转，用 <kbd>⌃</kbd><kbd>⌘</kbd><kbd>↓</kbd> / <kbd>↑</kbd> 在文件间跳转；跳到折叠目录中的文件时会自动展开所在目录。</p>
+          <p class="show-en">Use <kbd>⌥</kbd><kbd>⌘</kbd><kbd>↓</kbd> / <kbd>↑</kbd> to step between hunks, and <kbd>⌃</kbd><kbd>⌘</kbd><kbd>↓</kbd> / <kbd>↑</kbd> between files. Jumping to a file inside a collapsed folder reveals it automatically.</p>
+          <p class="show-zh">只读模式下的顶部提示栏支持点击「不再提示」隐藏；如需恢复显示，可在「通用 → 恢复默认设置」中重置。</p>
+          <p class="show-en">In read-only mode, click Don’t Show Again to hide the top banner. Use Settings → General → Restore Defaults to bring it back.</p>
           <p class="show-zh">SVG 差异可切换「源码」和「预览」。在预览中可放大图像，或更换背景以检查透明区域。</p>
           <p class="show-en">Switch between Source Code and Preview when reviewing an SVG diff. Zoom in or change the preview background to inspect transparent areas.</p>
           <figure class="manual-shot show-zh">
-            <a class="manual-shot-light screenshot-wallpaper" href="assets/screenshots/main-zh-light@2x.webp?v=20261214-1" target="_blank" rel="noopener noreferrer">
-              <img src="assets/screenshots/main-zh-light.webp?v=20261214-1" srcset="assets/screenshots/main-zh-light.webp?v=20261214-1 1x, assets/screenshots/main-zh-light@2x.webp?v=20261214-1 2x" width="1920" height="988" alt="FoldGit 的只读工作区，展示文件树和展开的并排差异" loading="lazy" decoding="async">
+            <a class="manual-shot-light screenshot-wallpaper" href="assets/screenshots/main-zh-light@2x.webp?v=20270101-1" target="_blank" rel="noopener noreferrer">
+              <img src="assets/screenshots/main-zh-light.webp?v=20270101-1" srcset="assets/screenshots/main-zh-light.webp?v=20270101-1 1x, assets/screenshots/main-zh-light@2x.webp?v=20270101-1 2x" width="1920" height="988" alt="FoldGit 的只读工作区，展示文件树和展开的并排差异" loading="lazy" decoding="async">
             </a>
-            <a class="manual-shot-dark screenshot-wallpaper" href="assets/screenshots/main-zh-dark@2x.webp?v=20261214-1" target="_blank" rel="noopener noreferrer">
-              <img src="assets/screenshots/main-zh-dark.webp?v=20261214-1" srcset="assets/screenshots/main-zh-dark.webp?v=20261214-1 1x, assets/screenshots/main-zh-dark@2x.webp?v=20261214-1 2x" width="1920" height="988" alt="FoldGit 的只读工作区，展示文件树和展开的并排差异" loading="lazy" decoding="async">
+            <a class="manual-shot-dark screenshot-wallpaper" href="assets/screenshots/main-zh-dark@2x.webp?v=20270101-1" target="_blank" rel="noopener noreferrer">
+              <img src="assets/screenshots/main-zh-dark.webp?v=20270101-1" srcset="assets/screenshots/main-zh-dark.webp?v=20270101-1 1x, assets/screenshots/main-zh-dark@2x.webp?v=20270101-1 2x" width="1920" height="988" alt="FoldGit 的只读工作区，展示文件树和展开的并排差异" loading="lazy" decoding="async">
             </a>
             <figcaption>在全新安装的默认设置下，可查看演示仓库的未提交改动和并排差异。点击图片查看大图。</figcaption>
           </figure>
           <figure class="manual-shot show-en">
-            <a class="manual-shot-light screenshot-wallpaper" href="assets/screenshots/main-en-light@2x.webp?v=20261214-1" target="_blank" rel="noopener noreferrer">
-              <img src="assets/screenshots/main-en-light.webp?v=20261214-1" srcset="assets/screenshots/main-en-light.webp?v=20261214-1 1x, assets/screenshots/main-en-light@2x.webp?v=20261214-1 2x" width="1920" height="988" alt="FoldGit’s read-only working tree with a file tree and an expanded side-by-side diff" loading="lazy" decoding="async">
+            <a class="manual-shot-light screenshot-wallpaper" href="assets/screenshots/main-en-light@2x.webp?v=20270101-1" target="_blank" rel="noopener noreferrer">
+              <img src="assets/screenshots/main-en-light.webp?v=20270101-1" srcset="assets/screenshots/main-en-light.webp?v=20270101-1 1x, assets/screenshots/main-en-light@2x.webp?v=20270101-1 2x" width="1920" height="988" alt="FoldGit’s read-only working tree with a file tree and an expanded side-by-side diff" loading="lazy" decoding="async">
             </a>
-            <a class="manual-shot-dark screenshot-wallpaper" href="assets/screenshots/main-en-dark@2x.webp?v=20261214-1" target="_blank" rel="noopener noreferrer">
-              <img src="assets/screenshots/main-en-dark.webp?v=20261214-1" srcset="assets/screenshots/main-en-dark.webp?v=20261214-1 1x, assets/screenshots/main-en-dark@2x.webp?v=20261214-1 2x" width="1920" height="988" alt="FoldGit’s read-only working tree with a file tree and an expanded side-by-side diff" loading="lazy" decoding="async">
+            <a class="manual-shot-dark screenshot-wallpaper" href="assets/screenshots/main-en-dark@2x.webp?v=20270101-1" target="_blank" rel="noopener noreferrer">
+              <img src="assets/screenshots/main-en-dark.webp?v=20270101-1" srcset="assets/screenshots/main-en-dark.webp?v=20270101-1 1x, assets/screenshots/main-en-dark@2x.webp?v=20270101-1 2x" width="1920" height="988" alt="FoldGit’s read-only working tree with a file tree and an expanded side-by-side diff" loading="lazy" decoding="async">
             </a>
             <figcaption>Uncommitted changes and a side-by-side diff in a demo repository, using the settings of a new installation. Click the image to view it at full size.</figcaption>
           </figure>
@@ -481,7 +485,7 @@ brew upgrade --cask dufu1991/tap/foldgit</code></pre>
           <div class="show-zh">
             <ul>
               <li>点击任意提交，右侧显示该次提交的更改。历史提交也支持「列表／目录树」、目录与差异独立展开，包括合并提交的更改文件；文件显示方式与工作区共用。</li>
-              <li><kbd>⌘</kbd><kbd>F</kbd> 搜索提交，可按作者、邮箱或提交信息查找。</li>
+              <li><kbd>⌘</kbd><kbd>F</kbd> 搜索提交，可按提交哈希、作者、邮箱或提交信息查找。</li>
               <li>搜索框旁的菜单可以在「当前分支」和「全部提交」之间切换，菜单栏「显示 → 历史范围」同样可以切换。</li>
               <li>提交列表底部的分支图标用来显示或隐藏提交图，也可以用「显示 → 提交关系图」。</li>
               <li><kbd>⌘</kbd><kbd>0</kbd> 定位到 HEAD：清空搜索并滚动到当前检出的提交，必要时自动加载更早的历史。</li>
@@ -503,7 +507,7 @@ brew upgrade --cask dufu1991/tap/foldgit</code></pre>
           <div class="show-en">
             <ul>
               <li>Click any commit to see what it changed. Historical commits also support List and Directory Tree with independent folder and diff expansion, including the changed files of merge commits. The file display choice is shared with the working changes view.</li>
-              <li><kbd>⌘</kbd><kbd>F</kbd> searches commits by author, email or message.</li>
+              <li><kbd>⌘</kbd><kbd>F</kbd> searches commits by commit hash, author, email or message.</li>
               <li>The menu beside the search field switches between Current Branch and All Commits, as does View → History Scope.</li>
               <li>The branch icon at the bottom of the list shows or hides the commit graph, as does View → Commit Graph.</li>
               <li><kbd>⌘</kbd><kbd>0</kbd> jumps to HEAD: it clears the search and scrolls to the checked-out commit, loading older history if needed.</li>
@@ -551,11 +555,11 @@ brew upgrade --cask dufu1991/tap/foldgit</code></pre>
         <section class="m-section frosted-card" id="browse" data-reveal>
           <h2><span class="show-zh">源码视角与完整文件</span><span class="show-en">Source View and full files</span></h2>
           <div class="show-zh">
-            <p>在工具栏的分支名称旁切换视角。「Git 视角」显示提交历史、未提交的更改和差异。「源码视角」显示文件树、完整源码和文档预览，工具栏右侧提供「快速打开文件」和「在仓库中搜索」。</p>
+            <p>通过工具栏中的「Git 视角」和「源码视角」图标按钮切换视角。「Git 视角」显示提交历史、未提交的更改和差异。「源码视角」显示文件树、完整源码和文档预览，工具栏右侧提供「快速打开文件」和「在仓库中搜索」。</p>
             <p>按 <kbd>⌃</kbd><kbd>⌘</kbd><kbd>1</kbd> 切到 Git 视角，按 <kbd>⌃</kbd><kbd>⌘</kbd><kbd>2</kbd> 切到源码视角。也可以从「显示」菜单切换。首次打开仓库时默认进入 Git 视角，可在「设置 → 工作区 → 视角与标签页 → 默认仓库视角」中更改。</p>
           </div>
           <div class="show-en">
-            <p>Switch views beside the branch name in the toolbar. Git View shows commit history, uncommitted changes and diffs. Source View shows the file tree, full files and document previews, with Quick Open File and Search in Repository on the right of the toolbar.</p>
+            <p>Switch views with the Git View and Source View icon buttons in the toolbar. Git View shows commit history, uncommitted changes and diffs. Source View shows the file tree, full files and document previews, with Quick Open File and Search in Repository on the right of the toolbar.</p>
             <p>Use the View menu or press <kbd>⌃</kbd><kbd>⌘</kbd><kbd>1</kbd> for Git View and <kbd>⌃</kbd><kbd>⌘</kbd><kbd>2</kbd> for Source View. Repositories open in Git View by default. To change this, go to Settings → Workspace → Views and Tabs → Default Repository View.</p>
           </div>
           <h3 id="tabs"><span class="show-zh">在提交和文件之间切换</span><span class="show-en">Switch between commits and files</span></h3>
@@ -582,7 +586,8 @@ brew upgrade --cask dufu1991/tap/foldgit</code></pre>
               <li>打开文件标签右侧的「更多」菜单，可在文件内查找、复制路径、查看文件大小或用默认应用打开。右键点击文件标签也能打开菜单。</li>
               <li>选中代码，右键选择「复制路径与行号引用」，即可分享具体位置。</li>
               <li>PNG、WebP 等受支持图片直接显示预览，可缩放、适应窗口或按原始比例查看，同时显示像素尺寸、格式和文件体积。</li>
-              <li>较大的文本文件会先提示「大文本文件」，点击「加载纯文本」后显示全文，此时关闭语法高亮和自动换行以保持流畅。超限或不支持预览的文件请用外部应用打开。</li>
+              <li>较大的文本文件会先提示「大文本文件」，点击「加载纯文本」后显示全文，此时关闭语法高亮和自动换行以保持流畅。超过 10 MiB、10 万行或包含超长行的文件支持点击「预览开头」，也可以用默认应用打开或在访达中显示。</li>
+              <li>二进制文件支持分页「十六进制视图」（支持 <kbd>⌘</kbd><kbd>F</kbd> 页内查找）和「按文本打开」。非 UTF-8 文本可选择 GB18030 (GBK)、UTF-16 LE/BE、Shift-JIS、EUC-KR、Windows-1252 或 ISO-8859-1 编码重新打开，也可调用系统「快速查看」。仓库内的符号链接会显示目标路径，并可直接「打开目标文件」。</li>
             </ul>
             <h3>追溯一行代码</h3>
             <p>在源码中右键点击某一行，选择「查看此行修改」，查看作者、提交说明和这次修改的差异。点击「上一次修改」向前追溯，再用「下一次修改」返回刚才看过的版本。</p>
@@ -617,7 +622,8 @@ brew upgrade --cask dufu1991/tap/foldgit</code></pre>
               <li>Use the More menu beside the file tabs to find text, copy the path, check file size or open the file in its default app. You can also right-click the tab.</li>
               <li>Select text and choose Copy Path &amp; Line Reference from the context menu to share its location.</li>
               <li>Supported images such as PNG and WebP open directly in a preview with zoom, fit and original-size controls, plus pixel dimensions, format and file size.</li>
-              <li>Larger text files first show Large Text File. Click Load Plain Text to see the whole file; syntax highlighting and line wrapping are turned off to keep it responsive. Use an external app for files beyond preview limits or unsupported formats.</li>
+              <li>Larger text files first show Large Text File. Click Load Plain Text to see the whole file; syntax highlighting and line wrapping are turned off to keep it responsive. Files over 10 MiB, 100,000 lines, or with very long lines offer Preview Beginning alongside Open in Default App and Show in Finder.</li>
+              <li>Binary files can be inspected in the paginated Hex View (with <kbd>⌘</kbd><kbd>F</kbd> find) or Open as Text. Non-UTF-8 files can be reopened using GB18030 (GBK), UTF-16 LE/BE, Shift-JIS, EUC-KR, Windows-1252, or ISO-8859-1, or previewed with Quick Look. Symbolic links display their target path and offer Open Target File when the target is inside the repository.</li>
             </ul>
             <h3>Trace a line of code</h3>
             <p>Right-click a line in the source and choose Show Changes to This Line to see the author, commit message and diff. Choose Earlier Change to look further back, then Later Change to revisit a change you just inspected.</p>
@@ -644,13 +650,13 @@ brew upgrade --cask dufu1991/tap/foldgit</code></pre>
           <div class="show-zh">
             <p>都在窗口顶部的工具栏里，也可以从菜单栏的「仓库」和「分支」中找到：</p>
             <ul>
-              <li><b>分支</b>（<kbd>⌘</kbd><kbd>B</kbd>）：切换、合并到当前分支、重命名或删除分支。</li>
+              <li><b>分支</b>（<kbd>⌘</kbd><kbd>B</kbd>）：单击选中分支，双击、按回车或右键选择「检出」切换分支；也可合并到当前分支、重命名或删除分支。</li>
               <li><b>远程分支</b>：检出时可选择「创建本地跟踪分支」或「以分离状态检出」；前者使用去掉远程名称后的本地分支名，同名本地分支已存在时会切换到它。</li>
-              <li><b>删除分支与标签</b>：删除前需确认，未完全合并的本地分支会另行询问是否强制删除。删除远程跟踪分支只移除本地记录；删除标签也只影响本地。标签单击选中，双击或回车检出。</li>
+              <li><b>删除分支与标签</b>：删除前需确认，未完全合并的本地分支会另行询问是否强制删除。删除远程跟踪分支只移除本地记录；删除标签也只影响本地。标签单击选中，双击或回车检出，检出前会提示 HEAD 将处于分离状态。</li>
               <li><b>合并分支</b>：在菜单栏「分支 → 合并分支」中选一个本地或远程分支，合并到当前分支。</li>
-              <li><b>新建分支</b>（<kbd>⇧</kbd><kbd>⌘</kbd><kbd>B</kbd>）、<b>标签</b>：创建分支，浏览和管理标签；<kbd>⇧</kbd><kbd>⌘</kbd><kbd>T</kbd> 新建标签。</li>
+              <li><b>新建分支</b>（<kbd>⇧</kbd><kbd>⌘</kbd><kbd>B</kbd>）、<b>标签</b>：创建分支，浏览和管理标签；<kbd>⇧</kbd><kbd>⌘</kbd><kbd>T</kbd> 新建标签（默认仅「创建」不自动推送，可按需选择「创建并推送」）。</li>
               <li><b>比较</b>：选两个版本，查看它们之间的全部差异。</li>
-              <li><b>获取、拉取与推送</b>：<kbd>⇧</kbd><kbd>⌘</kbd><kbd>F</kbd> 获取，<kbd>⇧</kbd><kbd>⌘</kbd><kbd>L</kbd> 拉取，<kbd>⇧</kbd><kbd>⌘</kbd><kbd>P</kbd> 推送。获取只下载更新，不会合并。<kbd>⌘</kbd><kbd>R</kbd> 刷新仓库状态。</li>
+              <li><b>获取、拉取与推送</b>：<kbd>⇧</kbd><kbd>⌘</kbd><kbd>F</kbd> 获取，<kbd>⇧</kbd><kbd>⌘</kbd><kbd>L</kbd> 拉取，<kbd>⇧</kbd><kbd>⌘</kbd><kbd>P</kbd> 推送。当前分支尚未设置上游时，推送前会询问是否建立上游关联。获取只下载更新，不会合并。<kbd>⌘</kbd><kbd>R</kbd> 刷新仓库状态。</li>
               <li><b>用其他应用打开</b>：选择终端、编辑器或访达来打开当前仓库。菜单底部的「管理外部应用」可直达相关设置。<kbd>⌃</kbd><kbd>⌘</kbd><kbd>T</kbd> 在终端中打开，<kbd>⌃</kbd><kbd>⌘</kbd><kbd>O</kbd> 在访达中显示。</li>
             </ul>
             <p class="tip">拉取和推送前，仓库需要已配置远程，且当前检出的是分支。处于分离头指针状态时，先切换到分支；当前分支尚未设置上游时，先推送以建立上游关联，再拉取。操作失败时，可按<a href="#troubleshooting">排查步骤</a>查看原因和日志。</p>
@@ -658,13 +664,13 @@ brew upgrade --cask dufu1991/tap/foldgit</code></pre>
           <div class="show-en">
             <p>Everything lives in the toolbar, and in the Repository and Branch menus of the menu bar:</p>
             <ul>
-              <li><b>Branch</b> (<kbd>⌘</kbd><kbd>B</kbd>) — switch, merge into the current branch, rename or delete.</li>
+              <li><b>Branch</b> (<kbd>⌘</kbd><kbd>B</kbd>) — click to select a branch, and double-click, press Return, or choose Checkout from the context menu to switch. You can also merge into the current branch, rename, or delete.</li>
               <li><b>Remote branches</b> — choose Create Local Tracking Branch or Check Out Detached. Tracking checkout drops the remote prefix from the local name and switches to that local branch if it already exists.</li>
-              <li><b>Delete branches and tags</b> — deletion asks for confirmation, with a separate force-delete confirmation for unmerged local branches. Deleting a remote-tracking branch removes only its local record; tag deletion is local too. Click a tag to select it, then double-click or press Return to check it out.</li>
+              <li><b>Delete branches and tags</b> — deletion asks for confirmation, with a separate force-delete confirmation for unmerged local branches. Deleting a remote-tracking branch removes only its local record; tag deletion is local too. Click a tag to select it, then double-click or press Return to check it out; a confirmation warns that HEAD will be detached.</li>
               <li><b>Merge Branch</b> — choose Branch → Merge Branch, pick a local or remote branch, and merge it into the current one.</li>
-              <li><b>New Branch</b> (<kbd>⇧</kbd><kbd>⌘</kbd><kbd>B</kbd>) and <b>Tags</b> — create branches, browse and manage tags; <kbd>⇧</kbd><kbd>⌘</kbd><kbd>T</kbd> creates a tag.</li>
+              <li><b>New Branch</b> (<kbd>⇧</kbd><kbd>⌘</kbd><kbd>B</kbd>) and <b>Tags</b> — create branches, browse and manage tags; <kbd>⇧</kbd><kbd>⌘</kbd><kbd>T</kbd> creates a tag (defaults to Create; choose Create &amp; Push when you also want to push it).</li>
               <li><b>Compare</b> — pick two revisions and see everything between them.</li>
-              <li><b>Fetch / Pull / Push</b> (<kbd>⇧</kbd><kbd>⌘</kbd><kbd>F</kbd> / <kbd>L</kbd> / <kbd>P</kbd>) — sync with the remote. Fetch only downloads; it never merges. <kbd>⌘</kbd><kbd>R</kbd> refreshes the repository.</li>
+              <li><b>Fetch / Pull / Push</b> (<kbd>⇧</kbd><kbd>⌘</kbd><kbd>F</kbd> / <kbd>L</kbd> / <kbd>P</kbd>) — sync with the remote. If a branch has no upstream yet, pushing asks to confirm setting the upstream. Fetch only downloads; it never merges. <kbd>⌘</kbd><kbd>R</kbd> refreshes the repository.</li>
               <li><b>Open in</b> — choose Terminal, your editor or Finder to open the repository. Choose Manage External Applications at the bottom of the menu to open the relevant settings. <kbd>⌃</kbd><kbd>⌘</kbd><kbd>T</kbd> opens Terminal, <kbd>⌃</kbd><kbd>⌘</kbd><kbd>O</kbd> shows it in Finder.</li>
             </ul>
             <p class="tip">Pull and Push require a configured remote and a checked-out branch. Switch to a branch if HEAD is detached. If the branch has no upstream, push it first to set the upstream before pulling. If an operation fails, follow the <a href="#troubleshooting">troubleshooting steps</a> to inspect the reason and logs.</p>
@@ -797,7 +803,7 @@ brew upgrade --cask dufu1991/tap/foldgit</code></pre>
           <h2><span class="show-zh">操作失败与排查</span><span class="show-en">Troubleshoot failures</span></h2>
           <div class="show-zh">
             <ol>
-              <li><b>确认失败操作</b>：错误提示会标明正在执行的操作，例如「暂存更改」「提交」或「拉取」，并在「失败原因」中显示具体信息。部分工作树或合并操作会直接在弹窗内显示操作名称和原因。</li>
+              <li><b>确认失败操作</b>：错误提示会标明正在执行的操作，例如「暂存更改」「提交」或「拉取」，并在「失败原因」中显示具体信息。错误弹窗支持调整大小和一键「复制」失败原因。后台刷新失败时会改为内联提示条，避免打断当前操作。部分工作树或合并操作会直接在弹窗内显示操作名称和原因。</li>
               <li><b>定位 Git 命令</b>：错误弹窗提供「查看日志」时，点击即可打开日志并展开对应命令，原有搜索和筛选会重置，确保该记录可见。该入口仅在错误关联到当前仓库的 Git 命令时出现；其他情况可手动打开<a href="#command-log">日志</a>查找。</li>
               <li><b>处理后重新操作</b>：根据失败原因检查远程配置、分支状态或文件，处理后再执行原操作。需要反馈时，复制失败原因及对应命令的日志。</li>
             </ol>
@@ -807,7 +813,7 @@ brew upgrade --cask dufu1991/tap/foldgit</code></pre>
           </div>
           <div class="show-en">
             <ol>
-              <li><b>Identify the operation</b> — the error names the operation, such as Stage Changes, Commit or Pull, and shows the details under Failure Reason. Some worktree and merge operations display the operation name and reason directly inside their sheet.</li>
+              <li><b>Identify the operation</b> — the error names the operation, such as Stage Changes, Commit or Pull, and shows the details under Failure Reason. Error sheets can be resized and include a Copy button for the failure reason. Background refresh failures appear in an inline banner instead of interrupting your work. Some worktree and merge operations display the operation name and reason directly inside their sheet.</li>
               <li><b>Locate the Git command</b> — when an error sheet offers View Log, click it to open the log and expand the matching command. Previous search and filters reset to make the record visible. This shortcut appears only for a Git command associated with the current repository. Otherwise, open the <a href="#command-log">log</a> manually to investigate.</li>
               <li><b>Resolve and retry</b> — use the reason to check the remote configuration, branch state or files, then repeat the original operation. For a bug report, copy the failure reason and the relevant command log.</li>
             </ol>
@@ -826,7 +832,7 @@ brew upgrade --cask dufu1991/tap/foldgit</code></pre>
               <li>在<b>工作区</b>中设置默认仓库视角、源码文件打开方式和每个仓库的标签页上限，也可选择在仓库边栏显示普通仓库分支。</li>
               <li>内置更新器默认定期<b>检查更新</b>，发现新版本时才提示。也可从「FoldGit → 检查更新」或「设置 → 关于」手动检查。选择「安装更新」，下载后点击「安装并重启应用」。应用会验证更新来源，并由内置更新器完成替换。跨版本升级时，更新弹窗会依次显示中间版本和目标版本的更新说明。中文界面显示中文说明，其余语言暂时显示英文。旧版若只提供发布页下载入口，需要先手动安装一次支持内置更新的版本。通过 Homebrew 安装的用户也可继续使用上方的升级命令。</li>
               <li>在<b>外观</b>中选择配色方案和工具栏显示方式，也可调整代码字号和长行自动换行，并实时预览效果。</li>
-              <li>在<b>历史与差异</b>中调整提交关系图、提交时间、差异布局及文件默认展开方式。</li>
+              <li>在<b>历史与差异</b>中调整提交关系图、提交时间、差异布局、文件默认展开方式及已更改文件的显示方式（列表／目录树）。</li>
               <li>在<b>提交操作</b>中切换「不在本软件执行提交相关操作」，并管理快捷输入。勾选的条目显示在提交信息编辑框下方，删除或移动条目后可撤销。有关开关的默认值和影响，见<a href="#commit-operations">提交操作设置</a>。</li>
               <li>在<b>仓库</b>中启用工作树集成、选择是否在边栏显示工作树状态，并设置全局和单仓库的自动获取间隔。也可查看上次成功获取的时间，点击错误提示查看详情。参见<a href="#troubleshooting">操作失败与排查</a>。</li>
               <li>在<b>外部应用</b>中勾选常用编辑器或终端，将其固定到「用其他应用打开」菜单的置顶区。也可添加、移除自定义应用或刷新列表。</li>
@@ -841,7 +847,7 @@ brew upgrade --cask dufu1991/tap/foldgit</code></pre>
               <li><b>Workspace</b> holds the default repository view, how source files open, the tab limit for each repository, and whether ordinary repository branches appear in the sidebar.</li>
               <li>The built-in updater checks periodically by default and only notifies you when a newer version is available. Choose <b>Check for Updates</b> from the FoldGit menu or Settings → About to check manually. Select Install Update, then Install and Relaunch after downloading. The app authenticates the update and its built-in updater replaces it. If you skip versions, the update dialog shows the release notes from the next version through the one you’re installing. Chinese interfaces show the notes in Chinese, and all other interfaces show them in English for now. Older builds that only open a release page need one manual installation of a version with built-in updates. Homebrew users can still use the upgrade command above.</li>
               <li><b>Appearance</b> covers the color scheme and toolbar display. Code Display contains the code font size, line wrapping, and a live preview.</li>
-              <li><b>History and Diffs</b> contains the commit graph, commit time, diff layout, and default file expansion.</li>
+              <li><b>History and Diffs</b> contains the commit graph, commit time, diff layout, default file expansion, and Changed File Display (List or Directory Tree).</li>
               <li><b>Commit Operations</b> contains Disable Commit Operations in FoldGit and commit message snippets. Checked snippets appear below the commit message editor. Deletion and movement can be undone. See <a href="#commit-operations">commit operation settings</a> for the toggle’s default and effects.</li>
               <li><b>Repositories</b> covers worktree integration, sidebar worktree status, and default and per-repository auto-fetch intervals. The Automatic Fetch section shows the last successful fetch and any errors. See <a href="#troubleshooting">Troubleshoot failures</a>.</li>
               <li><b>External Applications</b> lets you pin editors or terminals to the Open in menu. You can also add or remove custom applications and refresh the list.</li>
@@ -888,6 +894,10 @@ brew upgrade --cask dufu1991/tap/foldgit</code></pre>
             <div><dt><kbd>⌃</kbd><kbd>⌘</kbd><kbd>S</kbd></dt><dd><span class="show-zh">显示或隐藏边栏</span><span class="show-en">Show or hide the sidebar</span></dd></div>
             <div><dt><kbd>⌥</kbd><kbd>→</kbd></dt><dd><span class="show-zh">展开差异</span><span class="show-en">Expand diffs</span></dd></div>
             <div><dt><kbd>⌥</kbd><kbd>←</kbd></dt><dd><span class="show-zh">折叠差异</span><span class="show-en">Collapse diffs</span></dd></div>
+            <div><dt><kbd>⌥</kbd><kbd>⌘</kbd><kbd>↓</kbd></dt><dd><span class="show-zh">下一个更改</span><span class="show-en">Next change</span></dd></div>
+            <div><dt><kbd>⌥</kbd><kbd>⌘</kbd><kbd>↑</kbd></dt><dd><span class="show-zh">上一个更改</span><span class="show-en">Previous change</span></dd></div>
+            <div><dt><kbd>⌃</kbd><kbd>⌘</kbd><kbd>↓</kbd></dt><dd><span class="show-zh">下一个文件</span><span class="show-en">Next file</span></dd></div>
+            <div><dt><kbd>⌃</kbd><kbd>⌘</kbd><kbd>↑</kbd></dt><dd><span class="show-zh">上一个文件</span><span class="show-en">Previous file</span></dd></div>
             <div><dt><kbd>⌘</kbd><kbd>,</kbd></dt><dd><span class="show-zh">打开设置</span><span class="show-en">Open Settings</span></dd></div>
           </dl>
         </section>
@@ -908,7 +918,7 @@ brew upgrade --cask dufu1991/tap/foldgit</code></pre>
     <p><span class="show-zh">FoldGit 由 dufu 独立维护，采用 MIT 许可证开源。</span><span class="show-en">FoldGit is independently maintained by dufu and released under the MIT License.</span></p>
   </footer>
 
-  <script src="main.js?v=43"></script>
+  <script src="main.js?v=46"></script>
   <script type="module" src="site-glass.js?v=12"></script>
 </body>
 </html>

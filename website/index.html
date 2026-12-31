@@ -174,7 +174,7 @@
       </div>
 
       <noscript>
-        <img class="stage-fallback" src="assets/screenshots/commit-zh-light-960.webp?v=20261214-1" alt="FoldGit 的 Git 视角">
+        <img class="stage-fallback" src="assets/screenshots/commit-zh-light-960.webp?v=20270101-1" alt="FoldGit 的 Git 视角">
       </noscript>
       <dialog class="hero-dialog" id="brew-dialog" aria-labelledby="brew-title">
         <form method="dialog"><button class="pill-btn" data-i18n="dialog.close">关闭</button></form>
@@ -307,7 +307,7 @@
               <svg class="lucide-icon" viewBox="0 0 24 24" aria-hidden="true"><use href="assets/vendor/lucide.svg?v=5#scan-eye"></use></svg>
               <span data-i18n="why.1.title">先看改动范围</span>
             </h3>
-            <p data-i18n="why.1.body">从提交图中选中一条记录，或打开未提交的更改。按目录展开文件，并排对照修改前后的代码。行内高亮会标出改动的字符。</p>
+            <p data-i18n="why.1.body">从提交图中选中一条记录，或打开未提交的更改。工作区改动会在文件变化时自动刷新。按目录展开文件，并排对照修改前后的代码，行内高亮会标出改动的字符。</p>
           </article>
           <article class="card frosted-card" data-glass-card data-reveal="fold" style="--d:1">
             <h3 class="icon-heading">
@@ -319,9 +319,9 @@
           <article class="card frosted-card" data-glass-card data-reveal="fold" style="--d:2">
             <h3 class="icon-heading">
               <svg class="lucide-icon" viewBox="0 0 24 24" aria-hidden="true"><use href="assets/vendor/lucide.svg?v=5#lightbulb"></use></svg>
-              <span data-i18n="why.3.title">跟踪审阅进度</span>
+              <span data-i18n="why.3.title">快速定位改动</span>
             </h3>
-            <p data-i18n="why.3.body">提交涉及几十个文件时，按文件名或内容筛选，忽略空白改动。看完一个就标记已阅，底栏会显示当前提交的审阅进度。</p>
+            <p data-i18n="why.3.body">提交涉及几十个文件时，可在目录树和平铺列表间切换，按文件名或内容筛选并忽略空白，再用快捷键在文件和更改块间跳转。</p>
           </article>
         </div>
       </div>
@@ -443,7 +443,7 @@
         <article class="tile frosted-card" data-reveal="fold" style="--d:1">
           <div class="tile-icon"><svg class="lucide-icon" viewBox="0 0 24 24" aria-hidden="true"><use href="assets/vendor/lucide.svg?v=5#eye"></use></svg></div>
           <h3 data-i18n="d.reviewOnly.title">只看代码，也可以</h3>
-          <p data-i18n="d.reviewOnly.body">全新安装默认关闭提交操作。你仍可浏览已暂存和未暂存的改动、筛选差异、忽略空白或按文件标记已阅。此时拉取仅允许快进。</p>
+          <p data-i18n="d.reviewOnly.body">全新安装默认关闭提交操作。你仍可浏览已暂存和未暂存的改动、筛选差异和忽略空白。此时拉取仅允许快进。</p>
           <a class="tile-link" href="manual.html#commit-operations"><span data-i18n="d.reviewOnly.guide">查看提交操作设置</span><svg class="lucide-icon" viewBox="0 0 24 24" aria-hidden="true"><use href="assets/vendor/lucide.svg?v=5#arrow-right"></use></svg></a>
         </article>
         <article class="tile frosted-card tile-full" data-reveal="fold" style="--d:2">
@@ -461,7 +461,7 @@
               <svg class="lucide-icon" viewBox="0 0 24 24" aria-hidden="true"><use href="assets/vendor/lucide.svg?v=5#scan-eye"></use></svg>
               <span data-i18n="cmp.diff">审查改动</span>
             </dt>
-            <dd data-i18n="cmp.diff.detail">随窗口宽度切换单栏与并排，可筛选差异和标记已阅。</dd>
+            <dd data-i18n="cmp.diff.detail">随窗口宽度切换单栏与并排，支持目录树与列表切换、差异筛选和快捷键跳转审查改动。</dd>
           </div>
           <div class="cmp-row">
             <dt class="icon-label">
@@ -475,7 +475,7 @@
               <svg class="lucide-icon" viewBox="0 0 24 24" aria-hidden="true"><use href="assets/vendor/lucide.svg?v=5#book-open-text"></use></svg>
               <span data-i18n="cmp.docs">预览文档与图像</span>
             </dt>
-            <dd data-i18n="cmp.docs.detail">浏览 Markdown 大纲，缩放 Mermaid 图表，播放文档中的动图。SVG 可在图像与源码间切换。</dd>
+            <dd data-i18n="cmp.docs.detail">浏览 Markdown 大纲，缩放 Mermaid 图表并播放动图，切换 SVG 图像与源码；支持十六进制视图、多种文本编码、大文件前段预览与快速查看。</dd>
           </div>
           <div class="cmp-row">
             <dt class="icon-label">
@@ -558,8 +558,21 @@
                 <td data-i18n="tools.focus.snaily">差异审查与风险提示</td>
               </tr>
               <tr>
+                <th scope="row" data-i18n="tools.interface">界面风格</th>
+                <td data-i18n="tools.interface.foldgit">原生三栏布局，macOS 版采用液态玻璃</td>
+                <td data-i18n="tools.interface.vscode">以编辑器为中心，侧栏和面板可自由调整</td>
+                <td data-i18n="tools.interface.githubDesktop">简洁双栏，左侧选文件，右侧看差异</td>
+                <td data-i18n="tools.interface.fork">紧凑的多面板布局，突出分支和提交图</td>
+                <td data-i18n="tools.interface.changes">macOS 原生控件与液态玻璃效果</td>
+                <td data-i18n="tools.interface.gita">多标签工作区，可自定义主题和配色</td>
+                <td data-i18n="tools.interface.heres">批注和回复直接显示在代码差异旁</td>
+                <td data-i18n="tools.interface.grove">树状侧栏，工作树嵌套在所属仓库下</td>
+                <td data-i18n="tools.interface.meridian">每个工作树独立成窗，新旧内容并排显示</td>
+                <td data-i18n="tools.interface.snaily">以差异为主视图，配有代码缩略图</td>
+              </tr>
+              <tr>
                 <th scope="row" data-i18n="tools.review">本地改动审查</th>
-                <td data-i18n="tools.review.foldgit">按文件标记已阅，提交操作默认关闭</td>
+                <td data-i18n="tools.review.foldgit">目录树与列表切换、差异筛选，提交操作默认关闭</td>
                 <td data-i18n="tools.review.vscode">查看工作区和提交差异</td>
                 <td data-i18n="tools.review.githubDesktop">单栏或并排，可忽略空白改动</td>
                 <td data-i18n="tools.review.fork">并排差异与图像对比</td>
@@ -797,8 +810,8 @@
     <p data-i18n="footer.text">FoldGit 由 dufu 独立维护，采用 MIT 许可证开源。</p>
   </footer>
 
-  <script src="i18n.js?v=76"></script>
-  <script src="main.js?v=43"></script>
+  <script src="i18n.js?v=78"></script>
+  <script src="main.js?v=46"></script>
   <script>
     // Keep a static preview when the interactive script cannot load.
     if (!document.querySelector(".stage.is-ready")) {

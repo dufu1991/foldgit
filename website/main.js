@@ -240,7 +240,7 @@
   const shotDialog = document.getElementById("shot-dialog");
   const brewDialog = document.getElementById("brew-dialog");
   const shotBase = (view) => `assets/screenshots/${view}-${lang()}-${scheme()}`;
-  const shotVersion = "?v=20261214-1";
+  const shotVersion = "?v=20270101-1";
   const loadShot = (view) => {
     const layer = stage.querySelector(`[data-perspective="${view}"]`);
     const base = shotBase(view);

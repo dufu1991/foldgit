@@ -41,11 +41,11 @@ Take the badge in the Git View screenshot. Does adding an icon change what Voice
 
 ### Review and read on macOS
 
-- **Review diffs.** Filter a commit by filename or content, ignore whitespace and mark files as reviewed. Unified and side-by-side diffs adapt to the window width and highlight syntax across languages.
+- **Review diffs.** Switch between Directory Tree (default) and a flat List, jump across files and hunks with keyboard shortcuts, filter by filename or content, and ignore whitespace. Unified and side-by-side diffs adapt to the window width and highlight syntax across languages.
 - **Switch views.** Git View is the default and can be changed in Settings. Each view remembers its selected tab. Press `⌘T` to add a tab in Git View or bring up Quick Open File in Source View.
 - **Trace a line.** Right-click and choose *Show Changes to This Line* to compare revisions. Use *Blame* to see authors and commits line by line, or jump from *File History* to the full commit. Copy a file path with its line number to share the location.
 - **Find files and commands.** Press `⌘P` and enter `Badge.swift:12` to jump to line 12. Use `⌥⇧⌘F` to search tracked files and `⌘K` for the command palette.
-- **Read Markdown.** Jump between headings with the outline and double-click Mermaid diagrams to zoom. Previews support HTTPS images, badges and animations. Choose *Preview This Version* to read a past document with the images from that commit.
+- **Read Markdown.** Jump between headings with the outline and double-click Mermaid diagrams to zoom. Previews support HTTPS images, badges and animations. Choose *Preview This Version* to read a past document with the images from that commit. Inspect binary, non-UTF-8, or oversized files with Hex View, alternate encodings, prefix previews, and Quick Look.
 - **Commit when ready.** Commit operations are disabled by default on new installations. Enable them to stage or unstage files, hunks or selected lines and resolve conflicts block by block. Recover a commit by creating a branch from its reflog entry.
 
 ### Manage repositories and worktrees

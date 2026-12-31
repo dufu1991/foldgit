@@ -1,5 +1,23 @@
 [
   {
+    "version": "0.8.0",
+    "date": "2027-01-01",
+    "zh": [
+      "macOS 支持用快捷键在文件和更改块间跳转；提交详情、版本对比和贮藏差异底部均提供「列表／目录树」切换（默认目录树），并可在「设置 → 历史与差异」中设置；移除差异文件的已阅标记。",
+      "macOS 的源码视角新增分页十六进制视图，支持以 GB18030、UTF-16 等编码打开非 UTF-8 文本、预览超大文件前段、调用系统快速查看，并可直接打开仓库内的符号链接目标。",
+      "macOS 和 Windows 支持按完整或缩写提交哈希搜索提交记录。macOS 在窗口处于前台时自动刷新未提交的更改，只读模式提示栏可选择「不再提示」，工具栏视角切换改为图标按钮。",
+      "macOS 改为双击、回车或右键切换分支，检出标签和首次推送无上游分支前先确认，新建标签默认仅创建不推送；仓库目录缺失或失效时显示内联引导，支持重新定位、重试或移除。",
+      "macOS 的只读 Git 刷新不再占用索引锁，窗口非活跃时暂停后台监控并跳过未变更历史的重读；拉取、推送期间仍可浏览与搜索，后台错误改为内联提示，错误弹窗支持调整大小和复制原因。"
+    ],
+    "en": [
+      "On macOS, use keyboard shortcuts to jump between files and hunks, switch Changed File Display between List and Directory Tree (default) across commit, comparison, and stash diffs or in Settings → History and Diffs, and remove per-file viewed marks.",
+      "Add a paginated Hex View in Source View on macOS, along with alternate text encodings such as GB18030 and UTF-16, prefix previews for oversized files, Quick Look, and direct opening for in-repository symbolic link targets.",
+      "Search commits by full or abbreviated commit hash on macOS and Windows. On macOS, uncommitted changes refresh automatically while the window is active, the read-only mode banner can be dismissed, and the toolbar view switcher uses icon toggles.",
+      "On macOS, switch branches by double-click, Return, or context menu instead of a single click, confirm before checking out a tag or pushing a branch without an upstream, and default New Tag to Create. Missing or invalid repositories now show inline actions to locate, retry, or remove them.",
+      "On macOS, read-only Git refreshes avoid taking optional index locks, pause background monitoring when inactive, and skip redundant history reloads. Browsing and search stay responsive during sync, background refresh errors appear inline, and error sheets are resizable with a Copy button."
+    ]
+  },
+  {
     "version": "0.7.3",
     "date": "2026-12-14",
     "zh": [

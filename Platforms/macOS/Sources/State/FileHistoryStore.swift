@@ -13,6 +13,13 @@ enum RepositoryBrowseMode: String, CaseIterable, Codable {
     }
 
     var title: String { String(localized: titleResource) }
+
+    var toolbarIdentifier: String {
+        switch self {
+        case .commits: "repositoryGitView"
+        case .files: "repositorySourceView"
+        }
+    }
 }
 
 enum RepositoryFileDetailMode: String {
@@ -59,6 +66,7 @@ enum RepositoryFileDetailMode: String {
     private(set) var isLoadingDiff = false
     private(set) var diff: Diff?
     var error: (any Error)?
+    var backgroundError: (any Error)?
     let pageSize: Int
     typealias HistoryReader = @Sendable (URL, String, String, Int) async throws -> [FileHistoryEntry]
     typealias DiffReader = @Sendable (URL, FileHistoryEntry) async throws -> Diff
@@ -71,7 +79,7 @@ enum RepositoryFileDetailMode: String {
     @ObservationIgnored private(set) var treeTask: Task<Void, Never>?
     private var files = RepositoryFileIndex.Files([])
     private var savedExpansion: Set<String>?
-    private var head: String?
+    private(set) var head: String?
     private var hasSnapshot = false
     private var hasHistory = false
     private var historyGeneration = 0
@@ -132,8 +140,10 @@ enum RepositoryFileDetailMode: String {
             diffs = [:]
             recentDiffs = []
             error = nil
+            backgroundError = nil
         }
         isActive = true
+        backgroundError = nil
         refresh(activating: true)
     }
 
@@ -202,10 +212,11 @@ enum RepositoryFileDetailMode: String {
                 else if diff == nil && !isLoadingDiff, let selectedEntry { selectCommit(selectedEntry) }
                 isLoadingFiles = false
                 error = nil
+                backgroundError = nil
             } catch {
                 guard !Task.isCancelled, request == refreshGeneration else { return }
                 isLoadingFiles = false
-                self.error = error
+                self.backgroundError = error
             }
         }
     }

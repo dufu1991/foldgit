@@ -3,6 +3,7 @@ import SwiftUI
 
 struct CommitDiffView: View {
     @AppStorage(PreferenceKey.diffFileExpansion.rawValue) private var fileExpansion = AppPreferences.defaultDiffFileExpansion
+    @AppStorage(PreferenceKey.changeFileLayout.rawValue) private var changeFileLayout = AppPreferences.defaultChangeFileLayout
     @AppStorage(PreferenceKey.diffIgnoreWhitespace.rawValue) private var ignoreWhitespace = false
     @Environment(\.folder) private var folder
     var selectionLogID: String
@@ -17,6 +18,8 @@ struct CommitDiffView: View {
     @State private var target = ""
     @State private var isSwapped = false
     @State private var filesChanges: [ExpandableModel<FileDiff>] = []
+    @State private var fileTree = ChangeFileTree()
+    @State private var collapsedDirectories: Set<String> = []
     @State private var filesChangesIsEmpty = false
     @State private var isLoading = false
     @State private var shortstat = ""
@@ -49,7 +52,8 @@ struct CommitDiffView: View {
                         .padding(.vertical, 40)
                 }
             }
-            FileDiffsView(expandableFileDiffs: $filesChanges)
+            FileDiffsView(expandableFileDiffs: $filesChanges, layout: changeFileLayout,
+                          tree: fileTree, collapsedDirectories: $collapsedDirectories)
                 .environment(\.diffFileContext, diffFileContext)
                 .padding(.horizontal)
                 .disabled(isLoading)
@@ -87,6 +91,7 @@ struct CommitDiffView: View {
                 .frame(maxWidth: .infinity, minHeight: 40, alignment: .leading)
             }
         })
+        .focusedSceneValue(\.diffMenu, menuActions)
         .onChange(of: [selectionLogID, subSelectionLogID]) { _, _ in
             isSwapped = false
         }
@@ -98,11 +103,33 @@ struct CommitDiffView: View {
     }
 
     private var displayControls: some View {
-        DiffDisplayControls(ignoreWhitespace: $ignoreWhitespace, onExpandAll: {
+        DiffDisplayControls(showsFileControls: !filesChanges.isEmpty,
+                            changeFileLayout: filesChanges.isEmpty ? nil : $changeFileLayout,
+                            ignoreWhitespace: $ignoreWhitespace,
+                            onExpandDirectories: { collapsedDirectories = [] },
+                            onCollapseDirectories: { collapsedDirectories = fileTree.directoryPaths },
+                            onExpandAll: {
+                                filesChanges = filesChanges.settingExpansion(true)
+                            },
+                            onCollapseAll: {
+                                filesChanges = filesChanges.settingExpansion(false)
+                            })
+    }
+
+    private var menuActions: MenuActions {
+        var actions = MenuActions()
+        guard !filesChanges.isEmpty else { return actions }
+        actions[.expandAll] = {
             filesChanges = filesChanges.settingExpansion(true)
-        }, onCollapseAll: {
+        }
+        actions[.collapseAll] = {
             filesChanges = filesChanges.settingExpansion(false)
-        })
+        }
+        if changeFileLayout == .tree {
+            actions[.expandDirectories] = { collapsedDirectories = [] }
+            actions[.collapseDirectories] = { collapsedDirectories = fileTree.directoryPaths }
+        }
+        return actions
     }
 
     private var comparisonControls: some View {
@@ -154,18 +181,22 @@ struct CommitDiffView: View {
             if isSwapped { swap(&older, &newer) }
             let arguments = Self.diffArguments(base: older, target: newer, ignoreWhitespace: ignoreWhitespace)
             let raw = try await GitRuntime.run(RevisionDiffQuery(directory: folder, arguments: arguments))
-            let prepared = try await DiffLoading.prepare(raw: raw, expanded: fileExpansion.isExpanded, buildTree: false)
+            let prepared = try await DiffLoading.prepare(raw: raw, expanded: fileExpansion.isExpanded)
             let changes = prepared.files
             try Task.checkCancellation()
             base = older
             target = newer
             filesChanges = changes
+            fileTree = prepared.tree
+            collapsedDirectories.formIntersection(fileTree.directoryPaths)
             filesChangesIsEmpty = changes.isEmpty
             shortstat = changes.isEmpty ? String(localized: "No Changes")
                 : GitSummary.describe(prepared.statistics)
         } catch {
             guard !Task.isCancelled else { return }
             filesChanges = []
+            fileTree = ChangeFileTree()
+            collapsedDirectories = []
             filesChangesIsEmpty = false
             shortstat = ""
             self.error = error
@@ -226,13 +257,6 @@ enum DiffLoading {
         try Task.checkCancellation()
         let tree = buildTree ? ChangeFileTree(fileDiffs: diff.fileDiffs) : ChangeFileTree()
         return Prepared(files: files, tree: tree, statistics: stats)
-    }
-
-    static func expandableFileDiffs(raw: String, preference: DiffFileExpansion) async throws -> [ExpandableModel<FileDiff>] {
-        let prefersExpanded = preference.isExpanded
-        return try await Task.detached(priority: .userInitiated) {
-            try expandable(Diff(raw: raw).fileDiffs, rawLineCount: lineCount(raw), prefersExpanded: prefersExpanded)
-        }.value
     }
 
     static func expandable(_ files: [FileDiff], rawLineCount: Int, prefersExpanded: Bool) -> [ExpandableModel<FileDiff>] {

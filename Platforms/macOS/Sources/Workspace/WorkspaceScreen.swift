@@ -45,6 +45,7 @@ struct WorkspaceScreen: View {
     @State private var collapseAllFiles: UUID?
     @State private var showCommandLog = false
     @State private var sidebarRequest: SidebarRequest?
+    @State private var availabilityRefreshToken = UUID()
     @State private var commandLogSelection: UUID?
     @State private var showingQuickOpen = false
     @State private var openInNewTab = false
@@ -59,7 +60,8 @@ struct WorkspaceScreen: View {
             let idealSidebarWidth = min(max(CGFloat(savedSidebarWidth), Self.minSidebarWidth), Self.maxSidebarWidth)
             ProjectSidebarView(folders: Binding(get: { decodedFolders }, set: persistFolders),
                                selection: Binding(get: { selectionFolderURL }, set: { selectRepository($0) }),
-                               onError: { error = $0 }, request: $sidebarRequest)
+                               onError: { error = $0 }, request: $sidebarRequest,
+                               availabilityRefreshToken: availabilityRefreshToken)
             .navigationSplitViewColumnWidth(min: Self.minSidebarWidth, ideal: idealSidebarWidth, max: Self.maxSidebarWidth)
             .onGeometryChange(for: CGFloat.self) { floor($0.size.width) } action: { width in
                 guard width >= Self.minSidebarWidth && width <= Self.maxSidebarWidth else { return }
@@ -80,6 +82,7 @@ struct WorkspaceScreen: View {
                 if let folder = selectionFolder, let tabs = selectedTabs {
                     @Bindable var tab = tabs.selected
                     let presentation = tabs.selectedPresentation
+                    let isSavedRepository = decodedFolders.flatMap(\.repositories).contains { $0.identity == folder.identity }
                     RepositoryScreen(
                         folder: folder,
                         selectionLog: $tab.selectionLog,
@@ -89,6 +92,9 @@ struct WorkspaceScreen: View {
                         tab: tab,
                         quickOpen: { showingQuickOpen = true },
                         searchRepository: { showingRepoSearch = true },
+                        onLocateRepository: isSavedRepository ? { sidebarRequest = SidebarRequest(kind: .locate(folder)) } : nil,
+                        onRemoveRepository: isSavedRepository ? { sidebarRequest = SidebarRequest(kind: .remove(folder)) } : nil,
+                        onAvailabilityChange: { availabilityRefreshToken = UUID() },
                         fileHistory: presentation.fileHistory,
                         onBranchChange: { tabs.branch = $0 },
                         session: presentation.session
@@ -246,21 +252,26 @@ struct WorkspaceScreen: View {
             },
         ]
         if let tabs = selectedTabs {
+            let isAvailable = tabs.selectedPresentation.session.unavailableReason == nil
+            if isAvailable {
+                commands.append(contentsOf: [
+                    PaletteCommand(id: "quickOpen", title: String(localized: "Quick Open File"),
+                                   shortcut: MenuCommand.quickOpenFile.shortcut?.symbols, systemImage: "doc.text.magnifyingglass") {
+                        showingQuickOpen = true
+                    },
+                    PaletteCommand(id: "repoSearch", title: String(localized: "Search in Repository"),
+                                   shortcut: MenuCommand.searchRepositoryContent.shortcut?.symbols, systemImage: "magnifyingglass") {
+                        showingRepoSearch = true
+                    },
+                ])
+            }
             commands.append(contentsOf: [
-                PaletteCommand(id: "quickOpen", title: String(localized: "Quick Open File"),
-                               shortcut: MenuCommand.quickOpenFile.shortcut?.symbols, systemImage: "doc.text.magnifyingglass") {
-                    showingQuickOpen = true
-                },
-                PaletteCommand(id: "repoSearch", title: String(localized: "Search in Repository"),
-                               shortcut: MenuCommand.searchRepositoryContent.shortcut?.symbols, systemImage: "magnifyingglass") {
-                    showingRepoSearch = true
-                },
                 PaletteCommand(id: "commitView", title: RepositoryBrowseMode.commits.title,
-                               shortcut: MenuCommand.commitView.shortcut?.symbols, systemImage: "point.3.connected.trianglepath.dotted") {
+                               shortcut: MenuCommand.commitView.shortcut?.symbols, icon: RepositoryBrowseMode.commits.icon) {
                     tabs.switchToMode(.commits)
                 },
                 PaletteCommand(id: "sourceView", title: RepositoryBrowseMode.files.title,
-                               shortcut: MenuCommand.directoryView.shortcut?.symbols, systemImage: "folder") {
+                               shortcut: MenuCommand.directoryView.shortcut?.symbols, icon: RepositoryBrowseMode.files.icon) {
                     tabs.switchToMode(.files)
                 },
                 PaletteCommand(id: "newTab", title: String(localized: "New Tab"),
@@ -271,15 +282,17 @@ struct WorkspaceScreen: View {
                                shortcut: MenuCommand.refresh.shortcut?.symbols, systemImage: "arrow.clockwise") {
                     tabs.selected.isRefresh = true
                 },
-                PaletteCommand(id: "reflog", title: String(localized: "Reflog Recovery"),
-                               systemImage: "clock.arrow.trianglehead.counterclockwise.rotate.90") {
-                    showingReflog = true
-                },
-                PaletteCommand(id: "log", title: String(localized: "Log"),
-                               systemImage: "terminal") {
-                    showCommandLog.toggle()
-                },
             ])
+            if isAvailable {
+                commands.append(PaletteCommand(id: "reflog", title: String(localized: "Reflog Recovery"),
+                                               systemImage: "clock.arrow.trianglehead.counterclockwise.rotate.90") {
+                    showingReflog = true
+                })
+            }
+            commands.append(PaletteCommand(id: "log", title: String(localized: "Log"),
+                                           systemImage: "terminal") {
+                showCommandLog.toggle()
+            })
         }
         return commands
     }
@@ -296,7 +309,9 @@ struct WorkspaceScreen: View {
 
     @ViewBuilder private func repositoryDetail(_ folder: WorkspaceEntry, tabs: RepositoryTabs, tab: RepositoryTab, fileHistory: FileHistoryStore) -> some View {
         @Bindable var tab = tab
-        if tab.mode == .files {
+        if tabs.selectedPresentation.session.unavailableReason != nil {
+            Color.clear
+        } else if tab.mode == .files {
             FileHistoryDetailView(store: fileHistory, tabs: tabs, newTab: newTab, readingPosition: tab.readingPosition)
                 .id(tab.filePath)
         } else if let selectionLog = tab.selectionLog, let subSelectionLogID = tab.subSelectionLogID {
@@ -352,6 +367,9 @@ struct WorkspaceScreen: View {
 
     private func selectRepository(_ url: URL?) {
         if let url { repositoryTabs.open(RepositoryLocation.key(for: url), mode: AppPreferences.initialRepositoryView()) }
+        if url != nil && url == selectionFolderURL {
+            selectedTabs?.selected.isRefresh = true
+        }
         selectionFolderURL = url
     }
 
@@ -398,12 +416,14 @@ struct WorkspaceScreen: View {
                 actions[.nextTab] = { tabs.move(by: 1) }
             }
             actions[.toggleCommandLog] = { showCommandLog.toggle() }
-            actions[.expandAll] = { expandAllFiles = UUID() }
-            actions[.collapseAll] = { collapseAllFiles = UUID() }
-            actions[.quickOpenFile] = { showingQuickOpen = true }
-            actions[.searchRepositoryContent] = { showingRepoSearch = true }
+            if tabs.selectedPresentation.session.unavailableReason == nil {
+                actions[.expandAll] = { expandAllFiles = UUID() }
+                actions[.collapseAll] = { collapseAllFiles = UUID() }
+                actions[.quickOpenFile] = { showingQuickOpen = true }
+                actions[.searchRepositoryContent] = { showingRepoSearch = true }
+                actions[.showReflog] = { showingReflog = true }
+            }
             actions[.commandPalette] = { showingCommandPalette = true }
-            actions[.showReflog] = { showingReflog = true }
         }
         let dates = sidebarDatesCache.value(for: sidebarDatesData)
         let recent = decodedFolders.flatMap(\.repositories)

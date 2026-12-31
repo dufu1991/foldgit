@@ -3,9 +3,25 @@ import SwiftUI
 struct PaletteCommand: Identifiable {
     let id: String
     let title: String
-    var shortcut: String? = nil
-    let systemImage: String
+    let shortcut: String?
+    let icon: Image
     let action: @MainActor () -> Void
+
+    init(id: String, title: String, shortcut: String? = nil, systemImage: String, action: @escaping @MainActor () -> Void) {
+        self.id = id
+        self.title = title
+        self.shortcut = shortcut
+        self.icon = Image(systemName: systemImage)
+        self.action = action
+    }
+
+    init(id: String, title: String, shortcut: String? = nil, icon: Image, action: @escaping @MainActor () -> Void) {
+        self.id = id
+        self.title = title
+        self.shortcut = shortcut
+        self.icon = icon
+        self.action = action
+    }
 }
 
 struct CommandPaletteSheet: View {
@@ -60,7 +76,7 @@ struct CommandPaletteSheet: View {
                         }
                     )) { index, cmd in
                         HStack(spacing: 10) {
-                            Image(systemName: cmd.systemImage)
+                            cmd.icon
                                 .frame(width: 18)
                                 .foregroundStyle(.secondary)
                             Text(verbatim: cmd.title)

@@ -11,6 +11,7 @@ struct PreferenceDefaults {
     static let repositoryDisplayNames = try! JSONEncoder().encode(RepositoryDisplayNames())
     static let sidebarDates = try! JSONEncoder().encode(SidebarDates())
     static let disableCommitOperations = true
+    static let hideReadOnlyModeBanner = false
 
     static func commitOperationsDisabled(in defaults: UserDefaults) -> Bool {
         defaults.object(forKey: PreferenceKey.disableCommitOperations.rawValue) as? Bool ?? disableCommitOperations

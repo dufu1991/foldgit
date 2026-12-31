@@ -8,6 +8,7 @@ struct CreateNewBranchSheet: View {
     @State private var newBranchName = ""
     @State private var error: Error?
     @State private var isWorking = false
+    @FocusState private var nameFocused: Bool
 
     /// A commit start point shows as an abbreviated hash, like everywhere else in the history.
     private var startPointName: String {
@@ -35,6 +36,7 @@ struct CreateNewBranchSheet: View {
                         Text("Name:")
                             .fixedSize(horizontal: false, vertical: true)
                         TextField("New branch name", text: $newBranchName)
+                            .focused($nameFocused)
                             .disabled(isWorking)
                     }
                 }
@@ -75,6 +77,7 @@ struct CreateNewBranchSheet: View {
         .cornerRadius(8)
         .fixedSize(horizontal: false, vertical: true)
         .interactiveDismissDisabled(isWorking)
+        .task { nameFocused = true }
         .errorSheet($error, operation: "New Branch")
     }
 }

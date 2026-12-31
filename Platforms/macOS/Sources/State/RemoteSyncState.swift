@@ -13,13 +13,20 @@ import Observation
     private var generation = 0
 
     @discardableResult
-    func sync(fetchRemote: Bool = true) async -> Bool {
+    func sync(fetchRemote: Bool = true, snapshot: HistorySnapshot? = nil) async -> Bool {
         generation += 1
         let request = generation
         guard let folderURL, let branch, !branch.isDetached else {
             tracking = nil
             shouldPull = false
             shouldPush = false
+            return false
+        }
+        if !fetchRemote, let snapshot, snapshot.branchName == branch.name, let derived = snapshot.tracking {
+            self.tracking = derived
+            syncError = nil
+            shouldPull = derived.behind > 0
+            shouldPush = derived.ahead > 0
             return false
         }
         do {

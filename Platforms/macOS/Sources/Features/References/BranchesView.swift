@@ -124,6 +124,13 @@ struct BranchesView: View {
 
     @ViewBuilder
     private func branchContextMenu(_ item: Branch, isRemote: Bool) -> some View {
+        if worktrees.destination(for: item.name, in: folder.url) == nil, isRemote || !item.isCurrent {
+            Button("Checkout") {
+                if isRemote { onSelectRemote(item) }
+                else { onSelect(item) }
+            }
+            Divider()
+        }
         if showWorktreeInformation && !isRemote, let tree = worktrees.destination(for: item.name, in: folder.url) {
             Button("Open Worktree", systemImage: "square.stack.3d.up") { onSelect(item) }
                 .disabled(tree.isPrunable)
@@ -276,7 +283,7 @@ struct BranchListContentView<ContextMenu: View>: View {
         .listStyle(.inset)
         .scrollContentBackground(.hidden)
         .focused($isListFocused)
-        // Return and double-click check out the selected branch; a single click still checks out at once.
+        // Selecting a branch only highlights it; Return, double-click, or the context menu checks it out.
         .contextMenu(forSelectionType: String.self) { tags in
             if let tag = tags.first, let row = row(for: tag) { contextMenu(row.branch, row.isRemote) }
         } primaryAction: { tags in
@@ -302,10 +309,6 @@ struct BranchListContentView<ContextMenu: View>: View {
             .background(!isRemote && item.isCurrent ? Color.accentColor.opacity(0.1) : .clear,
                         in: RoundedRectangle(cornerRadius: 6))
             .contentShape(Rectangle())
-            .simultaneousGesture(TapGesture().onEnded {
-                selection = Self.tag(item, isRemote: isRemote)
-                activate(item, isRemote: isRemote)
-            })
             .opacity(isPrunable ? 0.5 : 1)
             .accessibilityAddTraits(.isButton)
             .accessibilityAction { activate(item, isRemote: isRemote) }

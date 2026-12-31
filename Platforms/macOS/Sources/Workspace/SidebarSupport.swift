@@ -3,7 +3,11 @@ import SwiftUI
 
 /// A request from outside the sidebar to start adding a repository.
 struct SidebarRequest: Equatable {
-    enum Kind { case open, clone }
+    enum Kind: Equatable {
+        case open, clone
+        case locate(WorkspaceEntry)
+        case remove(WorkspaceEntry)
+    }
     let kind: Kind
     let id = UUID()
 }
@@ -111,6 +115,18 @@ struct SidebarEntryLabelStyle: LabelStyle {
 struct WorktreeRefreshID: Hashable {
     let paths: Set<URL>
     let enabled: Bool
+}
+
+struct MissingRefreshID: Hashable {
+    let paths: Set<URL>
+    let enabled: Bool
+    let token: UUID?
+}
+
+enum SidebarActivitySeed {
+    static func uninitializedModificationPaths(for paths: [String], existing: [String: Date]) -> [String] {
+        paths.filter { existing[$0] == nil }
+    }
 }
 
 struct WorktreeMonitorID: Hashable {

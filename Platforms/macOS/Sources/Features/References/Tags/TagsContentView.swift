@@ -13,6 +13,8 @@ struct TagsContentView: View {
     @State private var selection: String?
     @State private var error: Error?
     @State private var isFetching = false
+    @State private var isWorking = false
+    @State private var checkingOutTag: String?
     @State private var deletingTag: String?
 
     var body: some View {
@@ -23,6 +25,7 @@ struct TagsContentView: View {
                 TextField(text: $filterText) {
                     Text("Filter")
                 }
+                .disabled(isWorking)
                 if isFetching {
                     ProgressView()
                         .controlSize(.small)
@@ -49,6 +52,7 @@ struct TagsContentView: View {
                     }
                     .padding(.leading)
                     .help("Fetch Tags")
+                    .disabled(isWorking)
                 }
             }
             .textFieldStyle(.roundedBorder)
@@ -67,20 +71,41 @@ struct TagsContentView: View {
                     List(filteredTags, id: \.self, selection: $selection) { tag in
                         Label(tag, systemImage: "tag")
                     }
+                    .disabled(isWorking)
                     .contextMenu(forSelectionType: String.self) { items in
                         if let tag = items.first, items.count == 1 {
-                            Button("Checkout") { checkout(tag) }
+                            Button("Checkout") {
+                                guard !isWorking else { return }
+                                checkingOutTag = tag
+                            }
                             Divider()
-                            Button("Delete Tag", role: .destructive) { deletingTag = tag }
+                            Button("Delete Tag", role: .destructive) {
+                                guard !isWorking else { return }
+                                deletingTag = tag
+                            }
                         }
                     } primaryAction: { items in
-                        if let tag = items.first, items.count == 1 { checkout(tag) }
+                        if let tag = items.first, items.count == 1, !isWorking {
+                            checkingOutTag = tag
+                        }
                     }
                     .accessibilityIdentifier("tagsList")
                 }
             }
         }
+        .overlay {
+            if isWorking { ProgressView() }
+        }
         .scrollContentBackground(.hidden)
+        .confirmationDialog("Checkout Tag", isPresented: Binding(
+            get: { checkingOutTag != nil }, set: { if !$0 { checkingOutTag = nil } }
+        ), titleVisibility: .visible, presenting: checkingOutTag) { tag in
+            Button("Checkout") { performCheckout(tag) }
+                .keyboardShortcut(.defaultAction)
+            Button("Cancel", role: .cancel) { }
+        } message: { tag in
+            Text("Checking out tag “\(tag)” will detach HEAD from the current branch.")
+        }
         .confirmationDialog("Delete Tag?", isPresented: Binding(
             get: { deletingTag != nil }, set: { if !$0 { deletingTag = nil } }
         ), titleVisibility: .visible, presenting: deletingTag) { tag in
@@ -92,8 +117,11 @@ struct TagsContentView: View {
         .errorSheet($error, operation: "Load Tags")
     }
 
-    private func checkout(_ tag: String) {
+    private func performCheckout(_ tag: String) {
+        guard !isWorking else { return }
+        isWorking = true
         Task {
+            defer { isWorking = false }
             do {
                 try await GitRuntime.run(GitCheckout(directory: folder.url, commitHash: tag))
                 showingTags = false
@@ -104,7 +132,10 @@ struct TagsContentView: View {
     }
 
     private func delete(_ tag: String) {
+        guard !isWorking else { return }
+        isWorking = true
         Task {
+            defer { isWorking = false }
             do {
                 try await GitRuntime.run(GitTagDelete(directory: folder.url, tagname: tag))
                 tags = tags?.filter { $0 != tag }

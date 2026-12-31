@@ -14,6 +14,7 @@ enum MenuCommand: String {
     case stageAll, unstageAll, commit
     case showInFinder
     case quickOpenFile, searchRepositoryContent, commandPalette, showReflog
+    case nextFile, previousFile, nextChange, previousChange
 
     /// The single source for key equivalents, shared by the menu bar and the Keyboard Shortcuts window.
     var shortcut: MenuShortcut? {
@@ -51,6 +52,10 @@ enum MenuCommand: String {
         case .commit: MenuShortcut(.return)
         case .stageAll: MenuShortcut("s", [.command, .shift])
         case .unstageAll: MenuShortcut("s", [.command, .option, .shift])
+        case .nextChange: MenuShortcut(.downArrow, [.command, .option])
+        case .previousChange: MenuShortcut(.upArrow, [.command, .option])
+        case .nextFile: MenuShortcut(.downArrow, [.command, .control])
+        case .previousFile: MenuShortcut(.upArrow, [.command, .control])
         default: nil
         }
     }
@@ -91,6 +96,8 @@ struct MenuShortcut {
         case .return: return text + "↩"
         case .rightArrow: return text + "→"
         case .leftArrow: return text + "←"
+        case .upArrow: return text + "↑"
+        case .downArrow: return text + "↓"
         default: return text + String(key.character).uppercased()
         }
     }
@@ -174,6 +181,7 @@ struct AppMenuCommands: Commands {
     @CommitOperationsSetting private var disableCommitOperations
     @AppStorage(PreferenceKey.showCommitGraph.rawValue) private var showGraph = true
     @AppStorage(PreferenceKey.diffLayout.rawValue) private var diffLayout = DiffLayout.automatic
+    @AppStorage(PreferenceKey.changeFileLayout.rawValue) private var changeFileLayout = AppPreferences.defaultChangeFileLayout
     @Environment(\.openWindow) private var openWindow
 
     var body: some Commands {
@@ -231,12 +239,21 @@ struct AppMenuCommands: Commands {
                 ForEach(DiffLayout.allCases, id: \.self) { Text($0.title).tag($0) }
             }
             .disabled(repository == nil)
+            Picker("Changed File Display", selection: $changeFileLayout) {
+                ForEach(ChangeFileLayout.allCases, id: \.self) { Text($0.title).tag($0) }
+            }
+            .disabled(repository == nil)
             if handler(.expandDirectories) != nil {
                 command("Expand Directories", .expandDirectories)
                 command("Collapse Directories", .collapseDirectories)
             }
             command("Expand Diffs", .expandAll)
             command("Collapse Diffs", .collapseAll)
+            Divider()
+            command("Next Change", .nextChange)
+            command("Previous Change", .previousChange)
+            command("Next File", .nextFile)
+            command("Previous File", .previousFile)
             Divider()
         }
         CommandMenu("Repository") { repositoryCommands }
@@ -322,7 +339,7 @@ struct AppMenuCommands: Commands {
             return staging?[command]
         case .expandDirectories, .collapseDirectories:
             return staging?[command] ?? diff?[command]
-        case .expandAll, .collapseAll, .filterDiff:
+        case .expandAll, .collapseAll, .filterDiff, .nextFile, .previousFile, .nextChange, .previousChange:
             if let diff { return diff[command] }
         case .stash:
             if let staging { return staging[command] }
@@ -409,6 +426,12 @@ struct KeyboardShortcutsView: View {
                 shortcut("Sidebar", .toggleSidebar)
                 shortcut("Expand Diffs", .expandAll)
                 shortcut("Collapse Diffs", .collapseAll)
+            }
+            Section("Review") {
+                shortcut("Next Change", .nextChange)
+                shortcut("Previous Change", .previousChange)
+                shortcut("Next File", .nextFile)
+                shortcut("Previous File", .previousFile)
             }
         }
         .formStyle(.grouped)

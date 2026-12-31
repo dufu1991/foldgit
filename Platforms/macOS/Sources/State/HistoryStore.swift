@@ -248,9 +248,9 @@ import Observation
         isSearching = false
     }
 
-    func refresh() async {
+    func refresh(branch: String?? = nil) async {
         if !synchronizeScopeWithPreferences() { invalidateSearchIndex() }
-        await reload(limit: max(number, commits.count))
+        await reload(limit: max(number, commits.count), branch: branch)
     }
 
     func update() async { await refresh() }
@@ -305,7 +305,7 @@ import Observation
         return try await withTaskCancellationHandler { try await matching.value } onCancel: { matching.cancel() }
     }
 
-    private func reload(limit: Int, includeWorkingTree: Bool = true) async {
+    private func reload(limit: Int, includeWorkingTree: Bool = true, branch providedBranch: String?? = nil) async {
         generation += 1
         let request = generation
         guard let directory else { removeAll(); return }
@@ -321,35 +321,48 @@ import Observation
         }
         do {
             let currentSnapshot: HistorySnapshot
-            if let snapshot, !snapshotIsStale { currentSnapshot = snapshot }
-            else { currentSnapshot = try await HistorySnapshot.read(in: directory, scope: scope) }
+            if let snapshot, !snapshotIsStale {
+                currentSnapshot = snapshot
+            } else {
+                currentSnapshot = try await HistorySnapshot.read(in: directory, scope: scope,
+                                                                 branch: providedBranch, previous: snapshot)
+            }
             guard request == generation, !Task.isCancelled else { return }
             let revisions = currentSnapshot.revisions(for: scope)
+            let unchangedHistory = text.isEmpty
+                && loadedScope == scope
+                && snapshot != nil
+                && snapshot?.headHash == currentSnapshot.headHash
+                && snapshot?.branchName == currentSnapshot.branchName
+                && snapshot?.references == currentSnapshot.references
+                && totalCommitsCount != nil
+                && commits.count == min(totalCommitsCount!, limit)
             // Let the first page appear while Git counts commits and scans working files.
             async let worktree = includeWorkingTree ? readWorkingTree(directory) : nil
-            async let revisionCount = text.isEmpty && !revisions.isEmpty
-                ? GitRuntime.run(GitRevListCount(directory: directory, revisions: revisions)) : 0
             let history: [Commit]
             let hashes: [String]
-            if revisions.isEmpty {
-                history = []
+            let count: Int
+            if unchangedHistory, let existingCount = totalCommitsCount {
+                history = commits
                 hashes = []
-            } else if text.isEmpty {
-                hashes = []
-                // Validate both decorations and reachability before reusing paged history.
-                if loadedScope == scope, let snapshot, snapshot.headHash == currentSnapshot.headHash,
-                   snapshot.branchName == currentSnapshot.branchName, snapshot.references == currentSnapshot.references,
-                   let totalCommitsCount, commits.count == min(totalCommitsCount, limit),
-                   try await revisionCount == totalCommitsCount {
-                    history = commits
-                } else {
-                    history = try await GitRuntime.run(GitLog(directory: directory, number: limit, revisionRange: revisions))
-                }
+                count = existingCount
             } else {
-                hashes = try await searchResults(in: directory, revisions: revisions, text: text, request: request)
-                try Task.checkCancellation()
-                guard request == generation else { return }
-                history = hashes.isEmpty ? [] : try await GitRuntime.run(GitCommitSearchPage(directory: directory, hashes: Array(hashes.prefix(limit))))
+                async let revisionCount = text.isEmpty && !revisions.isEmpty
+                    ? GitRuntime.run(GitRevListCount(directory: directory, revisions: revisions)) : 0
+                if revisions.isEmpty {
+                    history = []
+                    hashes = []
+                } else if text.isEmpty {
+                    hashes = []
+                    history = try await GitRuntime.run(GitLog(directory: directory, number: limit, revisionRange: revisions))
+                } else {
+                    hashes = try await searchResults(in: directory, revisions: revisions, text: text, request: request)
+                    try Task.checkCancellation()
+                    guard request == generation else { return }
+                    history = hashes.isEmpty ? [] : try await GitRuntime.run(GitCommitSearchPage(directory: directory, hashes: Array(hashes.prefix(limit))))
+                }
+                guard request == generation, !Task.isCancelled else { return }
+                count = text.isEmpty ? (try await revisionCount ?? 0) : hashes.count
             }
             guard request == generation, !Task.isCancelled else { return }
             snapshot = currentSnapshot
@@ -365,7 +378,6 @@ import Observation
             }
             // The first selection only depends on status, not the full revision count.
             isLoadingWorkingTree = false
-            let count = text.isEmpty ? try await revisionCount : hashes.count
             guard request == generation, !Task.isCancelled else { return }
             totalCommitsCount = count
             error = nil

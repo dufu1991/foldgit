@@ -222,7 +222,8 @@ public enum GitRuntime: Sendable {
             let output = try await withThrowingTaskGroup(of: BinaryCommandOutput.self) { group in
                 group.addTask {
                     try await launch(arguments: arguments, directory: directory, inputs: inputs, environment: environment,
-                                     logID: logID, acceptedExitCodes: acceptedExitCodes, binaryOutput: binaryOutput, maximumBytes: maximumBytes)
+                                     readOnly: readOnly, logID: logID, acceptedExitCodes: acceptedExitCodes,
+                                     binaryOutput: binaryOutput, maximumBytes: maximumBytes)
                 }
                 group.addTask {
                     try await Task.sleep(for: timeout)
@@ -260,16 +261,21 @@ public enum GitRuntime: Sendable {
     }
 
     private static func launch(arguments: [String], directory: URL?, inputs: [String], environment overrides: [String: String],
-                               logID: UUID?, acceptedExitCodes: Set<Int>, binaryOutput: Bool, maximumBytes: Int) async throws -> BinaryCommandOutput {
+                               readOnly: Bool, logID: UUID?, acceptedExitCodes: Set<Int>, binaryOutput: Bool, maximumBytes: Int) async throws -> BinaryCommandOutput {
         try Task.checkCancellation()
         guard let executable = arguments.first else {
             throw GitExecutionError(description: NSLocalizedString("The Git command is empty.", comment: ""))
         }
         // Keep machine output stable and preserve readable Unicode paths in patch headers.
+        // Prevent read-only Git commands from taking optional locks and rewriting .git/index.
+        var environmentValues = overrides
+        if readOnly && arguments.first == "git" && environmentValues["GIT_OPTIONAL_LOCKS"] == nil {
+            environmentValues["GIT_OPTIONAL_LOCKS"] = "0"
+        }
         let base: Subprocess.Environment = .inherit.updating([
             "LC_ALL": "en_US.UTF-8", "LANG": "en_US.UTF-8", "GIT_PAGER": "cat",
         ])
-        let environment = base.updating(Dictionary(uniqueKeysWithValues: overrides.map {
+        let environment = base.updating(Dictionary(uniqueKeysWithValues: environmentValues.map {
             (Subprocess.Environment.Key(stringLiteral: $0.key), Optional($0.value))
         }))
         let result = try await Subprocess.run(

@@ -558,4 +558,215 @@ struct HistoryStoreTests {
         await store.setScope(.allCommits)
         #expect(store.isOutsideCurrentBranch(sideHash))
     }
+
+    @Test func searchFindsCommitByShortAndFullHashAcrossPagesAndScopes() async throws {
+        let repository = try await TestRepository.create(commits: 6)
+        defer { repository.remove() }
+        try await repository.git(["switch", "-c", "feature"])
+        try await repository.commit("feat: branch commit")
+        let featureHash = try await repository.git(["rev-parse", "HEAD"]).trimmingCharacters(in: .whitespacesAndNewlines)
+        try await repository.git(["switch", "main"])
+
+        let name = "FoldGit.CommitHashSearchTests.\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: name)!
+        defer { defaults.removePersistentDomain(forName: name) }
+        let store = HistoryStore(defaults: defaults)
+        store.directory = repository.url
+        store.number = 2
+        await store.refresh()
+
+        let oldestHash = try await repository.git(["rev-parse", "HEAD~5"]).trimmingCharacters(in: .whitespacesAndNewlines)
+        store.search("  \(String(oldestHash.prefix(7)).uppercased())  ")
+        await store.searchTask?.value
+        #expect(store.commits.map(\.hash) == [oldestHash])
+
+        store.search(oldestHash)
+        await store.searchTask?.value
+        #expect(store.commits.map(\.hash) == [oldestHash])
+
+        store.search(String(featureHash.prefix(7)))
+        await store.searchTask?.value
+        #expect(store.commits.isEmpty)
+
+        await store.setScope(.allCommits)
+        #expect(store.commits.map(\.hash) == [featureHash])
+    }
+
+    @Test func sessionReportsUnavailableWithoutRunningGitAndRecoversWhenRestored() async throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent("FoldGit-session-unavailable-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+
+        let missing = root.appendingPathComponent("missing")
+        let session = RepositorySession()
+        await GitCommandLog.shared.clear(in: missing)
+        await session.refresh(in: missing, fetchRemote: false)
+        #expect(session.unavailableReason == .directoryMissing)
+        #expect(session.error == nil)
+        #expect(session.branch == nil)
+        #expect(await GitCommandLog.shared.records(in: missing).isEmpty)
+
+        let plainDirectory = root.appendingPathComponent("not-a-repo")
+        try FileManager.default.createDirectory(at: plainDirectory, withIntermediateDirectories: true)
+        await GitCommandLog.shared.clear(in: plainDirectory)
+        await session.refresh(in: plainDirectory, fetchRemote: false)
+        #expect(session.unavailableReason == .notAGitRepository)
+        #expect(session.error == nil)
+        #expect(await GitCommandLog.shared.records(in: plainDirectory).isEmpty)
+
+        let repository = try await TestRepository.create(commits: 2)
+        let moved = root.appendingPathComponent("moved-repo")
+        defer {
+            repository.remove()
+            try? FileManager.default.removeItem(at: moved)
+        }
+        await session.refresh(in: repository.url, fetchRemote: false)
+        #expect(session.unavailableReason == nil)
+        #expect(session.error == nil)
+        #expect(session.branch != nil)
+        #expect(session.history.commits.count == 2)
+
+        try FileManager.default.moveItem(at: repository.url, to: moved)
+        await session.refresh(in: repository.url, fetchRemote: false)
+        #expect(session.unavailableReason == .directoryMissing)
+        #expect(session.error == nil)
+        #expect(session.branch == nil)
+        #expect(session.history.commits.isEmpty)
+
+        try FileManager.default.moveItem(at: moved, to: repository.url)
+        await session.refresh(in: repository.url, fetchRemote: false)
+        #expect(session.unavailableReason == nil)
+        #expect(session.error == nil)
+        #expect(session.branch != nil)
+        #expect(session.history.commits.count == 2)
+    }
+
+    @Test func activationRefreshGateSkipsSheetDismissalReactivation() {
+        var gate = ActivationRefreshGate()
+        let beforeReady = gate.handleActiveChange(true, readyForNavigation: false, isModalPresented: false)
+        #expect(!beforeReady)
+        let afterReady = gate.handleActiveChange(true, readyForNavigation: true, isModalPresented: false)
+        #expect(afterReady)
+
+        // Presenting an error sheet deactivates the window; dismissing it clears error first, then reactivates.
+        let sheetDeactivated = gate.handleActiveChange(false, readyForNavigation: true, isModalPresented: true)
+        #expect(!sheetDeactivated)
+        gate.handlePresentationDismissed(appearsActive: false)
+        let afterSheetDismissal = gate.handleActiveChange(true, readyForNavigation: true, isModalPresented: false)
+        #expect(!afterSheetDismissal)
+
+        // A subsequent real deactivation and activation refreshes normally.
+        let realDeactivation = gate.handleActiveChange(false, readyForNavigation: true, isModalPresented: false)
+        #expect(!realDeactivation)
+        let realReactivation = gate.handleActiveChange(true, readyForNavigation: true, isModalPresented: false)
+        #expect(realReactivation)
+
+        // Dismissing a sheet while the window is already inactive still suppresses the next activation.
+        gate.handlePresentationDismissed(appearsActive: false)
+        let suppressedAfterDismissal = gate.handleActiveChange(true, readyForNavigation: true, isModalPresented: false)
+        #expect(!suppressedAfterDismissal)
+        let nextActivation = gate.handleActiveChange(true, readyForNavigation: true, isModalPresented: false)
+        #expect(nextActivation)
+    }
+
+    @Test func repositoryScreenShowsInlineUnavailableStateAndFitsCompactColumnAcrossLocales() async throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent("FoldGit-screen-unavailable-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+
+        let missing = root.appendingPathComponent("missing-repository")
+        let nonGit = root.appendingPathComponent("not-a-git-repository")
+        try FileManager.default.createDirectory(at: nonGit, withIntermediateDirectories: true)
+
+        for target in [missing, nonGit] {
+            let tabs = RepositoryTabs(layout: .init(modes: [.commits], selectedIndex: 0))
+            let session = RepositorySession()
+            let view = RepositoryScreen(
+                folder: WorkspaceEntry(url: target),
+                selectionLog: .constant(nil),
+                subSelectionLogID: .constant(nil),
+                isRefresh: .constant(false),
+                tabs: tabs,
+                tab: tabs.selected,
+                onLocateRepository: {},
+                onRemoveRepository: {},
+                fileHistory: FileHistoryStore(),
+                session: session
+            )
+            .environment(\.folder, target)
+            .environment(WorktreeStore())
+            .environment(\.locale, Locale(identifier: "zh-Hans"))
+            .frame(width: 320, height: 520)
+
+            let host = NSHostingView(rootView: view)
+            let window = NSWindow(
+                contentRect: NSRect(x: 0, y: 0, width: 320, height: 520),
+                styleMask: [.titled],
+                backing: .buffered,
+                defer: false
+            )
+            window.isReleasedWhenClosed = false
+            window.contentView = host
+            window.orderBack(nil)
+            defer { window.close() }
+            for _ in 0..<60 {
+                if session.unavailableReason != nil { break }
+                try await Task.sleep(for: .milliseconds(20))
+            }
+            let expected: RepositoryAvailability = target == missing ? .directoryMissing : .notAGitRepository
+            #expect(session.unavailableReason == expected)
+            #expect(session.error == nil)
+            host.layoutSubtreeIfNeeded()
+            #expect(host.fittingSize.width <= 320)
+        }
+        let locales = ["en", "zh-Hans", "zh-Hant", "ja", "ko", "ru", "fr", "es"]
+        for locale in locales {
+            let tabs = RepositoryTabs(layout: .init(modes: [.commits], selectedIndex: 0))
+            let session = RepositorySession()
+            await session.refresh(in: missing, fetchRemote: false)
+            let view = RepositoryScreen(
+                folder: WorkspaceEntry(url: missing),
+                selectionLog: .constant(nil),
+                subSelectionLogID: .constant(nil),
+                isRefresh: .constant(false),
+                tabs: tabs,
+                tab: tabs.selected,
+                onLocateRepository: {},
+                onRemoveRepository: {},
+                fileHistory: FileHistoryStore(),
+                session: session
+            )
+            .environment(\.folder, missing)
+            .environment(WorktreeStore())
+            .environment(\.locale, Locale(identifier: locale))
+            .frame(width: 320, height: 520)
+            let host = NSHostingView(rootView: view)
+            host.layoutSubtreeIfNeeded()
+            #expect(host.fittingSize.width <= 320)
+        }
+    }
+
+    @Test func unchangedRefreshSpawnsFewProcesses() async throws {
+        let remote = try await TestRepository.create(commits: 2)
+        let local = try await TestRepository.create(commits: 0)
+        defer { remote.remove(); local.remove() }
+        try await local.git(["remote", "add", "origin", remote.url.path])
+        try await local.git(["fetch", "origin"])
+        try await local.git(["reset", "--hard", "origin/main"])
+        try await local.git(["branch", "--set-upstream-to=origin/main"])
+        try await remote.commit("feat: remote ahead")
+        try await local.git(["fetch", "origin"])
+
+        let session = RepositorySession()
+        await session.refresh(in: local.url, fetchRemote: false)
+        #expect(session.remote.tracking?.behind == 1)
+        #expect(session.history.commits.count == 2)
+
+        await GitCommandLog.shared.clear(in: local.url)
+        await session.refresh(in: local.url, fetchRemote: false)
+        let records = await GitCommandLog.shared.records(in: local.url)
+        #expect(records.count <= 5)
+        #expect(session.remote.tracking?.behind == 1)
+        #expect(session.history.commits.count == 2)
+    }
 }

@@ -792,6 +792,227 @@ struct FileContentViewTests {
         })
     }
 
+    @Test func unavailableViewsRenderAndTransitionForBinaryEncodingLargeAndSymlink() async throws {
+        // 1. Verify exact action matrix rendered by FileUnavailableView for every restriction.
+        let regularDetails = FileUnavailableDetails(
+            fileSize: 13_100_000, typeDescription: "ZIP archive",
+            symlinkTarget: nil, resolvedInRepoPath: nil,
+            targetExists: true, targetIsDirectory: false, supportsQuickLook: true
+        )
+        let inRepoSymlinkDetails = FileUnavailableDetails(
+            fileSize: 8, typeDescription: nil,
+            symlinkTarget: "real.txt", resolvedInRepoPath: "real.txt",
+            targetExists: true, targetIsDirectory: false, supportsQuickLook: true
+        )
+        let brokenSymlinkDetails = FileUnavailableDetails(
+            fileSize: 12, typeDescription: nil,
+            symlinkTarget: "missing.txt", resolvedInRepoPath: nil,
+            targetExists: false, targetIsDirectory: false, supportsQuickLook: false
+        )
+
+        #expect(FileUnavailableView.actionRows(for: .binary, details: regularDetails, hasQuickLook: true, hasOpenTarget: false) == [
+            [.openDefault(prominent: true), .quickLook, .showInFinder(prominent: false)],
+            [.openHex, .openText],
+        ])
+        #expect(FileUnavailableView.actionRows(for: .encoding, details: regularDetails, hasQuickLook: true, hasOpenTarget: false) == [
+            [.openDefault(prominent: true), .openWithEncoding, .showInFinder(prominent: false)],
+            [.openText, .openHex],
+        ])
+        #expect(FileUnavailableView.actionRows(for: .tooLarge, details: regularDetails, hasQuickLook: true, hasOpenTarget: false) == [
+            [.previewBeginning, .openDefault(prominent: false), .showInFinder(prominent: false)],
+            [.quickLook, .openHex],
+        ])
+        for reason in [FileContentRestriction.tooManyLines, .lineTooLong] {
+            #expect(FileUnavailableView.actionRows(for: reason, details: regularDetails, hasQuickLook: true, hasOpenTarget: false) == [
+                [.previewBeginning, .openDefault(prominent: false), .quickLook, .showInFinder(prominent: false)],
+            ])
+        }
+        #expect(FileUnavailableView.actionRows(for: .imageTooLarge, details: regularDetails, hasQuickLook: true, hasOpenTarget: false) == [
+            [.openDefault(prominent: true), .quickLook, .showInFinder(prominent: false)],
+        ])
+        #expect(FileUnavailableView.actionRows(for: .notRegular, details: inRepoSymlinkDetails, hasQuickLook: true, hasOpenTarget: true) == [
+            [.openTarget("real.txt"), .openDefault(prominent: false), .showInFinder(prominent: false)],
+        ])
+        #expect(FileUnavailableView.actionRows(for: .notRegular, details: brokenSymlinkDetails, hasQuickLook: true, hasOpenTarget: true) == [
+            [.showInFinder(prominent: true)],
+        ])
+
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent("foldgit-unavailable-ui-\(UUID())")
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+
+        let binaryURL = root.appendingPathComponent("data.bin")
+        try Data([0x89, 0x50, 0x4E, 0x47, 0x00, 0x01, 0x02, 0x03]).write(to: binaryURL)
+        let legacyURL = root.appendingPathComponent("legacy.txt")
+        try #require("中文测试\n".data(using: FileTextEncoding.gb18030.stringEncoding)).write(to: legacyURL)
+        let bigURL = root.appendingPathComponent("big.log")
+        try Data(String(repeating: "line of text\n", count: 850_000).utf8).write(to: bigURL)
+        let targetURL = root.appendingPathComponent("real.txt")
+        try Data("target content\n".utf8).write(to: targetURL)
+        let linkURL = root.appendingPathComponent("alias.link")
+        try FileManager.default.createSymbolicLink(at: linkURL, withDestinationURL: targetURL)
+
+        func hasNonUniformPixels(_ bitmap: NSBitmapImageRep) -> Bool {
+            guard let first = bitmap.colorAt(x: 0, y: 0)?.usingColorSpace(.deviceRGB) else { return false }
+            for y in stride(from: 0, to: bitmap.pixelsHigh, by: 6) {
+                for x in stride(from: 0, to: bitmap.pixelsWide, by: 6) {
+                    guard let color = bitmap.colorAt(x: x, y: y)?.usingColorSpace(.deviceRGB) else { continue }
+                    if abs(color.redComponent - first.redComponent) > 0.05
+                        || abs(color.greenComponent - first.greenComponent) > 0.05
+                        || abs(color.blueComponent - first.blueComponent) > 0.05 {
+                        return true
+                    }
+                }
+            }
+            return false
+        }
+
+        func snapshotIfRequested(_ host: NSView, _ window: NSWindow, name: String) throws -> NSBitmapImageRep {
+            window.displayIfNeeded()
+            host.layoutSubtreeIfNeeded()
+            let bitmap = try #require(host.bitmapImageRepForCachingDisplay(in: host.bounds))
+            host.cacheDisplay(in: host.bounds, to: bitmap)
+            if let output = ProcessInfo.processInfo.environment["FILE_HISTORY_SNAPSHOT_DIRECTORY"] {
+                let target = URL(fileURLWithPath: output)
+                try FileManager.default.createDirectory(at: target, withIntermediateDirectories: true)
+                let png = try #require(bitmap.representation(using: .png, properties: [:]))
+                try png.write(to: target.appendingPathComponent(name))
+            }
+            return bitmap
+        }
+
+        let store = FileContentStore()
+        defer { store.hide() }
+
+        // 2. Render each unavailable state in light & dark at compact width (360×500).
+        let scenarios: [(path: String, savePrefix: String?)] = [
+            ("data.bin", "unavailable-binary"),
+            ("legacy.txt", nil),
+            ("big.log", nil),
+            ("alias.link", nil),
+        ]
+        var openedTarget: String?
+        let openAction = OpenWorkspaceFileAction(directory: root) { path, _ in openedTarget = path }
+
+        for scenario in scenarios {
+            store.show(directory: root, path: scenario.path)
+            await store.readTask?.value
+            for scheme in [ColorScheme.light, .dark] {
+                let host = NSHostingView(rootView: FileContentView(store: store, path: scenario.path, findRequest: nil)
+                    .environment(\.folder, root)
+                    .environment(\.openWorkspaceFile, openAction)
+                    .environment(\.colorScheme, scheme)
+                    .frame(width: 360, height: 500)
+                    .background(Color(nsColor: .textBackgroundColor)))
+                let window = makeWindow(host)
+                window.appearance = NSAppearance(named: scheme == .dark ? .darkAqua : .aqua)
+                window.setContentSize(NSSize(width: 360, height: 500))
+                defer { window.close() }
+                var renderedBitmap: NSBitmapImageRep?
+                let ready = try await waitForLayout(host) {
+                    window.displayIfNeeded()
+                    host.layoutSubtreeIfNeeded()
+                    guard host.fittingSize.height > 100,
+                          let rep = host.bitmapImageRepForCachingDisplay(in: host.bounds) else { return false }
+                    host.cacheDisplay(in: host.bounds, to: rep)
+                    renderedBitmap = rep
+                    return hasNonUniformPixels(rep)
+                }
+                #expect(ready, "Expected rendered content for \(scenario.path) in \(scheme)")
+                #expect(host.fittingSize.width <= 360)
+                #expect(host.fittingSize.height <= 500)
+                if let prefix = scenario.savePrefix, let rep = renderedBitmap,
+                   let output = ProcessInfo.processInfo.environment["FILE_HISTORY_SNAPSHOT_DIRECTORY"] {
+                    let target = URL(fileURLWithPath: output)
+                    try FileManager.default.createDirectory(at: target, withIntermediateDirectories: true)
+                    let png = try #require(rep.representation(using: .png, properties: [:]))
+                    try png.write(to: target.appendingPathComponent("\(prefix)-\(scheme).png"))
+                }
+            }
+        }
+
+        // Verify symlink resolution & openWorkspaceFile action.
+        #expect(store.unavailableDetails?.resolvedInRepoPath == "real.txt")
+        if let target = store.unavailableDetails?.resolvedInRepoPath {
+            #expect(openAction(target))
+        }
+        #expect(openedTarget == "real.txt")
+
+        // 3. Verify real FileContentView transitions across Hex, Forced Text, Overview, Encoding, and Prefix Preview.
+        let host = NSHostingView(rootView: FileContentView(store: store, path: "data.bin", findRequest: nil)
+            .environment(\.folder, root)
+            .frame(width: 680, height: 480)
+            .background(Color(nsColor: .textBackgroundColor)))
+        let window = makeWindow(host)
+        window.setContentSize(NSSize(width: 680, height: 480))
+        defer { window.close() }
+
+        store.show(directory: root, path: "data.bin")
+        await store.readTask?.value
+        guard case .unavailable(.binary) = store.state else {
+            Issue.record("Expected binary unavailable state")
+            return
+        }
+
+        store.loadHex(offset: 0)
+        await store.readTask?.value
+        try #require(await waitForLayout(host) {
+            window.displayIfNeeded()
+            return descendants(host).compactMap { $0 as? NSTextView }.contains {
+                $0.string.contains("89 50 4E 47")
+            }
+        })
+        _ = try snapshotIfRequested(host, window, name: "unavailable-hex.png")
+
+        store.loadForcedText()
+        await store.readTask?.value
+        try #require(await waitForLayout(host) {
+            window.displayIfNeeded()
+            return descendants(host).compactMap { $0 as? FileContentTextView }.contains {
+                !$0.string.contains("\0") && $0.string.contains("\u{FFFD}")
+            }
+        })
+
+        store.returnToOverview()
+        await store.readTask?.value
+        try #require(await waitForLayout(host) {
+            window.displayIfNeeded()
+            return !descendants(host).contains { $0 is NSTextView }
+        })
+
+        // Legacy GB18030 file -> loadWithEncoding(.gb18030)
+        host.rootView = FileContentView(store: store, path: "legacy.txt", findRequest: nil)
+            .environment(\.folder, root)
+            .frame(width: 680, height: 480)
+            .background(Color(nsColor: .textBackgroundColor))
+        store.show(directory: root, path: "legacy.txt")
+        await store.readTask?.value
+        store.loadWithEncoding(.gb18030)
+        await store.readTask?.value
+        try #require(await waitForLayout(host) {
+            window.displayIfNeeded()
+            return descendants(host).compactMap { $0 as? FileContentTextView }.contains {
+                $0.string == "中文测试\n"
+            }
+        })
+
+        // Oversized >10 MiB file -> loadPrefixPreview()
+        host.rootView = FileContentView(store: store, path: "big.log", findRequest: nil)
+            .environment(\.folder, root)
+            .frame(width: 680, height: 480)
+            .background(Color(nsColor: .textBackgroundColor))
+        store.show(directory: root, path: "big.log")
+        await store.readTask?.value
+        store.loadPrefixPreview()
+        await store.readTask?.value
+        try #require(await waitForLayout(host) {
+            window.displayIfNeeded()
+            return descendants(host).compactMap { $0 as? FileContentTextView }.contains {
+                $0.string.hasPrefix("line of text\n")
+            }
+        })
+    }
+
     private func makeWindow(_ content: NSView) -> NSWindow {
         let window = NSWindow(contentRect: NSRect(x: 200, y: 200, width: 900, height: 640),
                               styleMask: [.borderless], backing: .buffered, defer: false)

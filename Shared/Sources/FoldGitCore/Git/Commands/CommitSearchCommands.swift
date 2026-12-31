@@ -12,14 +12,46 @@ public struct CommitSearchIndex: Sendable {
     public let entries: [Entry]
 
     public func hashes(matching text: String) throws -> [String] {
+        let hashPrefix = Self.normalizedHexPrefix(for: text)
         var matches: [String] = []
         for (offset, entry) in entries.enumerated() {
             if offset.isMultiple(of: 256) { try Task.checkCancellation() }
-            if [entry.author, entry.email, entry.message].contains(where: {
-                $0.range(of: text, options: [.caseInsensitive]) != nil
-            }) { matches.append(entry.hash) }
+            if (hashPrefix.map { Self.matchesHash(entry.hash, prefix: $0) } ?? false)
+                || [entry.author, entry.email, entry.message].contains(where: {
+                    $0.range(of: text, options: [.caseInsensitive]) != nil
+                }) {
+                matches.append(entry.hash)
+            }
         }
         return matches
+    }
+
+    private static func normalizedHexPrefix(for text: String) -> [UInt8]? {
+        let bytes = text.utf8
+        guard !bytes.isEmpty, bytes.count <= 64 else { return nil }
+        var prefix: [UInt8] = []
+        prefix.reserveCapacity(bytes.count)
+        for byte in bytes {
+            switch byte {
+            case UInt8(ascii: "0")...UInt8(ascii: "9"), UInt8(ascii: "a")...UInt8(ascii: "f"):
+                prefix.append(byte)
+            case UInt8(ascii: "A")...UInt8(ascii: "F"):
+                prefix.append(byte + 32)
+            default:
+                return nil
+            }
+        }
+        return prefix
+    }
+
+    private static func matchesHash(_ hash: String, prefix: [UInt8]) -> Bool {
+        let bytes = hash.utf8
+        guard bytes.count >= prefix.count else { return false }
+        for (hashByte, prefixByte) in zip(bytes, prefix) {
+            let normalized = (UInt8(ascii: "A")...UInt8(ascii: "F")).contains(hashByte) ? hashByte + 32 : hashByte
+            if normalized != prefixByte { return false }
+        }
+        return true
     }
 }
 

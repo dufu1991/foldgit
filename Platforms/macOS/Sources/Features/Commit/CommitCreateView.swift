@@ -5,6 +5,7 @@ struct CommitCreateView: View {
     @AppStorage(PreferenceKey.diffFileExpansion.rawValue) private var fileExpansion = AppPreferences.defaultDiffFileExpansion
     @AppStorage(PreferenceKey.changeFileLayout.rawValue) private var changeFileLayout = AppPreferences.defaultChangeFileLayout
     @CommitOperationsSetting private var disableCommitOperations
+    @AppStorage(PreferenceKey.hideReadOnlyModeBanner.rawValue) private var hideReadOnlyModeBanner = PreferenceDefaults.hideReadOnlyModeBanner
     @Environment(\.expandAllFiles) private var expandAllFilesID: UUID?
     @Environment(\.collapseAllFiles) private var collapseAllFilesID: UUID?
     @Environment(\.appearsActive) private var appearsActive
@@ -36,7 +37,9 @@ struct CommitCreateView: View {
             // which left blank space above the heading. This split sizes the pane explicitly.
             if disableCommitOperations {
                 VStack(spacing: 0) {
-                    readOnlyBanner
+                    if !hideReadOnlyModeBanner {
+                        readOnlyBanner
+                    }
                     ScrollView {
                         unstagedChanges
                         loadError
@@ -146,6 +149,10 @@ struct CommitCreateView: View {
         }
         .task(id: folder.url) {
             await refreshChanges()
+        }
+        .task(id: ChangeWatchKey(directory: folder.url, isActive: appearsActive)) {
+            guard appearsActive else { return }
+            await followFileChanges()
         }
         .errorSheet($store.error, operation: "Load Changes")
         .confirmationDialog(store.pendingDiscard?.title ?? "",
@@ -278,13 +285,22 @@ struct CommitCreateView: View {
                     .font(.callout)
                     .foregroundStyle(.secondary)
                     .frame(maxWidth: .infinity, alignment: .leading)
+                Button("Don't Show Again") {
+                    hideReadOnlyModeBanner = true
+                }
+                .buttonStyle(.bordered)
+                .controlSize(.small)
+                .fixedSize()
+                .accessibilityIdentifier("dismissReadOnlyModeBannerButton")
                 Button("Settings") {
                     SettingsWindowController.show(tab: .snippets)
                 }
                 .buttonStyle(.bordered)
                 .controlSize(.small)
                 .fixedSize()
+                .accessibilityIdentifier("readOnlyModeSettingsButton")
             }
+            .textSelection(.disabled)
             .padding(.horizontal)
             .padding(.vertical, 8)
             .background(.bar)
@@ -372,6 +388,34 @@ struct CommitCreateView: View {
     private func refreshChanges() async {
         await store.updateChanges(in: folder.url, fileExpansion: fileExpansion,
                                   layout: changeFileLayout, commitMessage: commitMessage)
+    }
+
+    private struct ChangeWatchKey: Hashable {
+        let directory: URL
+        let isActive: Bool
+    }
+
+    private var hasWorkingTreeChanges: Bool {
+        !store.diffRaw.isEmpty || !store.cachedDiffRaw.isEmpty || store.status?.isEmpty == false
+    }
+
+    /// Keeps the changes current while an agent edits files and the window is in front.
+    /// Bursts of events collapse into one read, and unchanged Git output is never parsed again.
+    private func followFileChanges() async {
+        var pending: Task<Void, Never>?
+        for await _ in RepositoryChangeMonitor.sourceChanges(in: folder.url.path) {
+            pending?.cancel()
+            pending = Task {
+                try? await Task.sleep(for: .milliseconds(700))
+                guard !Task.isCancelled else { return }
+                let hadChanges = hasWorkingTreeChanges
+                await refreshChanges()
+                if hadChanges != hasWorkingTreeChanges {
+                    isRefresh = true
+                }
+            }
+        }
+        pending?.cancel()
     }
 }
 

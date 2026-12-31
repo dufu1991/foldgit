@@ -83,6 +83,17 @@ struct ChangeFileTree: Equatable, Sendable {
         self.init(entries: untrackedFiles.map { Entry(id: $0, path: $0) })
     }
 
+    /// `a/b/c.swift` yields `a` and `a/b`.
+    static func ancestorDirectories(of path: String) -> [String] {
+        var result: [String] = []
+        var current = ""
+        for part in path.split(separator: "/").dropLast() {
+            current = current.isEmpty ? String(part) : current + "/" + part
+            result.append(current)
+        }
+        return result
+    }
+
     func visibleRows(collapsedDirectories: Set<String>) -> [Row] {
         var hiddenDepth: Int?
         return rows.filter { row in

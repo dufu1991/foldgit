@@ -270,6 +270,72 @@ final class ChangeFileTreePresentationTests: XCTestCase {
             }
         }
     }
+
+    @MainActor
+    func testComparisonSettingsAndBottomBarDisplayControlsRenderInBothAppearances() async throws {
+        let name = "FoldGit.SettingsChangeFileLayoutTests.\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: name))
+        defer { defaults.removePersistentDomain(forName: name) }
+        let raw = """
+        diff --git a/Sources/A.swift b/Sources/A.swift
+        index aaaaaaa..bbbbbbb 100644
+        --- a/Sources/A.swift
+        +++ b/Sources/A.swift
+        @@ -1 +1 @@
+        -let a = 1
+        +let a = 2
+        diff --git a/Sources/B.swift b/Sources/B.swift
+        index aaaaaaa..bbbbbbb 100644
+        --- a/Sources/B.swift
+        +++ b/Sources/B.swift
+        @@ -1 +1 @@
+        -let b = 1
+        +let b = 2
+        """
+        let files = try Diff(raw: raw).fileDiffs.map { ExpandableModel(isExpanded: false, model: $0) }
+        for dark in [false, true] {
+            let root = VStack(spacing: 0) {
+                ComparisonSettingsPane()
+                Divider()
+                CommitDetailBottomBar(
+                    fileDiffs: .constant(files),
+                    shortstat: "2 files changed",
+                    changeFileLayout: .constant(.tree),
+                    ignoreWhitespace: .constant(false),
+                    onToggleFilter: {},
+                    onExpandDirectories: {},
+                    onCollapseDirectories: {}
+                )
+            }
+            .defaultAppStorage(defaults)
+            .environment(\.locale, Locale(identifier: "zh-Hans"))
+            .background(Color(nsColor: .windowBackgroundColor))
+            .frame(width: 640, height: 420)
+            let view = NSHostingView(rootView: root)
+            view.appearance = NSAppearance(named: dark ? .darkAqua : .aqua)
+            let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 640, height: 420),
+                                  styleMask: [.borderless], backing: .buffered, defer: false)
+            window.isReleasedWhenClosed = false
+            window.contentView = view
+            window.orderBack(nil)
+            defer { window.close() }
+            view.layoutSubtreeIfNeeded()
+            try await Task.sleep(for: .milliseconds(150))
+            window.displayIfNeeded()
+            XCTAssertLessThanOrEqual(view.fittingSize.width, 640)
+            let image = try XCTUnwrap(view.bitmapImageRepForCachingDisplay(in: view.bounds))
+            view.cacheDisplay(in: view.bounds, to: image)
+            let png = try XCTUnwrap(image.representation(using: .png, properties: [:]))
+            let attachmentName = "comparison-settings-bottom-bar-\(dark ? "dark" : "light")"
+            let attachment = XCTAttachment(data: png, uniformTypeIdentifier: "public.png")
+            attachment.name = attachmentName
+            attachment.lifetime = .keepAlways
+            add(attachment)
+        }
+        let preference = AppStorage(wrappedValue: AppPreferences.defaultChangeFileLayout,
+                                    PreferenceKey.changeFileLayout.rawValue, store: defaults)
+        XCTAssertEqual(preference.wrappedValue, .tree)
+    }
 }
 
 @MainActor

@@ -31,6 +31,19 @@ struct PortableCoreTests {
         let output = try await GitRuntime.run(AuthorIdentityCommand(directory: repository.url))
         #expect(output.hasPrefix("FoldGit Portable <portable@example.com>"))
     }
+
+    @Test func readOnlyGitStatusSetsNoOptionalLocksAndPreservesIndexMtime() async throws {
+        let repository = try await TestRepository.create()
+        defer { repository.remove() }
+        let indexURL = repository.url.appendingPathComponent(".git/index")
+        let trackedURL = repository.url.appendingPathComponent("example.swift")
+        let originalMtime = try FileManager.default.attributesOfItem(atPath: indexURL.path)[.modificationDate] as? Date
+        try await Task.sleep(for: .milliseconds(1100))
+        try FileManager.default.setAttributes([.modificationDate: Date.now], ofItemAtPath: trackedURL.path)
+        _ = try await GitRuntime.run(GitStatus(directory: repository.url))
+        let afterMtime = try FileManager.default.attributesOfItem(atPath: indexURL.path)[.modificationDate] as? Date
+        #expect(originalMtime == afterMtime)
+    }
 }
 
 private struct AuthorIdentityCommand: RepositoryCommand {

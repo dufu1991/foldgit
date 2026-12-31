@@ -104,7 +104,16 @@ struct SquashCommitSheet: View {
                     .disabled(busy)
             }
             if busy { ProgressView() }
-            if let diagnostic { Text(verbatim: diagnostic).foregroundStyle(.red).textSelection(.enabled) }
+            if let diagnostic {
+                ScrollView {
+                    Text(verbatim: diagnostic)
+                        .font(.system(.callout, design: .monospaced))
+                        .foregroundStyle(.red)
+                        .textSelection(.enabled)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                }
+                .frame(maxHeight: 120)
+            }
             HStack {
                 Button("Cancel", role: .cancel) { dismiss() }.keyboardShortcut(.cancelAction).disabled(executing)
                 Spacer()
@@ -143,6 +152,6 @@ struct SquashCommitSheet: View {
             try CommitOperations.requireEnabled()
             let hash = try await GitSquash.execute(plan, message: message, in: directory)
             onComplete(hash); dismiss()
-        } catch { diagnostic = error.localizedDescription; self.plan = nil }
+        } catch { diagnostic = error.localizedDescription }
     }
 }

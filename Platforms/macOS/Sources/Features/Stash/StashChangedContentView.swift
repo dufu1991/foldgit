@@ -3,6 +3,7 @@ import SwiftUI
 
 struct StashChangedContentView: View {
     @AppStorage(PreferenceKey.diffFileExpansion.rawValue) private var fileExpansion = AppPreferences.defaultDiffFileExpansion
+    @AppStorage(PreferenceKey.changeFileLayout.rawValue) private var changeFileLayout = AppPreferences.defaultChangeFileLayout
     
     var folder: WorkspaceEntry
     @Binding var showingStashChanged: Bool
@@ -10,6 +11,8 @@ struct StashChangedContentView: View {
     var onTapDropButton: ((StashListEntry) -> Void)?
     @State private var selectionStashID: Int?
     @State private var fileDiffs: [ExpandableModel<FileDiff>] = []
+    @State private var fileTree = ChangeFileTree()
+    @State private var collapsedDirectories: Set<String> = []
     @State private var isLoadingDiff = false
     @State private var isWorking = false
     @State private var droppingStash: StashListEntry?
@@ -52,7 +55,8 @@ struct StashChangedContentView: View {
                 } else if selectionStashID != nil {
                     ScrollView {
                         VStack(spacing: 0) {
-                            StashChangedDetailContentView(fileDiffs: $fileDiffs)
+                            StashChangedDetailContentView(fileDiffs: $fileDiffs, layout: changeFileLayout,
+                                                          tree: fileTree, collapsedDirectories: $collapsedDirectories)
                                 .environment(\.folder, folder.url)
                                 .environment(\.diffFileContext, selectionStashID.map {
                                     DiffFileContext(old: .revision("stash@{\($0)}^1"), new: .revision("stash@{\($0)}"))
@@ -119,11 +123,16 @@ struct StashChangedContentView: View {
     }
 
     private var displayControls: some View {
-        DiffDisplayControls(onExpandAll: {
-            fileDiffs = fileDiffs.settingExpansion(true)
-        }, onCollapseAll: {
-            fileDiffs = fileDiffs.settingExpansion(false)
-        })
+        DiffDisplayControls(showsFileControls: !fileDiffs.isEmpty,
+                            changeFileLayout: fileDiffs.isEmpty ? nil : $changeFileLayout,
+                            onExpandDirectories: { collapsedDirectories = [] },
+                            onCollapseDirectories: { collapsedDirectories = fileTree.directoryPaths },
+                            onExpandAll: {
+                                fileDiffs = fileDiffs.settingExpansion(true)
+                            },
+                            onCollapseAll: {
+                                fileDiffs = fileDiffs.settingExpansion(false)
+                            })
     }
 
     private var stashActions: some View {
@@ -177,18 +186,27 @@ struct StashChangedContentView: View {
     private func updateDiff() async {
         guard let index = selectionStashID else {
             fileDiffs = []
+            fileTree = ChangeFileTree()
+            collapsedDirectories = []
             return
         }
         isLoadingDiff = true
         fileDiffs = []
+        fileTree = ChangeFileTree()
+        collapsedDirectories = []
         defer { isLoadingDiff = false }
         do {
             let raw = try await GitRuntime.run(GitStashShowDiff(directory: folder.url, index: index))
-            let diffs = try await DiffLoading.expandableFileDiffs(raw: raw, preference: fileExpansion)
+            let prepared = try await DiffLoading.prepare(raw: raw, expanded: fileExpansion.isExpanded)
             try Task.checkCancellation()
-            fileDiffs = diffs
+            fileDiffs = prepared.files
+            fileTree = prepared.tree
+            collapsedDirectories.formIntersection(fileTree.directoryPaths)
         } catch {
             guard !Task.isCancelled else { return }
+            fileDiffs = []
+            fileTree = ChangeFileTree()
+            collapsedDirectories = []
             self.error = OperationFailure("Load Stash Changes", error)
         }
     }

@@ -3,7 +3,36 @@ import FoldGitCore
 import Foundation
 import SwiftUI
 
+struct ActivationRefreshGate {
+    private(set) var skipNextActivation = false
+
+    mutating func handlePresentationDismissed(appearsActive: Bool) {
+        if !appearsActive {
+            skipNextActivation = true
+        }
+    }
+
+    mutating func handleActiveChange(_ active: Bool, readyForNavigation: Bool, isModalPresented: Bool) -> Bool {
+        if active {
+            if skipNextActivation {
+                skipNextActivation = false
+                return false
+            }
+            return readyForNavigation && !isModalPresented
+        }
+        if isModalPresented {
+            skipNextActivation = true
+        }
+        return false
+    }
+}
+
 struct RepositoryScreen: View {
+    private struct SourceViewTaskID: Equatable {
+        let mode: RepositoryBrowseMode
+        let unavailable: Bool
+    }
+
     @Environment(WorktreeStore.self) private var worktrees
     @Environment(\.openWorktree) private var openWorktree
     @Environment(\.worktreeVisibility) private var worktreeVisibility
@@ -17,6 +46,9 @@ struct RepositoryScreen: View {
     let tab: RepositoryTab
     var quickOpen: () -> Void = {}
     var searchRepository: () -> Void = {}
+    var onLocateRepository: (() -> Void)? = nil
+    var onRemoveRepository: (() -> Void)? = nil
+    var onAvailabilityChange: (() -> Void)? = nil
     private var browseMode: RepositoryBrowseMode { tab.mode }
     private var openedFilePath: String? { tab.filePath }
     @State private var readyForNavigation = false
@@ -29,7 +61,13 @@ struct RepositoryScreen: View {
     private var isLoading: Bool { runningOperation != nil }
     @State private var isFetching = false
     @State private var error: Error?
+    @State private var backgroundError: OperationFailure?
+    @State private var dismissedBackgroundErrorReason: String?
+    @State private var isRefreshingModels = false
+    @State private var activationRefreshGate = ActivationRefreshGate()
     @State private var showing = RepositoryPresentation()
+    private var isUnavailable: Bool { session.unavailableReason != nil }
+    private var isModalPresented: Bool { error != nil || showing.isPresented || Self.isModalOrChildWindowActive() }
     private var branch: Branch? { session.branch }
     @State private var selectionLogID: String?
     @State private var searchText = ""
@@ -44,8 +82,15 @@ struct RepositoryScreen: View {
     @State private var menuApplications = OpenInStore()
     private static let terminalURL = NSWorkspace.shared.urlForApplication(withBundleIdentifier: "com.apple.Terminal")
 
+    private static func isModalOrChildWindowActive() -> Bool {
+        guard NSApp.isActive else { return false }
+        if NSApp.modalWindow != nil || NSApp.mainWindow?.attachedSheet != nil { return true }
+        guard let key = NSApp.keyWindow else { return false }
+        return key.sheetParent != nil || key.parent != nil || key is NSPanel
+    }
+
     private func preloadSourceFiles() async {
-        guard browseMode == .commits, logStore.snapshot != nil else { return }
+        guard !isUnavailable, browseMode == .commits, logStore.snapshot != nil else { return }
         try? await Task.sleep(for: .milliseconds(300))
         guard !Task.isCancelled, browseMode == .commits else { return }
         let index = RepositoryFileIndex.shared
@@ -54,7 +99,7 @@ struct RepositoryScreen: View {
         }
     }
 
-    private var observedContent: some View {
+    private var taskContent: some View {
         repositoryContent
         .focusedSceneValue(\.repositoryMenu, menuContext)
         .onAppear {
@@ -68,15 +113,32 @@ struct RepositoryScreen: View {
             await navigate(to: target)
             if !Task.isCancelled, tab.navigation == target { tab.navigation = nil }
         }
-        .onChange(of: showing.isPresented) { _, presented in
-            if presented { fileHistory.suspendQueries() }
-            else { fileHistory.refresh() }
+        .onChange(of: error != nil) { wasPresented, isPresented in
+            if wasPresented && !isPresented {
+                activationRefreshGate.handlePresentationDismissed(appearsActive: appearsActive)
+            }
+        }
+        .onChange(of: showing.isPresented) { wasPresented, presented in
+            if presented {
+                fileHistory.suspendQueries()
+            } else {
+                if wasPresented {
+                    activationRefreshGate.handlePresentationDismissed(appearsActive: appearsActive)
+                }
+                if !isUnavailable {
+                    fileHistory.refresh()
+                }
+            }
         }
         .task {
             let firstLoad = branch == nil
-            if firstLoad {
+            if firstLoad, RepositoryLocation.availability(at: folder.url) == .available {
                 do { try await GitSquash.recover(in: folder.url) }
-                catch { self.error = error }
+                catch {
+                    if !session.recordUnavailableIfNeeded(in: folder.url, error: error) {
+                        self.error = error
+                    }
+                }
             }
             if browseMode == .commits { logStore.scroll(to: selectionLog?.id) }
             await refreshModels(fetchRemote: firstLoad)
@@ -85,8 +147,12 @@ struct RepositoryScreen: View {
         .task(id: logStore.snapshot != nil, priority: .utility) {
             await preloadSourceFiles()
         }
-        .task(id: browseMode) {
+        .task(id: SourceViewTaskID(mode: browseMode, unavailable: isUnavailable)) {
             guard browseMode == .files else { return }
+            guard !isUnavailable, RepositoryLocation.availability(at: folder.url) == .available else {
+                fileHistory.deactivate()
+                return
+            }
             fileHistory.activate(in: folder.url)
             if let openedFilePath, fileHistory.selectedPath != openedFilePath {
                 fileHistory.openFile(openedFilePath)
@@ -101,6 +167,10 @@ struct RepositoryScreen: View {
                 }
             }
         }
+    }
+
+    private var observedContent: some View {
+        taskContent
         .onChange(of: openedFilePath) { _, path in
             guard browseMode == .files, fileHistory.isActive, fileHistory.selectedPath != path else { return }
             if let path { fileHistory.openFile(path) }
@@ -114,8 +184,36 @@ struct RepositoryScreen: View {
         }
         .onChange(of: logStore.error?.localizedDescription) { _, _ in
             if let error = logStore.error {
-                self.error = OperationFailure("Commit History", error)
+                if session.recordUnavailableIfNeeded(in: folder.url, error: error) {
+                    logStore.error = nil
+                } else if !isRefreshingModels {
+                    self.error = OperationFailure("Commit History", error)
+                }
             }
+        }
+        .onChange(of: fileHistory.error?.localizedDescription) { _, _ in
+            if let fileError = fileHistory.error,
+               session.recordUnavailableIfNeeded(in: folder.url, error: fileError) {
+                fileHistory.error = nil
+                fileHistory.deactivate()
+            }
+        }
+        .onChange(of: fileHistory.backgroundError?.localizedDescription) { _, _ in
+            if let fileError = fileHistory.backgroundError,
+               session.recordUnavailableIfNeeded(in: folder.url, error: fileError) {
+                fileHistory.backgroundError = nil
+                fileHistory.deactivate()
+            }
+        }
+        .onChange(of: session.unavailableReason) { _, reason in
+            if reason != nil {
+                error = nil
+                backgroundError = nil
+                dismissedBackgroundErrorReason = nil
+                fileHistory.deactivate()
+                syncHistorySelection()
+            }
+            onAvailabilityChange?()
         }
         .onChange(of: selectionLogID, {
             selectionLog = logStore.log(for: selectionLogID)
@@ -129,7 +227,7 @@ struct RepositoryScreen: View {
         .onChange(of: isRefresh, { oldValue, newValue in
             if newValue {
                 Task {
-                    await refreshModels()
+                    await refreshModels(presentError: true)
                     isRefresh = false
                 }
             }
@@ -191,6 +289,15 @@ struct RepositoryScreen: View {
         } message: { remote in
             Text("Create a local branch that tracks \"\(remote.name)\", or check out its commit without a branch.")
         }
+        .confirmationDialog("Push and Set Upstream?", isPresented: Binding(
+            get: { showing.upstreamPush != nil }, set: { if !$0 { showing.upstreamPush = nil } }
+        ), titleVisibility: .visible, presenting: showing.upstreamPush) { tracking in
+            Button("Push") { performPush(tracking) }
+                .keyboardShortcut(.defaultAction)
+            Button("Cancel", role: .cancel) {}
+        } message: { tracking in
+            Text("Push local branch to “\(tracking.remote)/\(tracking.remoteBranch)” and set it as the upstream branch.")
+        }
         .errorSheet($error, operation: "Load Repository")
         .sheet(item: $showing.createNewBranchFrom, content: { _ in
             CreateNewBranchSheet(folder: folder, showingCreateNewBranchFrom: $showing.createNewBranchFrom) {
@@ -235,23 +342,20 @@ struct RepositoryScreen: View {
         .toolbar {
             ToolbarItem(placement: .navigation) {
                 branchesButton()
-                    .disabled(isLoading)
+                    .disabled(runningOperation == .branch || isUnavailable)
             }
-            ToolbarItem(id: "repositoryBrowseMode", placement: .navigation) {
-                Picker("Repository View", selection: Binding(
-                    get: { tabs.selected.mode }, set: tabs.switchToMode
-                )) {
-                    ForEach(RepositoryBrowseMode.allCases, id: \.self) { mode in
-                        Text(mode.titleResource).tag(mode)
-                    }
+            ToolbarItem(id: RepositoryBrowseMode.commits.toolbarIdentifier, placement: .primaryAction) {
+                BrowseModeToolbarButton(mode: .commits, isSelected: tabs.selected.mode == .commits) {
+                    tabs.switchToMode(.commits)
                 }
-                .pickerStyle(.segmented)
-                .labelsHidden()
-                .fixedSize()
-                .accessibilityIdentifier("repositoryBrowseMode")
             }
-            .sharedBackgroundVisibility(.hidden)
+            ToolbarItem(id: RepositoryBrowseMode.files.toolbarIdentifier, placement: .primaryAction) {
+                BrowseModeToolbarButton(mode: .files, isSelected: tabs.selected.mode == .files) {
+                    tabs.switchToMode(.files)
+                }
+            }
             if browseMode == .commits {
+                ToolbarSpacer(.fixed, placement: .primaryAction)
                 syncTools
                 gitTools
             } else {
@@ -259,14 +363,17 @@ struct RepositoryScreen: View {
                 ToolbarItem(id: "quickOpenFile", placement: .primaryAction) {
                     Button("Quick Open File", systemImage: "doc.text.magnifyingglass", action: quickOpen)
                         .help("Quick Open File")
+                        .disabled(isUnavailable)
                 }
                 ToolbarItem(id: "searchRepository", placement: .primaryAction) {
                     Button("Search in Repository", systemImage: "magnifyingglass", action: searchRepository)
                         .help("Search in Repository")
+                        .disabled(isUnavailable)
                 }
             }
             ToolbarItem(placement: .primaryAction) {
                 OpenInMenu(directory: folder.url, store: menuApplications, onError: { error = $0 })
+                    .disabled(isUnavailable)
             }
             if browseMode == .commits {
                 ToolbarSpacer(.flexible, placement: .primaryAction)
@@ -280,7 +387,7 @@ struct RepositoryScreen: View {
             } else {
                 ToolbarItem(id: "sourceMore", placement: .primaryAction) {
                     Menu("More", systemImage: "ellipsis") {
-                        Button("Refresh", systemImage: "arrow.clockwise") { Task { await refreshModels() } }
+                        Button("Refresh", systemImage: "arrow.clockwise") { Task { await refreshModels(presentError: true) } }
                         Button("Log", systemImage: "terminal") { toggleCommandLog() }
                     }
                     .help("More")
@@ -294,8 +401,9 @@ struct RepositoryScreen: View {
                 }
             }
         }
-        .onReceive(NotificationCenter.default.publisher(for: NSApplication.willBecomeActiveNotification)) { _ in
-            guard appearsActive else { return }
+        .onChange(of: appearsActive) { _, active in
+            guard activationRefreshGate.handleActiveChange(active, readyForNavigation: readyForNavigation,
+                                                             isModalPresented: isModalPresented) else { return }
             Task {
                 await refreshModels()
             }
@@ -332,17 +440,17 @@ struct RepositoryScreen: View {
         }
         ToolbarItem(placement: .primaryAction) {
             fetchButton()
-                .disabled(isLoading)
+                .disabled(isLoading || isUnavailable)
         }
         ToolbarSpacer(.fixed, placement: .primaryAction)
         ToolbarItem(id: "repositoryPull", placement: .primaryAction) {
             pullButton()
-                .disabled(isFetching || isLoading)
+                .disabled(isFetching || isLoading || isUnavailable)
         }
         ToolbarSpacer(.fixed, placement: .primaryAction)
         ToolbarItem(id: "repositoryPush", placement: .primaryAction) {
             pushButton()
-                .disabled(isFetching || isLoading)
+                .disabled(isFetching || isLoading || isUnavailable)
         }
         ToolbarSpacer(.fixed, placement: .primaryAction)
     }
@@ -350,20 +458,20 @@ struct RepositoryScreen: View {
     @ToolbarContentBuilder private var gitTools: some ToolbarContent {
         ToolbarItem(placement: .primaryAction) {
             addBranchButton()
-                .disabled(isLoading)
+                .disabled(isLoading || isUnavailable)
         }
         ToolbarItem(placement: .primaryAction) {
             tagButton()
-                .disabled(isLoading)
+                .disabled(isUnavailable)
         }
         ToolbarSpacer(.fixed, placement: .primaryAction)
         ToolbarItem(placement: .primaryAction) {
             stashButton()
-                .disabled(isLoading)
+                .disabled(runningOperation == .stash || isUnavailable)
         }
         ToolbarItem(placement: .primaryAction) {
             compareButton()
-                .disabled(isLoading)
+                .disabled(isUnavailable)
         }
         ToolbarSpacer(.fixed, placement: .primaryAction)
     }
@@ -372,7 +480,42 @@ struct RepositoryScreen: View {
         VStack(spacing: 0) {
             // Shares the toolbar edge with the detail column, whose scroll view draws its line there.
             Divider()
-            if browseMode == .files {
+            if let failure = backgroundError, !isUnavailable {
+                HStack(spacing: 8) {
+                    Image(systemName: "exclamationmark.triangle.fill")
+                        .foregroundStyle(.orange)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(verbatim: failure.operation)
+                            .font(.callout.weight(.medium))
+                        Text(verbatim: failure.reason)
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                            .lineLimit(2)
+                    }
+                    .help(failure.reason)
+                    Spacer(minLength: 0)
+                    Button("Try Again") {
+                        Task { await refreshModels(presentError: true) }
+                    }
+                    .controlSize(.small)
+                    Button {
+                        dismissedBackgroundErrorReason = failure.reason
+                        backgroundError = nil
+                    } label: {
+                        Image(systemName: "xmark")
+                    }
+                    .buttonStyle(.borderless)
+                    .help("Close")
+                    .accessibilityLabel(Text("Close"))
+                }
+                .padding(.horizontal, 12)
+                .padding(.vertical, 8)
+                .background(.bar)
+                Divider()
+            }
+            if let unavailable = session.unavailableReason {
+                unavailableView(for: unavailable)
+            } else if browseMode == .files {
                 RepositoryFileTreeView(store: fileHistory)
             } else {
                 HStack(spacing: 8) {
@@ -454,7 +597,7 @@ struct RepositoryScreen: View {
         }
         .scrollEdgeEffectStyle(.hard, for: .vertical)
         .safeAreaBar(edge: .bottom, spacing: 0) {
-            if browseMode == .commits {
+            if !isUnavailable && browseMode == .commits {
                 HStack(spacing: 0) {
                     Spacer()
                     countText()
@@ -484,23 +627,77 @@ struct RepositoryScreen: View {
             }
         }
         .overlay {
-            if browseMode == .commits && logStore.commits.isEmpty && logStore.totalCommitsCount == nil
-                && logStore.error == nil && session.error == nil && !logStore.isSearching && logStore.notCommitted?.isEmpty != false {
-                DelayedProgressView()
-            } else if browseMode == .commits && logStore.commits.isEmpty && !logStore.searchText.isEmpty && !logStore.isSearching {
-                Text("No Results").foregroundStyle(.secondary)
-            } else if browseMode == .commits && logStore.searchText.isEmpty && !logStore.isSearching
-                        && logStore.totalCommitsCount == 0 && logStore.error == nil {
-                // Never covers the working tree row's clicks, which stay available before the first commit.
-                ContentUnavailableView {
-                    Label("No Commits Yet", systemImage: "clock.arrow.circlepath")
-                } description: {
-                    Text("Commits appear here after the first commit is made.")
+            if !isUnavailable {
+                if browseMode == .commits && logStore.commits.isEmpty && logStore.totalCommitsCount == nil
+                    && logStore.error == nil && session.error == nil && !logStore.isSearching && logStore.notCommitted?.isEmpty != false {
+                    DelayedProgressView()
+                } else if browseMode == .commits && logStore.commits.isEmpty && !logStore.searchText.isEmpty && !logStore.isSearching {
+                    Text("No Results").foregroundStyle(.secondary)
+                } else if browseMode == .commits && logStore.searchText.isEmpty && !logStore.isSearching
+                            && logStore.totalCommitsCount == 0 && logStore.error == nil {
+                    // Never covers the working tree row's clicks, which stay available before the first commit.
+                    ContentUnavailableView {
+                        Label("No Commits Yet", systemImage: "clock.arrow.circlepath")
+                    } description: {
+                        Text("Commits appear here after the first commit is made.")
+                    }
+                    .allowsHitTesting(false)
+                    .accessibilityIdentifier("noCommitsYet")
                 }
-                .allowsHitTesting(false)
-                .accessibilityIdentifier("noCommitsYet")
             }
         }
+    }
+
+    private func unavailableTitle(for reason: RepositoryAvailability) -> LocalizedStringKey {
+        switch reason {
+        case .notAGitRepository: "Not a Git Repository"
+        case .directoryMissing, .available: "Repository Not Found"
+        }
+    }
+
+    private func unavailableMessage(for reason: RepositoryAvailability) -> LocalizedStringKey {
+        switch reason {
+        case .notAGitRepository: "This folder is no longer a Git repository. It may have been moved or its Git metadata was removed."
+        case .directoryMissing, .available: "The folder could not be found at this path. It may have been moved, renamed, or deleted."
+        }
+    }
+
+    private func unavailableView(for reason: RepositoryAvailability) -> some View {
+        ContentUnavailableView {
+            Label {
+                Text(unavailableTitle(for: reason))
+            } icon: {
+                Image(systemName: "folder.badge.questionmark")
+            }
+        } description: {
+            VStack(spacing: 8) {
+                Text(unavailableMessage(for: reason))
+                Text(verbatim: folder.url.path)
+                    .font(.caption.monospaced())
+                    .foregroundStyle(.secondary)
+                    .multilineTextAlignment(.center)
+                    .textSelection(.enabled)
+            }
+        } actions: {
+            VStack(spacing: 8) {
+                if let onLocateRepository {
+                    Button("Locate Repository", action: onLocateRepository)
+                        .buttonStyle(.borderedProminent)
+                        .accessibilityIdentifier("locateMissingRepositoryButton")
+                }
+                HStack(spacing: 8) {
+                    Button("Try Again") {
+                        Task { await refreshModels(presentError: true) }
+                    }
+                    .accessibilityIdentifier("retryMissingRepositoryButton")
+                    if let onRemoveRepository {
+                        Button("Remove from Sidebar", role: .destructive, action: onRemoveRepository)
+                            .accessibilityIdentifier("removeMissingRepositoryButton")
+                    }
+                }
+            }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 
     private func syncHistorySelection() {
@@ -520,27 +717,23 @@ struct RepositoryScreen: View {
 
     private var menuContext: RepositoryMenuContext {
         var actions = MenuActions()
-        if !isLoading && !isFetching && !showing.isPresented {
-            actions[.refresh] = { Task { await refreshModels() } }
-            actions[.fetch] = fetchChanges
+        if isUnavailable {
+            if !isLoading && !isFetching && !showing.isPresented {
+                actions[.refresh] = { Task { await refreshModels(presentError: true) } }
+            }
+            return RepositoryMenuContext(actions: actions, directory: folder.url, historyScope: logStore.scope,
+                setHistoryScope: { _ in }, applications: [], openApplication: { _ in }, isOpeningApplication: false)
+        }
+        // Keep read-only navigation, search, and inspection available during fetch, pull, and push.
+        if !showing.isPresented {
             actions[.searchCommits] = { tabs.navigateToGit(.search) }
             actions[.showBranches] = { showing.branches = true }
-            actions[.newBranch] = { showing.createNewBranchFrom = branch ?? Branch(name: "HEAD", isCurrent: true) }
             actions[.showTags] = { showing.tags = true }
             actions[.showStashes] = { showing.stashChanged = true }
             actions[.compare] = { showing.compareRevisions = true }
             actions[.showChanges] = { tabs.navigateToGit(.workingTree) }
             if browseMode == .files || logStore.snapshot?.headHash != nil {
                 actions[.revealHead] = { tabs.navigateToGit(.head) }
-            }
-            if let branch, !branch.isDetached {
-                actions[.renameBranch] = { showing.renameBranch = branch }
-                if !disableCommitOperations { actions[.mergeBranch] = { showing.mergeBranch = true } }
-                actions[.push] = pushChanges
-                if syncState.tracking?.upstream != nil { actions[.pull] = pullChanges }
-            }
-            if logStore.notCommitted?.isEmpty == false {
-                actions[.stash] = { runMenuOperation("Stash All Changes", button: .stash) { try await GitRuntime.run(GitStash(directory: folder.url)) } }
             }
             if let terminal = Self.terminalURL {
                 actions[.openTerminal] = {
@@ -557,6 +750,22 @@ struct RepositoryScreen: View {
                     NSPasteboard.general.clearContents()
                     NSPasteboard.general.setString(target.hash, forType: .string)
                 }
+            }
+        }
+        if !isLoading && !isFetching && !showing.isPresented {
+            actions[.refresh] = { Task { await refreshModels(presentError: true) } }
+            actions[.fetch] = fetchChanges
+            actions[.newBranch] = { showing.createNewBranchFrom = branch ?? Branch(name: "HEAD", isCurrent: true) }
+            if let branch, !branch.isDetached {
+                actions[.renameBranch] = { showing.renameBranch = branch }
+                if !disableCommitOperations { actions[.mergeBranch] = { showing.mergeBranch = true } }
+                actions[.push] = pushChanges
+                if syncState.tracking?.upstream != nil { actions[.pull] = pullChanges }
+            }
+            if logStore.notCommitted?.isEmpty == false {
+                actions[.stash] = { runMenuOperation("Stash All Changes", button: .stash) { try await GitRuntime.run(GitStash(directory: folder.url)) } }
+            }
+            if let target = selectedCommit {
                 actions[.newTag] = { showing.createNewTagAt = target }
                 actions[.checkoutCommit] = { showing.commitOperation = .checkout(target) }
                 if !disableCommitOperations { actions[.revertCommit] = { showing.commitOperation = .revert(target) } }
@@ -709,11 +918,28 @@ struct RepositoryScreen: View {
     }
 
     /// Only opening the repository fetches; local operations refresh from local refs.
-    private func refreshModels(fetchRemote: Bool = false) async {
+    private func refreshModels(fetchRemote: Bool = false, presentError: Bool = false) async {
+        isRefreshingModels = true
+        defer { isRefreshingModels = false }
         await session.refresh(in: folder.url, fetchRemote: fetchRemote, loadHistory: browseMode == .commits)
         guard !Task.isCancelled else { return }
-        if let error = session.error { self.error = OperationFailure("Load Repository", error) }
-        if browseMode == .files && !fetchRemote { fileHistory.refresh() }
+        if let sessionError = session.error {
+            let failure = OperationFailure("Load Repository", sessionError)
+            if presentError {
+                backgroundError = nil
+                dismissedBackgroundErrorReason = nil
+                self.error = failure
+            } else if dismissedBackgroundErrorReason != failure.reason && backgroundError?.reason != failure.reason {
+                backgroundError = failure
+            }
+        } else {
+            backgroundError = nil
+            dismissedBackgroundErrorReason = nil
+        }
+        if session.unavailableReason == nil && browseMode == .files && !fetchRemote {
+            if fileHistory.isActive { fileHistory.refresh() }
+            else { fileHistory.activate(in: folder.url) }
+        }
         if browseMode == .commits, let selectionLog { self.selectionLog = logStore.log(for: selectionLog.id) }
     }
 
@@ -929,7 +1155,6 @@ struct RepositoryScreen: View {
         guard !isLoading, !isFetching else { return }
         beginOperation(.push)
         Task {
-            defer { endOperation() }
             do {
                 guard let branch, !branch.isDetached else {
                     throw GenericError(errorDescription: String(localized: "Switch to a branch before pulling or pushing."))
@@ -937,6 +1162,28 @@ struct RepositoryScreen: View {
                 guard let tracking = try await TrackingBranch.inspect(in: folder.url, branch: branch.name) else {
                     throw GenericError(errorDescription: String(localized: "No remote repository is configured."))
                 }
+                if tracking.upstream == nil {
+                    endOperation()
+                    showing.upstreamPush = tracking
+                    return
+                }
+                defer { endOperation() }
+                try await GitRuntime.run(GitPush(directory: folder.url, refspec: "HEAD:refs/heads/\(tracking.remoteBranch)", remote: tracking.remote, setUpstream: false))
+                syncState.shouldPush = false
+                await refreshModels()
+            } catch {
+                endOperation()
+                self.error = OperationFailure("Push", error)
+            }
+        }
+    }
+
+    private func performPush(_ tracking: TrackingBranch) {
+        guard !isLoading, !isFetching else { return }
+        beginOperation(.push)
+        Task {
+            defer { endOperation() }
+            do {
                 try await GitRuntime.run(GitPush(directory: folder.url, refspec: "HEAD:refs/heads/\(tracking.remoteBranch)", remote: tracking.remote, setUpstream: tracking.upstream == nil))
                 syncState.shouldPush = false
                 await refreshModels()
@@ -952,6 +1199,27 @@ struct RepositoryScreen: View {
         } else {
             return Text("")
         }
+    }
+}
+
+struct BrowseModeToolbarButton: View {
+    let mode: RepositoryBrowseMode
+    let isSelected: Bool
+    let onSelect: () -> Void
+
+    var body: some View {
+        Toggle(isOn: Binding(
+            get: { isSelected },
+            set: { if $0 { onSelect() } }
+        )) {
+            Label {
+                Text(mode.titleResource)
+            } icon: {
+                mode.toolbarIcon
+            }
+        }
+        .help(Text(mode.titleResource))
+        .accessibilityIdentifier(mode.toolbarIdentifier)
     }
 }
 

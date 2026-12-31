@@ -2,6 +2,7 @@ import AppKit
 import FoldGitCore
 import FoldGitTestSupport
 import Foundation
+import Observation
 import ServiceManagement
 import SwiftUI
 import Testing
@@ -533,6 +534,90 @@ struct AppPreferencesTests {
     }
 
     @MainActor
+    @Test func browseModeToolbarButtonsFollowDisplayModeAndKeepSelectionOnReclick() async throws {
+        #expect(NSImage(named: "git.mark") != nil)
+        let state = BrowseModeToolbarTestState()
+        let controller = NSHostingController(rootView: BrowseModeToolbarTestView(state: state))
+        let window = NSWindow(
+            contentRect: NSRect(x: 0, y: 0, width: 640, height: 180),
+            styleMask: [.titled, .closable, .fullSizeContentView],
+            backing: .buffered,
+            defer: false
+        )
+        window.isReleasedWhenClosed = false
+        window.contentViewController = controller
+        window.makeKeyAndOrderFront(nil)
+        defer { window.close() }
+        try await Task.sleep(for: .milliseconds(150))
+
+        let toolbar = try #require(window.toolbar)
+        let gitItem = try #require(toolbar.items.first { $0.itemIdentifier.rawValue == RepositoryBrowseMode.commits.toolbarIdentifier })
+        let sourceItem = try #require(toolbar.items.first { $0.itemIdentifier.rawValue == RepositoryBrowseMode.files.toolbarIdentifier })
+        #expect(gitItem.isBordered)
+        #expect(sourceItem.isBordered)
+        #expect(gitItem.label == RepositoryBrowseMode.commits.title)
+        #expect(sourceItem.label == RepositoryBrowseMode.files.title)
+
+        for displayMode in [NSToolbar.DisplayMode.iconOnly, .iconAndLabel, .iconOnly] {
+            toolbar.displayMode = displayMode
+            try await Task.sleep(for: .milliseconds(100))
+            let currentGit = try #require(toolbar.items.first { $0.itemIdentifier.rawValue == RepositoryBrowseMode.commits.toolbarIdentifier })
+            let currentSource = try #require(toolbar.items.first { $0.itemIdentifier.rawValue == RepositoryBrowseMode.files.toolbarIdentifier })
+            #expect(currentGit === gitItem)
+            #expect(currentSource === sourceItem)
+            #expect(currentGit.label == RepositoryBrowseMode.commits.title)
+            #expect(currentSource.label == RepositoryBrowseMode.files.title)
+        }
+
+        // Clicking the active toggle must keep it selected.
+        try clickToolbarItem(gitItem, in: window)
+        try await Task.sleep(for: .milliseconds(100))
+        #expect(state.mode == .commits)
+
+        // Clicking the inactive toggle switches modes.
+        try clickToolbarItem(sourceItem, in: window)
+        try await Task.sleep(for: .milliseconds(100))
+        #expect(state.mode == .files)
+
+        // Re-clicking the newly active toggle keeps it selected.
+        try clickToolbarItem(sourceItem, in: window)
+        try await Task.sleep(for: .milliseconds(100))
+        #expect(state.mode == .files)
+    }
+
+    @MainActor
+    private func clickToolbarItem(_ item: NSToolbarItem, in window: NSWindow) throws {
+        let view = try #require(item.view)
+        let rect = view.convert(view.bounds, to: nil)
+        let point = NSPoint(x: rect.midX, y: rect.midY)
+        let timestamp = ProcessInfo.processInfo.systemUptime
+        let down = try #require(NSEvent.mouseEvent(
+            with: .leftMouseDown,
+            location: point,
+            modifierFlags: [],
+            timestamp: timestamp,
+            windowNumber: window.windowNumber,
+            context: nil,
+            eventNumber: 1,
+            clickCount: 1,
+            pressure: 1
+        ))
+        let up = try #require(NSEvent.mouseEvent(
+            with: .leftMouseUp,
+            location: point,
+            modifierFlags: [],
+            timestamp: timestamp + 0.02,
+            windowNumber: window.windowNumber,
+            context: nil,
+            eventNumber: 2,
+            clickCount: 1,
+            pressure: 0
+        ))
+        window.sendEvent(down)
+        window.sendEvent(up)
+    }
+
+    @MainActor
     @Test func launchAtLoginIsRegisteredOnceAndDoesNotOverrideLaterOptOut() throws {
         try withDefaults { defaults, _ in
             var registrations = 0
@@ -877,6 +962,32 @@ struct CommitTimeLiveTests {
         try await Task.sleep(for: .milliseconds(150))
         #expect(english.count == 19 && english == chinese)
         #expect(first.fittingSize.width <= 260 && second.fittingSize.width <= 260)
+    }
+}
+
+@MainActor
+@Observable private final class BrowseModeToolbarTestState {
+    var mode: RepositoryBrowseMode = .commits
+}
+
+private struct BrowseModeToolbarTestView: View {
+    let state: BrowseModeToolbarTestState
+
+    var body: some View {
+        Color.clear
+            .frame(width: 640, height: 120)
+            .toolbar {
+                ToolbarItem(id: RepositoryBrowseMode.commits.toolbarIdentifier, placement: .primaryAction) {
+                    BrowseModeToolbarButton(mode: .commits, isSelected: state.mode == .commits) {
+                        state.mode = .commits
+                    }
+                }
+                ToolbarItem(id: RepositoryBrowseMode.files.toolbarIdentifier, placement: .primaryAction) {
+                    BrowseModeToolbarButton(mode: .files, isSelected: state.mode == .files) {
+                        state.mode = .files
+                    }
+                }
+            }
     }
 }
 

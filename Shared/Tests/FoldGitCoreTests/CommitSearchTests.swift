@@ -1,6 +1,6 @@
 import Foundation
 import Testing
-import FoldGitCore
+@testable import FoldGitCore
 import FoldGitTestSupport
 
 struct CommitSearchTests {
@@ -33,5 +33,37 @@ struct CommitSearchTests {
         #expect(first.map(\.hash) == Array(hashes.prefix(2)))
         #expect(next.map(\.hash) == Array(hashes.dropFirst(2).prefix(2)))
         #expect(first.map(\.title) == ["feat: commit 4", "feat: commit 3"])
+    }
+
+    @Test func matchesCommitHashByPrefixAndFullIdCaseInsensitively() async throws {
+        let repository = try await TestRepository.create(commits: 3)
+        defer { repository.remove() }
+        let index = try await GitRuntime.run(GitCommitSearchIndex(directory: repository.url))
+        #expect(index.entries.count == 3)
+        for entry in index.entries {
+            #expect(try index.hashes(matching: entry.hash) == [entry.hash])
+            #expect(try index.hashes(matching: entry.hash.uppercased()) == [entry.hash])
+            let shortLower = String(entry.hash.prefix(7))
+            let expectedShort = index.entries.map(\.hash).filter { $0.lowercased().hasPrefix(shortLower.lowercased()) }
+            #expect(try index.hashes(matching: shortLower) == expectedShort)
+            #expect(try index.hashes(matching: shortLower.uppercased()) == expectedShort)
+            let prefix4 = String(entry.hash.prefix(4))
+            let expected4 = index.entries.map(\.hash).filter { $0.lowercased().hasPrefix(prefix4.lowercased()) }
+            #expect(try index.hashes(matching: prefix4) == expected4)
+        }
+
+        let sha256Hash = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+        let sha1Hash = "fedcba9876543210fedcba9876543210fedcba98"
+        let synthetic = CommitSearchIndex(entries: [
+            .init(hash: sha256Hash, author: "Alice", email: "alice@example.com", message: "initial"),
+            .init(hash: sha1Hash, author: "Bob", email: "bob@example.com", message: "second"),
+        ])
+        #expect(try synthetic.hashes(matching: "0123456") == [sha256Hash])
+        #expect(try synthetic.hashes(matching: sha256Hash.uppercased()) == [sha256Hash])
+        #expect(try synthetic.hashes(matching: "FEDC") == [sha1Hash])
+        #expect(try synthetic.hashes(matching: sha1Hash.uppercased()) == [sha1Hash])
+        #expect(try synthetic.hashes(matching: "89abcdef").isEmpty)
+        #expect(try synthetic.hashes(matching: String(repeating: "a", count: 40)).isEmpty)
+        #expect(try synthetic.hashes(matching: "").isEmpty)
     }
 }

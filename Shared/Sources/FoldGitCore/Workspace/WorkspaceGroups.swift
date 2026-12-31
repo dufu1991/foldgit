@@ -79,6 +79,32 @@ public enum WorkspaceGroups {
         }
     }
 
+    public static func relocatingRepository(_ old: URL, to replacement: URL?, in folders: [WorkspaceEntry]) -> [WorkspaceEntry] {
+        let oldID = WorkspaceEntry(url: old).identity
+        let replacementID = replacement.map { WorkspaceEntry(url: $0).identity }
+        let existingIDs = Set(folders.flatMap(\.repositories).map(\.identity))
+        let effectiveReplacement: URL? = if let replacement, let replacementID,
+                                            replacementID == oldID || !existingIDs.contains(replacementID) {
+            replacement
+        } else {
+            nil
+        }
+        let update: (WorkspaceEntry) -> WorkspaceEntry? = { entry in
+            guard entry.identity == oldID else { return entry }
+            return effectiveReplacement.map { WorkspaceEntry(url: $0) }
+        }
+        return folders.compactMap { entry in
+            if entry.isRepository { return update(entry) }
+            var group = entry
+            group.children = entry.repositories.compactMap(update)
+            let updatedInfrequent = entry.infrequentRepositoryURLs?.compactMap { url in
+                WorkspaceEntry(url: url).identity == oldID ? effectiveReplacement : url
+            }
+            group.infrequentRepositoryURLs = updatedInfrequent?.isEmpty == true ? nil : updatedInfrequent
+            return group
+        }
+    }
+
     public static func removingRepositories(_ identities: Set<URL>, from folders: [WorkspaceEntry]) -> [WorkspaceEntry] {
         folders.compactMap { entry in
             if entry.isRepository { return identities.contains(entry.identity) ? nil : entry }

@@ -28,6 +28,33 @@ struct RepositoryFileTreeView: View {
             .padding(.horizontal, 12)
             .padding(.vertical, 8)
             .background(.bar)
+            if let failure = store.backgroundError {
+                HStack(spacing: 8) {
+                    Image(systemName: "exclamationmark.triangle.fill")
+                        .foregroundStyle(.orange)
+                    Text(verbatim: failure.localizedDescription)
+                        .font(.callout)
+                        .lineLimit(2)
+                        .help(failure.localizedDescription)
+                    Spacer(minLength: 0)
+                    Button("Try Again") {
+                        store.refresh()
+                    }
+                    .controlSize(.small)
+                    Button {
+                        store.backgroundError = nil
+                    } label: {
+                        Image(systemName: "xmark")
+                    }
+                    .buttonStyle(.borderless)
+                    .help("Close")
+                    .accessibilityLabel(Text("Close"))
+                }
+                .padding(.horizontal, 12)
+                .padding(.vertical, 6)
+                .background(.bar)
+                Divider()
+            }
             ScrollViewReader { proxy in
                 List(selection: treeSelection) {
                     ForEach(store.rows) { row in
@@ -267,7 +294,8 @@ struct FileHistoryDetailView: View {
                                         scrollToHeading: scrollToHeading,
                                         onHeadingsChange: { markdownHeadings = $0 },
                                         onSelectionReferenceChange: { selectionReference = $0 },
-                                        onShowSource: { showsSource.wrappedValue = true })
+                                        onShowSource: { showsSource.wrappedValue = true },
+                                        headRevision: store.head)
                             .id(step?.id)
                     }
                 }
@@ -359,7 +387,9 @@ struct FileHistoryDetailView: View {
     }
 
     private var supportsBlame: Bool {
-        if case .text(let document) = store.content.state { return !document.plain && !document.text.isEmpty }
+        if case .text(let document) = store.content.state {
+            return !document.plain && document.notice == nil && !document.text.isEmpty
+        }
         return false
     }
 
@@ -468,6 +498,7 @@ struct FileHistoryDetailView: View {
 
     private var isFindSupported: Bool {
         if step != nil || showBlame { return true }
+        if case .hex = store.content.state { return true }
         guard hasText, let path = store.selectedPath else { return false }
         if store.content.previewKind(for: path) == .svg {
             return svgShowsSource

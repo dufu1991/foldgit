@@ -20,6 +20,7 @@ struct ProjectSidebarView: View {
     let onError: (Error) -> Void
     /// Lets the window's empty state ask the sidebar to add or clone a repository.
     var request: Binding<SidebarRequest?> = .constant(nil)
+    var availabilityRefreshToken: UUID? = nil
     @Environment(\.appearsActive) private var appearsActive
     @Environment(\.undoManager) private var undoManager
     @Environment(\.scenePhase) private var scenePhase
@@ -46,6 +47,7 @@ struct ProjectSidebarView: View {
     @State private var displayNamesCache = DecodedPreference { RepositoryDisplayNames.decode($0 ?? Data()) }
     @State private var datesCache = DecodedPreference { SidebarDates.decode($0 ?? Data()) }
     @State private var worktreePreferencesCache = DecodedPreference { RepositoryWorktreePreferences.decode($0 ?? Data()) }
+    @State private var monitorGate = MonitorGate(isActive: false)
     private let activity = RepositoryActivity()
     private let discovery = MacRepositoryDiscovery.make()
     private var refreshEnabled: Bool { appearsActive && scenePhase == .active }
@@ -149,27 +151,33 @@ struct ProjectSidebarView: View {
             dates.opened[WorkspaceEntry(url: selection).identity.path] = .now
             saveDates(dates)
         }
-        .task(id: WorktreeRefreshID(paths: repositoryIDs, enabled: refreshEnabled)) {
-            guard refreshEnabled else {
-                await worktrees.refreshRepositories(folders.flatMap(\.repositories).map(\.url).filter { worktrees.list(for: $0).isEmpty })
-                return
+        .onChange(of: refreshEnabled, initial: true) { _, active in
+            monitorGate.setActive(active)
+        }
+        .task(id: repositoryIDs) {
+            let urls = folders.flatMap(\.repositories).map(\.url)
+            let uninitialized = urls.filter { worktrees.list(for: $0).isEmpty }
+            if !uninitialized.isEmpty {
+                await worktrees.refreshRepositories(uninitialized)
             }
-            await worktrees.refreshRepositories(folders.flatMap(\.repositories).map(\.url))
             while !Task.isCancelled {
-                do { try await Task.sleep(for: .seconds(300)) } catch { return }
+                do {
+                    try await monitorGate.waitUntilActive()
+                    try await Task.sleep(for: .seconds(300))
+                    try await monitorGate.waitUntilActive()
+                } catch { return }
                 await worktrees.refreshRepositories(folders.flatMap(\.repositories).map(\.url))
-                await refreshWorktreeStatuses()
             }
         }
         .task(id: WorktreeMonitorID(families: Set(statusFamilies.map { Set($0.map(\.id)) }),
-                                          enabled: refreshEnabled && showWorktreeStatus)) {
-            guard refreshEnabled && showWorktreeStatus else { return }
-            await worktrees.monitorStatuses(statusFamilies)
+                                          enabled: showWorktreeStatus)) {
+            guard showWorktreeStatus else { return }
+            await worktrees.monitorStatuses(statusFamilies, gate: monitorGate)
         }
         .task(id: WorktreeMonitorID(families: Set(branchFamilies.map { Set($0.map(\.id)) }),
-                                          enabled: refreshEnabled && showRepositoryBranch)) {
-            guard refreshEnabled && showRepositoryBranch else { return }
-            await worktrees.monitorBranches(branchFamilies)
+                                          enabled: showRepositoryBranch)) {
+            guard showRepositoryBranch else { return }
+            await worktrees.monitorBranches(branchFamilies, gate: monitorGate)
         }
         .onChange(of: sort) { ascending = sort == .name || sort == .manual }
         .onChange(of: request.wrappedValue) { _, value in
@@ -178,11 +186,13 @@ struct ProjectSidebarView: View {
             switch value.kind {
             case .open: chooseDirectory()
             case .clone: chooseCloneDirectory()
+            case .locate(let entry): locate(entry)
+            case .remove(let entry): requestRemoval([entry])
             }
         }
-        // File checks run when the list or window activity changes, never while rendering rows.
-        .task(id: WorktreeRefreshID(paths: repositoryIDs, enabled: refreshEnabled)) {
-            refreshMissingRepositories()
+        // File checks run off the main actor when the list, window activity, or availability changes.
+        .task(id: MissingRefreshID(paths: repositoryIDs, enabled: refreshEnabled, token: availabilityRefreshToken)) {
+            await refreshMissingRepositories()
         }
         .confirmationDialog(removalTitle, isPresented: Binding(get: { !pendingRemoval.isEmpty },
                                                                set: { if !$0 { pendingRemoval = [] } }),
@@ -199,9 +209,10 @@ struct ProjectSidebarView: View {
                                        enabled: appearsActive && sort == .recentlyModified)) {
             guard appearsActive && sort == .recentlyModified else { return }
             let repositories = folders.flatMap(\.repositories)
-            // Every repository is scanned once; afterwards only repositories with file events are rescanned.
-            changedRepositories = Set(repositories.map(\.identity.path))
-            let changes = RepositoryChangeMonitor.changes(in: Array(changedRepositories))
+            let allPaths = repositories.map(\.identity.path)
+            // Seed only repositories without a recorded date; subsequent updates come from file events.
+            changedRepositories.formUnion(SidebarActivitySeed.uninitializedModificationPaths(for: allPaths, existing: modificationDates))
+            let changes = RepositoryChangeMonitor.changes(in: allPaths)
             let listener = Task { for await paths in changes { changedRepositories.formUnion(paths) } }
             defer { listener.cancel() }
             while !Task.isCancelled {
@@ -229,11 +240,6 @@ struct ProjectSidebarView: View {
     /// Worktree families grouped once per distinct worktree family, filtered by whether worktree info is enabled.
     private var statusFamilies: [[GitWorktree]] {
         worktreeFamilies(showsWorktreeInformation: true)
-    }
-
-    private func refreshWorktreeStatuses() async {
-        guard showWorktreeStatus else { return }
-        await worktrees.statuses.refresh(statusFamilies)
     }
 
     private var branchFamilies: [[GitWorktree]] {
@@ -570,7 +576,8 @@ struct ProjectSidebarView: View {
                     .immediateHelp(String(localized: "Locked Worktree"))
                     .accessibilityLabel(Text("Locked Worktree"))
             }
-            if showWorktreeInformation && (tree?.isPrunable == true || worktrees.errors[folder.identity] != nil) {
+            if showWorktreeInformation && (tree?.isPrunable == true || worktrees.errors[folder.identity] != nil)
+                && !(isSaved && missingRepositories.contains(folder.identity)) {
                 warningButton("Load Worktrees", message: worktrees.errors[folder.identity] ?? String(localized: "Missing Worktree"), directory: folder.url)
             }
             if isSaved && missingRepositories.contains(folder.identity) {
@@ -694,10 +701,7 @@ struct ProjectSidebarView: View {
     private func relocateWorktree(_ old: URL, _ destination: URL?, fallback: URL) {
         let oldID = WorkspaceEntry(url: old).identity
         let replacement = destination ?? worktrees.replacementAnchor(removing: old, saved: folders.flatMap(\.repositories), family: fallback)
-        if selection.map({ WorkspaceEntry(url: $0).identity }) == oldID {
-            selection = destination ?? worktrees.list(for: fallback).first(where: { !$0.isBare && !$0.isPrunable })?.url
-        }
-        if let destination {
+        if let destination, WorkspaceEntry(url: destination).identity != oldID {
             var names = displayNames
             if let name = names.customName(for: WorkspaceEntry(url: old)) {
                 names.setName(name, for: WorkspaceEntry(url: destination))
@@ -710,18 +714,9 @@ struct ProjectSidebarView: View {
             dates.opened[newPath] = dates.opened.removeValue(forKey: oldID.path)
             saveDates(dates)
         }
-        let update: (WorkspaceEntry) -> WorkspaceEntry? = { entry in
-            guard entry.identity == oldID else { return entry }
-            return replacement.map { WorkspaceEntry(url: $0) }
-        }
-        folders = folders.compactMap { entry in
-            if entry.isRepository { return update(entry) }
-            var group = entry
-            group.children = entry.repositories.compactMap(update)
-            group.infrequentRepositoryURLs = entry.infrequentRepositoryURLs?.compactMap { url in
-                WorkspaceEntry(url: url).identity == oldID ? replacement : url
-            }
-            return group
+        folders = WorkspaceGroups.relocatingRepository(old, to: replacement, in: folders)
+        if selection.map({ WorkspaceEntry(url: $0).identity }) == oldID {
+            selection = destination ?? worktrees.list(for: fallback).first(where: { !$0.isBare && !$0.isPrunable })?.url
         }
     }
 
@@ -913,10 +908,14 @@ struct ProjectSidebarView: View {
         SidebarUndo.apply(updated, to: binding, manager: manager, actionName: actionName)
     }
 
-    private func refreshMissingRepositories() {
-        let missing = Set(folders.flatMap(\.repositories).filter { entry in
-            entry.url.isFileURL && !FileManager.default.fileExists(atPath: entry.url.path)
-        }.map(\.identity))
+    private func refreshMissingRepositories() async {
+        let entries = folders.flatMap(\.repositories).filter { $0.url.isFileURL }.map { ($0.identity, $0.url) }
+        let missing = await Task.detached(priority: .utility) {
+            Set(entries.compactMap { identity, url in
+                RepositoryLocation.availability(at: url) != .available ? identity : nil
+            })
+        }.value
+        guard !Task.isCancelled else { return }
         if missing != missingRepositories { missingRepositories = missing }
     }
 
@@ -928,17 +927,26 @@ struct ProjectSidebarView: View {
         panel.allowsMultipleSelection = false
         panel.title = String(localized: "Locate Repository")
         panel.message = String(localized: "Choose the new location of \(displayNames.displayName(for: folder)).")
-        panel.directoryURL = folder.url.deletingLastPathComponent()
+        var directory = folder.url.deletingLastPathComponent()
+        while directory.path != "/" && !FileManager.default.fileExists(atPath: directory.path) {
+            directory = directory.deletingLastPathComponent()
+        }
+        panel.directoryURL = directory
         panel.begin { response in
             guard response == .OK, let url = panel.url else { return }
             Task { @MainActor in
                 do {
-                    let entry = try await discovery.inspect(url)
+                    let entry: WorkspaceEntry
+                    do {
+                        entry = try await discovery.inspect(url)
+                    } catch RepositoryDiscovery.DiscoveryError.noRepositories {
+                        throw GenericError(errorDescription: String(localized: "The selected folder is not a Git repository."))
+                    }
                     guard entry.isRepository else {
                         throw GenericError(errorDescription: String(localized: "The selected folder is not a Git repository."))
                     }
                     relocateWorktree(folder.url, entry.url, fallback: entry.url)
-                    refreshMissingRepositories()
+                    await refreshMissingRepositories()
                 } catch {
                     onError(OperationFailure("Locate Repository", error))
                 }

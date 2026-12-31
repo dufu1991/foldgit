@@ -10,12 +10,20 @@ struct UntrackedTextPreviewView: View {
     @Environment(\.openWorkspaceFile) private var openWorkspaceFile
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.diffViewportWidth) private var listViewportWidth
+    @Environment(\.diffFileRefreshID) private var refreshID
     @AppStorage(PreferenceKey.codeFontSize.rawValue) private var fontSize = AppPreferences.defaultCodeFontSize
     @AppStorage(PreferenceKey.wrapLongLines.rawValue) private var wraps = false
     @State private var viewportWidth: CGFloat = 0
     let path: String
 
     @State private var state: PreviewState = .loading
+    @State private var loadedKey: LoadedKey?
+
+    private struct LoadedKey: Equatable {
+        let url: URL
+        let metadata: FileContentMetadata
+        let isDark: Bool
+    }
 
     private enum PreviewState {
         case loading
@@ -82,7 +90,7 @@ struct UntrackedTextPreviewView: View {
         .onGeometryChange(for: CGFloat.self) { $0.size.width } action: {
             if listViewportWidth == 0 { viewportWidth = $0 }
         }
-        .task(id: PreviewTaskKey(directory: directory, path: path, isDark: colorScheme == .dark)) {
+        .task(id: PreviewTaskKey(directory: directory, path: path, isDark: colorScheme == .dark, refreshID: refreshID)) {
             await loadPreview()
         }
     }
@@ -91,6 +99,7 @@ struct UntrackedTextPreviewView: View {
         let directory: URL?
         let path: String
         let isDark: Bool
+        let refreshID: Int
     }
 
     private func loadPreview() async {
@@ -98,13 +107,21 @@ struct UntrackedTextPreviewView: View {
         let fileURL = directory.appendingPathComponent(path)
         let dark = colorScheme == .dark
         do {
+            let metadata = try await Task.detached(priority: .userInitiated) {
+                try FileContentReader.inspect(fileURL)
+            }.value
+            try Task.checkCancellation()
+            let key = LoadedKey(url: fileURL, metadata: metadata, isDark: dark)
+            if loadedKey == key { return }
             let snapshot = try await Task.detached(priority: .userInitiated) {
                 try FileContentReader.read(fileURL, allowLarge: false)
             }.value
             try Task.checkCancellation()
+            let resolvedKey = LoadedKey(url: fileURL, metadata: snapshot.metadata, isDark: dark)
             switch snapshot.content {
             case let .text(source, plain, _):
                 guard !source.isEmpty else {
+                    loadedKey = resolvedKey
                     state = .empty
                     return
                 }
@@ -117,16 +134,21 @@ struct UntrackedTextPreviewView: View {
                 }
                 try Task.checkCancellation()
                 let preview = Self.buildPreview(from: slice, spans: spans)
+                loadedKey = resolvedKey
                 state = .lines(cells: preview.cells, syntax: preview.syntax, truncated: truncated)
             case .requiresLoad:
+                loadedKey = resolvedKey
                 state = .note("File is too large for inline preview.")
             case .image:
+                loadedKey = resolvedKey
                 state = .note("Image file.")
             case .unavailable:
+                loadedKey = resolvedKey
                 state = .note("Binary or non-regular file cannot be previewed.")
             }
         } catch {
             guard !Task.isCancelled else { return }
+            loadedKey = nil
             state = .note("Unable to read file preview.")
         }
     }

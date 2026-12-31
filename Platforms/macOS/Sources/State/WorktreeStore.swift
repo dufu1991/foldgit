@@ -2,6 +2,51 @@ import FoldGitCore
 import Foundation
 import Observation
 
+/// Pauses background monitoring without tearing down FSEvents streams while a window is inactive.
+@MainActor final class MonitorGate {
+    private(set) var isActive: Bool
+    private var waiters: [UUID: CheckedContinuation<Void, any Error>] = [:]
+
+    init(isActive: Bool = false) {
+        self.isActive = isActive
+    }
+
+    func setActive(_ active: Bool) {
+        guard isActive != active else { return }
+        isActive = active
+        if active {
+            let pending = waiters.values
+            waiters.removeAll()
+            for continuation in pending {
+                continuation.resume()
+            }
+        }
+    }
+
+    func waitUntilActive() async throws {
+        try Task.checkCancellation()
+        if isActive { return }
+        let id = UUID()
+        try await withTaskCancellationHandler {
+            try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, any Error>) in
+                if isActive {
+                    continuation.resume()
+                } else {
+                    waiters[id] = continuation
+                }
+            }
+        } onCancel: {
+            Task { @MainActor [weak self] in
+                self?.cancelWaiter(id)
+            }
+        }
+    }
+
+    private func cancelWaiter(_ id: UUID) {
+        waiters.removeValue(forKey: id)?.resume(throwing: CancellationError())
+    }
+}
+
 @MainActor
 @Observable final class WorktreeStore {
     private(set) var families: [URL: [GitWorktree]] = [:]
@@ -78,12 +123,31 @@ import Observation
         if updatedErrors != errors { errors = updatedErrors }
     }
 
+    private func clearRepository(at url: URL) {
+        let rootKey = key(url)
+        var updatedFamilies = families
+        var updatedErrors = errors
+        for identity in list(for: url).map(\.id) {
+            updatedFamilies[identity] = nil
+            updatedErrors[identity] = nil
+        }
+        updatedFamilies[rootKey] = nil
+        updatedErrors[rootKey] = nil
+        if updatedFamilies != families { families = updatedFamilies }
+        if updatedErrors != errors { errors = updatedErrors }
+    }
+
     func refreshRepositories(_ urls: [URL]) async {
         var uniqueKeys: Set<URL> = []
         var roots: [URL] = []
         for url in urls {
             let rootKey = key(url)
-            if uniqueKeys.insert(rootKey).inserted { roots.append(url) }
+            guard uniqueKeys.insert(rootKey).inserted else { continue }
+            guard RepositoryLocation.availability(at: source(for: url)) == .available else {
+                clearRepository(at: url)
+                continue
+            }
+            roots.append(url)
         }
         var start = roots.startIndex
         while start < roots.endIndex {
@@ -127,30 +191,44 @@ import Observation
     }
 
     /// Branch subtitles need HEAD changes, without scanning working files or loading status counts.
-    func monitorBranches(_ families: [[GitWorktree]], minimumInterval: Duration = .seconds(2)) async {
+    func monitorBranches(_ families: [[GitWorktree]], minimumInterval: Duration = .seconds(2), gate: MonitorGate? = nil) async {
+        guard !families.isEmpty else { return }
+        do { try await gate?.waitUntilActive() } catch { return }
         guard let statusPlan = try? await RepositoryChangeMonitor.statusWatchPlan(for: families), !Task.isCancelled else { return }
         let plan = RepositoryChangeMonitor.StatusWatchPlan(roots: statusPlan.roots.filter { $0.kind != .files },
                                                           families: statusPlan.families)
         let feed = RepositoryChangeMonitor.statusChanges(in: plan)
         await refreshRepositories(families.compactMap { $0.first?.url })
         for await _ in feed.ticks {
-            try? await Task.sleep(for: minimumInterval)
+            do {
+                try await gate?.waitUntilActive()
+                try await Task.sleep(for: minimumInterval)
+                try await gate?.waitUntilActive()
+            } catch { return }
             guard !Task.isCancelled else { return }
-            await refreshRepositories(feed.take().listPaths.map { URL(fileURLWithPath: $0) })
+            let listPaths = feed.take().listPaths
+            guard !listPaths.isEmpty else { continue }
+            await refreshRepositories(listPaths.map { URL(fileURLWithPath: $0) })
         }
     }
 
     /// Keeps the statuses of `families` current until cancelled: one full read, then reads limited to the worktrees
     /// that file events or app mutations touched. During builds or installs events never stop, so reads start at
     /// most once per `minimumInterval` and each one covers everything that changed while the previous one ran.
-    func monitorStatuses(_ families: [[GitWorktree]], minimumInterval: Duration = .seconds(2)) async {
+    func monitorStatuses(_ families: [[GitWorktree]], minimumInterval: Duration = .seconds(2), gate: MonitorGate? = nil) async {
+        guard !families.isEmpty else { return }
+        do { try await gate?.waitUntilActive() } catch { return }
         guard let plan = try? await RepositoryChangeMonitor.statusWatchPlan(for: families), !Task.isCancelled else { return }
         let feed = RepositoryChangeMonitor.statusChanges(in: plan)
         await statuses.refresh(families)
         let clock = ContinuousClock()
         var last = clock.now
         for await _ in feed.ticks {
-            do { try await clock.sleep(until: last.advanced(by: minimumInterval)) } catch { return }
+            do {
+                try await gate?.waitUntilActive()
+                try await clock.sleep(until: last.advanced(by: minimumInterval))
+                try await gate?.waitUntilActive()
+            } catch { return }
             let change = feed.take()
             guard !change.isEmpty else { continue }
             last = clock.now

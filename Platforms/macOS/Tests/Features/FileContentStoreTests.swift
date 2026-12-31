@@ -272,6 +272,115 @@ struct FileContentStoreTests {
         store.hide()
     }
 
+    @Test func fallbackActionsPreserveStateOnErrorAndReapplyOnRefresh() async throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent("foldgit-store-fallback-\(UUID())")
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: directory) }
+
+        let fileURL = directory.appendingPathComponent("legacy.txt")
+        let firstChinese = "你好世界\n"
+        try #require(firstChinese.data(using: FileTextEncoding.gb18030.stringEncoding)).write(to: fileURL)
+
+        let store = FileContentStore()
+        defer { store.hide() }
+        store.show(directory: directory, path: "legacy.txt")
+        await store.readTask?.value
+        guard case .unavailable(.encoding) = store.state else {
+            Issue.record("Expected unsupported encoding state")
+            return
+        }
+        #expect(store.unavailableDetails?.fileSize ?? 0 > 0)
+
+        // Attempting UTF-8 fails without replacing the unavailable state.
+        store.loadWithEncoding(.utf8)
+        await store.readTask?.value
+        guard case .unavailable(.encoding) = store.state else {
+            Issue.record("Failed encoding attempt must preserve unavailable state")
+            return
+        }
+        #expect(store.decodingErrorMessage != nil)
+
+        // Decoding with GB18030 succeeds and sets the alternateEncoding notice.
+        store.loadWithEncoding(.gb18030)
+        await store.readTask?.value
+        #expect(store.decodingErrorMessage == nil)
+        guard case .text(let decoded) = store.state,
+              case .alternateEncoding(.gb18030, _, _, false) = decoded.notice else {
+            Issue.record("Expected GB18030 alternate encoding document")
+            return
+        }
+        #expect(decoded.text == firstChinese)
+
+        // Refreshing after disk modification preserves the GB18030 override.
+        let secondChinese = "更新后的中文内容\n"
+        try #require(secondChinese.data(using: FileTextEncoding.gb18030.stringEncoding)).write(to: fileURL, options: .atomic)
+        store.refresh()
+        await store.refreshTask?.value
+        await store.readTask?.value
+        guard case .text(let reloaded) = store.state,
+              case .alternateEncoding(.gb18030, _, _, false) = reloaded.notice else {
+            Issue.record("Refresh must preserve the GB18030 override")
+            return
+        }
+        #expect(reloaded.text == secondChinese)
+
+        // Hex view & pagination
+        let hexURL = directory.appendingPathComponent("blob.bin")
+        var blob = Data(repeating: 0xAB, count: FileHexReader.defaultPageSize + 64)
+        blob[0] = 0x00
+        try blob.write(to: hexURL)
+        store.show(directory: directory, path: "blob.bin")
+        await store.readTask?.value
+        guard case .unavailable(.binary) = store.state else {
+            Issue.record("Expected binary unavailable state")
+            return
+        }
+        store.loadHex(offset: 0)
+        await store.readTask?.value
+        guard case .hex(let page0) = store.state else {
+            Issue.record("Expected hex document")
+            return
+        }
+        #expect(page0.pageOffset == 0)
+        #expect(page0.pageCount == 2)
+
+        store.loadHex(offset: Int64(FileHexReader.defaultPageSize))
+        await store.readTask?.value
+        guard case .hex(let page1) = store.state else {
+            Issue.record("Expected second hex page")
+            return
+        }
+        #expect(page1.currentPageIndex == 1)
+
+        // Return to overview resets override back to unavailable(.binary).
+        store.returnToOverview()
+        await store.readTask?.value
+        guard case .unavailable(.binary) = store.state else {
+            Issue.record("returnToOverview must restore unavailable state")
+            return
+        }
+
+        // Open as forced text sets forcedText notice.
+        store.loadForcedText()
+        await store.readTask?.value
+        guard case .text(let forced) = store.state,
+              case .forcedText = forced.notice else {
+            Issue.record("Expected forced text notice")
+            return
+        }
+        #expect(forced.plain)
+
+        // Prefix preview sets truncatedPreview notice.
+        store.loadPrefixPreview()
+        await store.readTask?.value
+        guard case .text(let prefix) = store.state,
+              case .truncatedPreview = prefix.notice else {
+            Issue.record("Expected truncated preview notice")
+            return
+        }
+        #expect(prefix.plain)
+    }
+
     @Test func staleReadCannotOverwriteNewSelectionOrHiddenState() async throws {
         let url = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try Data("snapshot".utf8).write(to: url)

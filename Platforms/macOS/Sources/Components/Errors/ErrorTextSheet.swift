@@ -1,3 +1,4 @@
+import AppKit
 import FoldGitCore
 import SwiftUI
 
@@ -7,24 +8,40 @@ struct ErrorTextSheet: View {
     @Environment(\.folder) private var directory
     @Environment(\.openCommandLog) private var openCommandLog
 
+    private var reasonText: String {
+        (error as? OperationFailure)?.reason ?? error?.localizedDescription ?? ""
+    }
+
     var body: some View {
-        VStack {
+        VStack(alignment: .leading, spacing: 10) {
             Text(verbatim: (error as? OperationFailure)?.operation ?? String(localized: operation))
                 .font(.headline)
+                .frame(maxWidth: .infinity, alignment: .center)
             if let directory = (error as? OperationFailure)?.directory {
-                Text(verbatim: directory.path).font(.caption).foregroundStyle(.secondary)
+                Text(verbatim: directory.path)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
                     .textSelection(.enabled)
+                    .frame(maxWidth: .infinity, alignment: .center)
             }
-            Text("Failure Reason").font(.subheadline).foregroundStyle(.secondary)
+            Text("Failure Reason")
+                .font(.subheadline)
+                .foregroundStyle(.secondary)
+                .frame(maxWidth: .infinity, alignment: .center)
             ScrollView {
-                HStack(spacing: 0) {
-                    Text(verbatim: (error as? OperationFailure)?.reason ?? error?.localizedDescription ?? "")
-                        .textSelection(.enabled)
-                    Spacer(minLength: 0)
-                }
+                Text(verbatim: reasonText)
+                    .font(.system(.body, design: .monospaced))
+                    .textSelection(.enabled)
+                    .frame(maxWidth: .infinity, alignment: .leading)
             }
 
             HStack {
+                Button("Copy") {
+                    NSPasteboard.general.clearContents()
+                    NSPasteboard.general.setString(reasonText, forType: .string)
+                }
+                .disabled(reasonText.isEmpty)
+                .accessibilityIdentifier("copyErrorReasonButton")
                 if let failure = (error as? OperationFailure)?.gitFailure ?? error as? GitExecutionError, let id = failure.commandLogID,
                    let source = failure.directory, let directory, let openCommandLog,
                    RepositoryLocation.canonical(source) == RepositoryLocation.canonical(directory) {
@@ -49,8 +66,8 @@ struct ErrorTextSheet: View {
             }
         }
         .padding()
-        .cornerRadius(8)
-        .frame(width: 480, height: 240)
+        .frame(minWidth: 480, idealWidth: 600, maxWidth: 960, minHeight: 240, idealHeight: 360, maxHeight: 720)
+        .presentationSizing(.fitted)
         .background(Color(NSColor.textBackgroundColor))
     }
 }

@@ -10,6 +10,7 @@ enum PreferenceKey: String, CaseIterable {
     case sidebarDates
     case sidebarWidth
     case disableCommitOperations
+    case hideReadOnlyModeBanner
     case showCommitMessageArea
     case commitMessageSnippet
     case commitMessageSnippetEntries

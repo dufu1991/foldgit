@@ -44,10 +44,11 @@ struct RepositoryPresentation {
     var amendCommitAt: Commit?
     var commitOperation: CommitOperationRequest?
     var remoteCheckout: Branch?
+    var upstreamPush: TrackingBranch?
 
     var isPresented: Bool {
         squashCommits || branches || mergeResolution || mergeBranch || stashChanged || compareRevisions || tags
             || createNewBranchFrom != nil || renameBranch != nil || createNewTagAt != nil || amendCommitAt != nil
-            || commitOperation != nil || remoteCheckout != nil
+            || commitOperation != nil || remoteCheckout != nil || upstreamPush != nil
     }
 }

@@ -1,9 +1,24 @@
+import AppKit
 import FoldGitCore
 import Foundation
+import SwiftUI
 import XCTest
 @testable import FoldGit
 
 final class ErrorPresentationTests: XCTestCase {
+    @MainActor
+    func testErrorTextSheetRendersLongMonospacedOutputWithinBounds() {
+        let longOutput = (1...20).map { "error line \($0): column-aligned\tdetail value" }.joined(separator: "\n")
+        var error: Error? = OperationFailure("Push", GitExecutionError(description: longOutput))
+        let view = ErrorTextSheet(error: Binding(get: { error }, set: { error = $0 }))
+        let host = NSHostingView(rootView: view)
+        host.layoutSubtreeIfNeeded()
+        XCTAssertGreaterThanOrEqual(host.fittingSize.width, 480)
+        XCTAssertLessThanOrEqual(host.fittingSize.width, 960)
+        XCTAssertGreaterThanOrEqual(host.fittingSize.height, 240)
+        XCTAssertLessThanOrEqual(host.fittingSize.height, 720)
+    }
+
     func testOperationContextPreservesGitDetailsAndLogLink() {
         let id = UUID()
         let directory = URL(fileURLWithPath: "/tmp/foldgit-error-tests")

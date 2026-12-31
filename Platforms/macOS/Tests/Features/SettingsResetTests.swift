@@ -22,6 +22,21 @@ struct SettingsResetTests {
         }
     }
 
+    @Test func readOnlyModeBannerDismissalDefaultsOffPersistsAndResets() throws {
+        try withDefaults { defaults, name in
+            let preference = AppStorage(wrappedValue: PreferenceDefaults.hideReadOnlyModeBanner,
+                                        PreferenceKey.hideReadOnlyModeBanner.rawValue, store: defaults)
+            #expect(!preference.wrappedValue)
+            preference.wrappedValue = true
+            #expect(UserDefaults(suiteName: name)!.bool(forKey: PreferenceKey.hideReadOnlyModeBanner.rawValue))
+            #expect(SettingsReset.preferenceKeys.contains(.hideReadOnlyModeBanner))
+            try SettingsReset.restore(in: defaults) {}
+            #expect(defaults.object(forKey: PreferenceKey.hideReadOnlyModeBanner.rawValue) == nil)
+            #expect(!AppStorage(wrappedValue: PreferenceDefaults.hideReadOnlyModeBanner,
+                                PreferenceKey.hideReadOnlyModeBanner.rawValue, store: defaults).wrappedValue)
+        }
+    }
+
     private func withDefaults(_ body: (UserDefaults, String) throws -> Void) rethrows {
         let name = "FoldGit.SettingsResetTests.\(UUID().uuidString)"
         let defaults = UserDefaults(suiteName: name)!

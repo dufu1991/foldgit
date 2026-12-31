@@ -277,6 +277,22 @@ try
         Assert((await service.HistoryAsync(repository, query: "SEARCH BODY")).Length == 1);
         Assert((await service.HistoryAsync(repository, query: ".*")).Length == 0);
     });
+    await Test("Commit search matches full and abbreviated commit hashes case-insensitively", async () =>
+    {
+        var directory = await Repository("commit hash search");
+        await git.ExecuteAsync(directory, ["commit", "--allow-empty", "-m", "feat: first entry"]);
+        await git.ExecuteAsync(directory, ["commit", "--allow-empty", "-m", "feat: second entry"]);
+        var commits = await service.HistoryAsync(directory);
+        var target = commits[1];
+        Assert((await service.HistoryAsync(directory, query: target.Hash)).Select(c => c.Hash).SequenceEqual([target.Hash]));
+        Assert((await service.HistoryAsync(directory, query: "  " + target.Hash.ToUpperInvariant() + "  ")).Select(c => c.Hash).SequenceEqual([target.Hash]));
+        Assert((await service.HistoryAsync(directory, query: target.ShortHash.ToUpperInvariant())).Any(c => c.Hash == target.Hash));
+        Assert((await service.HistoryAsync(directory, query: target.ShortHash.ToLowerInvariant())).Any(c => c.Hash == target.Hash));
+        Assert((await service.HistoryAsync(directory, query: new string('0', 40))).Length == 0);
+        var middle = target.Hash.Substring(8, 8);
+        var expectedMiddle = commits.Where(c => c.Hash.StartsWith(middle, StringComparison.OrdinalIgnoreCase)).Select(c => c.Hash).ToArray();
+        Assert((await service.HistoryAsync(directory, query: middle)).Select(c => c.Hash).SequenceEqual(expectedMiddle));
+    });
     await Test("Hunk staging, reverse staging and stale patch rejection", async () =>
     {
         var path = Path.Combine(repository, "中文 file.txt");

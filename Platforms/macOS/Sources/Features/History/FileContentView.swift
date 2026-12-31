@@ -1,5 +1,6 @@
 import AppKit
 import FoldGitCore
+import QuickLook
 import SwiftUI
 
 /// Keep the viewport with its tab without retaining the document or TextKit hierarchy.
@@ -28,6 +29,7 @@ struct FileContentView: View {
     var onHeadingsChange: (([MarkdownHeading]) -> Void)? = nil
     var onSelectionReferenceChange: ((String?) -> Void)? = nil
     var onShowSource: (() -> Void)? = nil
+    var headRevision: String? = nil
     @Environment(\.openCommitInHistory) private var openCommitInHistory
     @State private var highlightingFailed = false
     @State private var gutterChanges: [Int: GutterChangeKind] = [:]
@@ -46,6 +48,7 @@ struct FileContentView: View {
     @State private var wasAdded = false
     @State private var blameFailure: String?
     @State private var retryID = UUID()
+    @State private var quickLookURL: URL?
 
     private var displayedState: FileContentStore.State { step == nil ? store.state : historicalState }
 
@@ -72,6 +75,7 @@ struct FileContentView: View {
         let directory: URL?
         let path: String
         let documentID: UUID?
+        let headRevision: String?
     }
 
     private struct BlameTaskKey: Equatable {
@@ -103,98 +107,11 @@ struct FileContentView: View {
             case .idle, .loading:
                 DelayedProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
             case .requiresLoad:
-                message("Large Text File", description: "Load the complete file as plain text. Syntax highlighting and line wrapping are disabled for performance.") {
-                    Button("Load Plain Text") { store.load(allowLarge: true) }
-                        .accessibilityIdentifier("loadFilePlainText")
-                }
+                largeTextFileView
             case .text(let document):
-                let kind = step == nil ? store.previewKind(for: path) : nil
-                if highlightingFailed && (kind == nil || directory == nil || showsSource) {
-                    Text("Syntax highlighting is unavailable. The original text is shown.")
-                        .font(.callout).foregroundStyle(.secondary).padding(8)
-                }
-                if document.plain {
-                    Text("Syntax highlighting and line wrapping are disabled for this large file.")
-                        .font(.callout).foregroundStyle(.secondary)
-                        .frame(maxWidth: .infinity, alignment: .leading).padding(8).background(.bar)
-                }
-                if document.text.isEmpty {
-                    message("Empty File", description: "This file contains no text.") { EmptyView() }
-                } else if !showsSource, let kind, let directory {
-                    if kind == .svg {
-                        FileSVGPreviewView(document: document, onShowSource: onShowSource)
-                            .id(document.id)
-                            .accessibilityIdentifier("fileContentSVG")
-                    } else {
-                        MarkdownPreview(document: document, kind: kind, location: .init(directory: directory, path: path),
-                                        findRequest: findRequest,
-                                        scrollToHeading: scrollToHeading,
-                                        onHeadingsChange: onHeadingsChange) { targetPath, line in
-                            _ = openWorkspaceFile?(targetPath, line: line)
-                        }
-                            .id(document.id)
-                    }
-                } else {
-                    let request = blameRequest(for: document)
-                    let lines = blameResult?.key == request ? blameResult?.lines : nil
-                    if showBlame, let blameFailure {
-                        Label("No Commit History", systemImage: "info.circle")
-                            .font(.callout).foregroundStyle(.secondary)
-                            .frame(maxWidth: .infinity, alignment: .leading).padding(8).background(.bar)
-                            .help(Text(verbatim: blameFailure))
-                    }
-                    FileContentTextViewer(document: document, path: path, fontSize: fontSize,
-                                          wraps: wraps && !document.plain,
-                                          showBlame: showBlame && !document.plain,
-                                          gutterChanges: gutterChanges,
-                                          blameLines: lines ?? [:],
-                                          onSelectedLineChange: { selectedLine = $0 },
-                                          findRequest: findRequest,
-                                          lineJumpRequest: step == nil ? lineJumpRequest : historicalJump,
-                                          readingPosition: step?.position ?? readingPosition,
-                                          onSelectionReferenceChange: onSelectionReferenceChange,
-                                          onSelectBlame: { line, anchor in
-                                              blameAnchor = anchor
-                                              inspectedBlame = LineInspection(line: line, known: lines?[line])
-                                          },
-                                          onTrace: onTrace,
-                                          onHighlightFailure: { highlightingFailed = true })
-                        .accessibilityIdentifier("fileContentText")
-                        .task(id: request) {
-                            blameFailure = nil
-                            guard let request else {
-                                blameResult = nil
-                                return
-                            }
-                            // Dragging a selection or stepping through lines should not start a process per event.
-                            if request.line != nil {
-                                try? await Task.sleep(for: .milliseconds(220))
-                                guard !Task.isCancelled else { return }
-                            }
-                            let command = GitBlame(directory: request.directory, path: request.path, line: request.line,
-                                                   revision: step?.revision)
-                            do {
-                                let lines = try await GitRuntime.run(command)
-                                guard !Task.isCancelled else { return }
-                                blameResult = (request, lines)
-                            } catch {
-                                guard !Task.isCancelled else { return }
-                                blameResult = nil
-                                if request.line == nil { blameFailure = error.localizedDescription }
-                            }
-                        }
-                        .onDisappear {
-                            selectedLine = nil
-                            blameResult = nil
-                        }
-                        .popover(item: $inspectedBlame, attachmentAnchor: .rect(.rect(blameAnchor))) { target in
-                            BlameCommitPopover(directory: directory, path: path, revision: step?.revision,
-                                               line: target.line, known: target.known) { hash in
-                                inspectedBlame = nil
-                                openCommitInHistory?(hash)
-                            }
-                        }
-                }
+                textContentView(document)
+            case .hex(let hexDocument):
+                hexContentView(hexDocument)
             case .image(let image):
                 FileImagePreviewView(image: image)
                     .id(path)
@@ -204,9 +121,7 @@ struct FileContentView: View {
                     Button("Retry") { store.load() }
                 }
             case .unavailable(let reason):
-                message("Cannot Preview File", description: reason.description) {
-                    Button("Open File") { openFile() }
-                }
+                unavailableContentView(reason)
             case .failed(let reason):
                 ContentUnavailableView {
                     Label("Could Not Read File", systemImage: "exclamationmark.triangle")
@@ -219,13 +134,21 @@ struct FileContentView: View {
                 }
             }
         }
+        .quickLookPreview($quickLookURL)
+        .errorSheet($openingError, operation: "Open File")
         .task(id: retryID) { await loadHistoricalFile() }
+        .onChange(of: path) {
+            quickLookURL = nil
+        }
+        .onDisappear {
+            quickLookURL = nil
+        }
         .onChange(of: currentDocumentID) {
             selectedLine = nil
             highlightingFailed = false
             inspectedBlame = nil
         }
-        .task(id: GutterTaskKey(directory: directory, path: path, documentID: currentDocumentID)) {
+        .task(id: GutterTaskKey(directory: directory, path: path, documentID: currentDocumentID, headRevision: headRevision)) {
             guard step == nil, let directory, currentDocumentID != nil else {
                 gutterChanges = [:]
                 return
@@ -236,10 +159,276 @@ struct FileContentView: View {
         }
     }
 
+    private var largeTextFileView: some View {
+        VStack(spacing: 12) {
+            Image(systemName: "doc.text")
+                .font(.system(size: 40, weight: .regular))
+                .foregroundStyle(.secondary)
+                .accessibilityHidden(true)
+            VStack(spacing: 4) {
+                Text("Large Text File")
+                    .font(.title3.weight(.semibold))
+                if let size = store.metadata?.size {
+                    Text(verbatim: ByteCountFormatter.string(fromByteCount: size, countStyle: .file))
+                        .font(.callout)
+                        .foregroundStyle(.secondary)
+                        .monospacedDigit()
+                }
+            }
+            Text("Load the complete file as plain text. Syntax highlighting and line wrapping are disabled for performance.")
+                .font(.callout)
+                .foregroundStyle(.secondary)
+                .multilineTextAlignment(.center)
+                .frame(maxWidth: 420)
+            FlowActionLayout {
+                Button("Load Plain Text") { store.load(allowLarge: true) }
+                    .buttonStyle(.borderedProminent)
+                    .accessibilityIdentifier("loadFilePlainText")
+                Button("Open in Default App") { openFile() }
+                    .accessibilityIdentifier("openInDefaultApp")
+                Button("Show in Finder") { showInFinder() }
+                    .accessibilityIdentifier("showInFinder")
+            }
+            .padding(.top, 4)
+        }
+        .padding(.horizontal, 24)
+        .padding(.vertical, 32)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+
+    @ViewBuilder private func textContentView(_ document: FileContentDocument) -> some View {
+        let kind = step == nil ? store.previewKind(for: path) : nil
+        if highlightingFailed && (kind == nil || directory == nil || showsSource) {
+            Text("Syntax highlighting is unavailable. The original text is shown.")
+                .font(.callout).foregroundStyle(.secondary).padding(8)
+        }
+        if let notice = document.notice {
+            documentNoticeBanner(notice)
+        } else if document.plain {
+            Text("Syntax highlighting and line wrapping are disabled for this large file.")
+                .font(.callout).foregroundStyle(.secondary)
+                .frame(maxWidth: .infinity, alignment: .leading).padding(8).background(.bar)
+        }
+        if document.text.isEmpty {
+            message("Empty File", description: "This file contains no text.") { EmptyView() }
+        } else if !showsSource, let kind, let directory {
+            if kind == .svg {
+                FileSVGPreviewView(document: document, onShowSource: onShowSource)
+                    .id(document.id)
+                    .accessibilityIdentifier("fileContentSVG")
+            } else {
+                MarkdownPreview(document: document, kind: kind, location: .init(directory: directory, path: path),
+                                findRequest: findRequest,
+                                scrollToHeading: scrollToHeading,
+                                onHeadingsChange: onHeadingsChange) { targetPath, line in
+                    _ = openWorkspaceFile?(targetPath, line: line)
+                }
+                    .id(document.id)
+            }
+        } else {
+            let request = blameRequest(for: document)
+            let lines = blameResult?.key == request ? blameResult?.lines : nil
+            if showBlame, let blameFailure {
+                Label("No Commit History", systemImage: "info.circle")
+                    .font(.callout).foregroundStyle(.secondary)
+                    .frame(maxWidth: .infinity, alignment: .leading).padding(8).background(.bar)
+                    .help(Text(verbatim: blameFailure))
+            }
+            FileContentTextViewer(document: document, path: path, fontSize: fontSize,
+                                  wraps: wraps && !document.plain,
+                                  showBlame: showBlame && !document.plain,
+                                  gutterChanges: gutterChanges,
+                                  blameLines: lines ?? [:],
+                                  onSelectedLineChange: { selectedLine = $0 },
+                                  findRequest: findRequest,
+                                  lineJumpRequest: step == nil ? lineJumpRequest : historicalJump,
+                                  readingPosition: step?.position ?? readingPosition,
+                                  onSelectionReferenceChange: onSelectionReferenceChange,
+                                  onSelectBlame: { line, anchor in
+                                      blameAnchor = anchor
+                                      inspectedBlame = LineInspection(line: line, known: lines?[line])
+                                  },
+                                  onTrace: onTrace,
+                                  onHighlightFailure: { highlightingFailed = true })
+                .accessibilityIdentifier("fileContentText")
+                .task(id: request) {
+                    blameFailure = nil
+                    guard let request else {
+                        blameResult = nil
+                        return
+                    }
+                    // Dragging a selection or stepping through lines should not start a process per event.
+                    if request.line != nil {
+                        try? await Task.sleep(for: .milliseconds(220))
+                        guard !Task.isCancelled else { return }
+                    }
+                    let command = GitBlame(directory: request.directory, path: request.path, line: request.line,
+                                           revision: step?.revision)
+                    do {
+                        let lines = try await GitRuntime.run(command)
+                        guard !Task.isCancelled else { return }
+                        blameResult = (request, lines)
+                    } catch {
+                        guard !Task.isCancelled else { return }
+                        blameResult = nil
+                        if request.line == nil { blameFailure = error.localizedDescription }
+                    }
+                }
+                .onDisappear {
+                    selectedLine = nil
+                    blameResult = nil
+                }
+                .popover(item: $inspectedBlame, attachmentAnchor: .rect(.rect(blameAnchor))) { target in
+                    BlameCommitPopover(directory: directory, path: path, revision: step?.revision,
+                                       line: target.line, known: target.known) { hash in
+                        inspectedBlame = nil
+                        openCommitInHistory?(hash)
+                    }
+                }
+        }
+    }
+
+    private func hexContentView(_ hexDocument: FileHexDocument) -> some View {
+        FileHexView(
+            document: hexDocument,
+            fontSize: fontSize,
+            findRequest: findRequest,
+            onLoadOffset: { store.loadHex(offset: $0) },
+            onOpenText: { store.loadForcedText() },
+            onOpenDefault: { openFile() },
+            onShowInFinder: { showInFinder() },
+            onBack: { store.returnToOverview() }
+        )
+    }
+
+    private func unavailableContentView(_ reason: FileContentRestriction) -> some View {
+        let quickLookAction: (@MainActor () -> Void)?
+        if store.unavailableDetails?.supportsQuickLook == true {
+            quickLookAction = { self.toggleQuickLook() }
+        } else {
+            quickLookAction = nil
+        }
+        return FileUnavailableView(
+            restriction: reason,
+            details: store.unavailableDetails,
+            decodingError: store.decodingErrorMessage,
+            onOpenDefault: { self.openFile() },
+            onShowInFinder: { self.showInFinder() },
+            onQuickLook: quickLookAction,
+            onOpenHex: { self.store.loadHex(offset: 0) },
+            onOpenText: { self.store.loadForcedText() },
+            onOpenEncoding: { encoding in self.store.loadWithEncoding(encoding) },
+            onPreviewBeginning: { self.store.loadPrefixPreview() },
+            onOpenTarget: makeOpenTargetAction()
+        )
+    }
+
+    private func makeOpenTargetAction() -> (@MainActor (String) -> Void)? {
+        guard let openWorkspaceFile else { return nil }
+        return { target in _ = openWorkspaceFile(target) }
+    }
+
     @State private var openingError: Error?
 
     private func openFile() {
         if let url = store.url { openingError = FileOpening.open(url, using: NSWorkspace.shared.open) }
+    }
+
+    private func showInFinder() {
+        if let url = store.url {
+            NSWorkspace.shared.activateFileViewerSelecting([url])
+        }
+    }
+
+    private func toggleQuickLook() {
+        guard let url = store.url else { return }
+        let target = store.metadata?.isSymbolicLink == true ? url.resolvingSymlinksInPath() : url
+        quickLookURL = (quickLookURL == target) ? nil : target
+    }
+
+    @ViewBuilder private func documentNoticeBanner(_ notice: FileContentDocument.Notice) -> some View {
+        VStack(spacing: 0) {
+            HStack(spacing: 8) {
+                Button {
+                    store.returnToOverview()
+                } label: {
+                    Label("Back", systemImage: "chevron.left")
+                }
+                .buttonStyle(.borderless)
+                .controlSize(.small)
+                .help("Back")
+                .accessibilityIdentifier("fileNoticeBack")
+
+                Divider().frame(height: 14)
+
+                Group {
+                    switch notice {
+                    case let .alternateEncoding(encoding, shownBytes, totalBytes, truncated):
+                        if truncated {
+                            let shown = ByteCountFormatter.string(fromByteCount: shownBytes, countStyle: .file)
+                            let total = ByteCountFormatter.string(fromByteCount: totalBytes, countStyle: .file)
+                            Text("Opened with \(encoding.displayName) encoding (showing the first \(shown) of \(total)).")
+                        } else {
+                            Text("Opened with \(encoding.displayName) encoding.")
+                        }
+                    case let .truncatedPreview(shownBytes, totalBytes):
+                        let shown = ByteCountFormatter.string(fromByteCount: shownBytes, countStyle: .file)
+                        let total = ByteCountFormatter.string(fromByteCount: totalBytes, countStyle: .file)
+                        Text("Showing the first \(shown) of \(total). Syntax highlighting and line wrapping are disabled.")
+                    case let .forcedText(shownBytes, totalBytes, truncated):
+                        if truncated {
+                            let shown = ByteCountFormatter.string(fromByteCount: shownBytes, countStyle: .file)
+                            let total = ByteCountFormatter.string(fromByteCount: totalBytes, countStyle: .file)
+                            Text("Opened as plain text (showing the first \(shown) of \(total)). Unprintable bytes are replaced.")
+                        } else {
+                            Text("Opened as plain text. Unprintable bytes are replaced.")
+                        }
+                    }
+                }
+                .font(.callout)
+                .foregroundStyle(.secondary)
+                .lineLimit(2)
+
+                Spacer(minLength: 8)
+
+                HStack(spacing: 6) {
+                    switch notice {
+                    case .alternateEncoding, .forcedText:
+                        Menu("Encoding") {
+                            ForEach(FileTextEncoding.alternateCases) { encoding in
+                                Button(encoding.displayName) {
+                                    store.loadWithEncoding(encoding)
+                                }
+                            }
+                        }
+                        .fixedSize()
+                        .accessibilityIdentifier("bannerEncodingMenu")
+                        Button("Open as Hex") { store.loadHex(offset: 0) }
+                    case .truncatedPreview:
+                        Button("Open in Default App") { openFile() }
+                    }
+                }
+                .controlSize(.small)
+            }
+            .padding(.horizontal, 12)
+            .padding(.vertical, 7)
+            .background(.bar)
+            if let decodingError = store.decodingErrorMessage {
+                HStack(spacing: 6) {
+                    Image(systemName: "exclamationmark.triangle.fill")
+                        .foregroundStyle(.orange)
+                    Text(verbatim: decodingError)
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                    Spacer()
+                }
+                .padding(.horizontal, 12)
+                .padding(.bottom, 6)
+                .background(.bar)
+            }
+            Divider()
+        }
+        .accessibilityIdentifier("fileContentNoticeBanner")
     }
 
     private func message(_ title: LocalizedStringKey, description: LocalizedStringKey,
@@ -247,21 +436,6 @@ struct FileContentView: View {
         ContentUnavailableView { Label(title, systemImage: "doc.text") } description: {
             Text(description)
         } actions: { actions() }
-        .errorSheet($openingError, operation: "Open File")
-    }
-}
-
-private extension FileContentRestriction {
-    var description: LocalizedStringKey {
-        switch self {
-        case .tooLarge: "Files larger than 10 MiB must be opened externally."
-        case .imageTooLarge: "The image is too large to preview."
-        case .tooManyLines: "Files with more than 100,000 lines must be opened externally."
-        case .lineTooLong: "This file contains a line that is too long to preview safely. Open it externally."
-        case .binary: "Binary files and images must be opened externally."
-        case .encoding: "This file uses an unsupported text encoding. Open it externally."
-        case .notRegular: "Folders, symbolic links and special files must be opened externally."
-        }
     }
 }
 

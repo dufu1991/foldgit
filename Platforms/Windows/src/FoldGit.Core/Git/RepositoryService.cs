@@ -44,7 +44,8 @@ public sealed partial class RepositoryService(GitProcess process)
     {
         var head = await session.RunAsync(["rev-parse", "--verify", "--quiet", "HEAD"], acceptedExitCodes: [0, 1]);
         if (head.ExitCode == 1) return [];
-        if (query.Length == 0)
+        var trimmed = query.Trim();
+        if (trimmed.Length == 0)
             return GitRecords.Commits(await session.TextAsync("log", "--topo-order", "--skip=" + skip,
                 "--max-count=" + count, "--format=" + GitRecords.CommitFormat));
         var hash = head.Text.Trim();
@@ -54,12 +55,14 @@ public sealed partial class RepositoryService(GitProcess process)
             searchIndexes[directory] = index;
         }
         cancellationToken.ThrowIfCancellationRequested();
+        var canMatchHash = IsHexHashPrefix(trimmed);
         return index.Commits.Where(commit =>
         {
             cancellationToken.ThrowIfCancellationRequested();
-            return commit.Author.Contains(query, StringComparison.OrdinalIgnoreCase)
-                || commit.Email.Contains(query, StringComparison.OrdinalIgnoreCase)
-                || commit.Message.Contains(query, StringComparison.OrdinalIgnoreCase);
+            return (canMatchHash && commit.Hash.StartsWith(trimmed, StringComparison.OrdinalIgnoreCase))
+                || commit.Author.Contains(trimmed, StringComparison.OrdinalIgnoreCase)
+                || commit.Email.Contains(trimmed, StringComparison.OrdinalIgnoreCase)
+                || commit.Message.Contains(trimmed, StringComparison.OrdinalIgnoreCase);
         }).Skip(skip).Take(count).ToArray();
     }, cancellationToken);
 
@@ -260,6 +263,7 @@ public sealed partial class RepositoryService(GitProcess process)
         (await session.TextAsync("rev-parse", "--verify", "--end-of-options", reference + "^{commit}")).Trim();
     internal static async Task ValidateBranchAsync(GitSession session, string name) =>
         _ = await session.RunAsync(["check-ref-format", "--branch", name]);
+    private static bool IsHexHashPrefix(string value) => value.Length is >= 1 and <= 64 && value.All(char.IsAsciiHexDigit);
     private static string[] SplitLines(string text) => text.Split(['\r', '\n'], StringSplitOptions.RemoveEmptyEntries);
     private static async Task<Branch[]> BranchesAsync(GitSession session)
     {

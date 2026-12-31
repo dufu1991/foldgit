@@ -10,7 +10,6 @@ struct FileDiffHeaderView: View {
     var leadingActionImageSystemName: String?
     var leadingActionHelp: String?
     var treeDepth: Int?
-    var isViewed: Binding<Bool>? = nil
     var showsPreview: Binding<Bool>? = nil
     var onLeadingAction: (() -> Void)?
 
@@ -98,23 +97,6 @@ struct FileDiffHeaderView: View {
                         if newValue && !isExpanded { isExpanded = true }
                     }
                 ), identifier: "svgDiffModePicker-" + fileDiff.changeTreePath)
-            }
-            if let isViewed {
-                Button {
-                    isViewed.wrappedValue.toggle()
-                } label: {
-                    Image(systemName: isViewed.wrappedValue ? "checkmark.circle.fill" : "circle")
-                        .font(.system(size: 12, weight: .medium))
-                        .foregroundStyle(isViewed.wrappedValue ? AnyShapeStyle(Color.accentColor) : AnyShapeStyle(.secondary))
-                        .frame(width: 22, height: 22)
-                        .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-                .controlSize(.small)
-                .help(isViewed.wrappedValue ? String(localized: "Mark as Unviewed") : String(localized: "Mark as Viewed"))
-                .accessibilityLabel(isViewed.wrappedValue ? Text("Mark as Unviewed") : Text("Mark as Viewed"))
-                .accessibilityValue(isViewed.wrappedValue ? Text("Viewed") : Text("Unviewed"))
-                .accessibilityIdentifier("fileDiffViewed-" + fileDiff.changeTreePath)
             }
             ViewWorkingTreeFileButton(filePath: fileDiff.changeTreePath,
                                       line: SourceReferenceFormatter.firstChangedNewLine(in: fileDiff))

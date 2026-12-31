@@ -8,7 +8,11 @@ import Testing
 @MainActor
 struct WorktreeStatusPresentationTests {
     @Test func backgroundSidebarPausesStatusReadsAndActivationRefreshesImmediately() async throws {
-        let repository = try await TestRepository.create()
+        // FSEvents does not reliably publish changes beneath macOS's temporary folders.
+        var root = URL(fileURLWithPath: #filePath)
+        for _ in 0..<5 { root.deleteLastPathComponent() }
+        let parent = root.appendingPathComponent(".build/status-monitor-fixtures")
+        let repository = try await TestRepository.create(parent: parent)
         let linked = repository.url.deletingLastPathComponent().appendingPathComponent("FoldGit-foreground-\(UUID())")
         defer { repository.remove(); try? FileManager.default.removeItem(at: linked) }
         let store = WorktreeStore()
@@ -524,5 +528,76 @@ struct WorktreeStoreTests {
             #expect(view.fittingSize.width <= 910)
             window.close()
         }
+    }
+
+    @Test func refreshRepositoriesClearsStaleDataWithoutErrorWhenDirectoryIsMissing() async throws {
+        let repository = try await TestRepository.create()
+        let moved = repository.url.deletingLastPathComponent().appendingPathComponent("FoldGit-missing-wt-\(UUID().uuidString)")
+        defer {
+            repository.remove()
+            try? FileManager.default.removeItem(at: moved)
+        }
+        let store = WorktreeStore()
+        await store.refreshRepositories([repository.url])
+        let identity = RepositoryLocation.canonical(repository.url)
+        #expect(!store.list(for: repository.url).isEmpty)
+        #expect(store.errors[identity] == nil)
+
+        try FileManager.default.moveItem(at: repository.url, to: moved)
+        await store.refreshRepositories([repository.url])
+        #expect(store.list(for: repository.url).isEmpty)
+        #expect(store.errors[identity] == nil)
+    }
+
+    @Test func monitorGatePausesReadsAndPreservesBackgroundChangesWithoutDuplicateInitialScan() async throws {
+        // FSEvents does not reliably publish changes beneath macOS's temporary folders.
+        var root = URL(fileURLWithPath: #filePath)
+        for _ in 0..<5 { root.deleteLastPathComponent() }
+        let parent = root.appendingPathComponent(".build/status-monitor-fixtures")
+        let repository = try await TestRepository.create(parent: parent)
+        defer { repository.remove() }
+        let store = WorktreeStore()
+        try await store.refresh(repository.url)
+        let gate = MonitorGate(isActive: false)
+        let monitor = Task {
+            await store.monitorStatuses([store.list(for: repository.url)], minimumInterval: .milliseconds(50), gate: gate)
+        }
+        defer { monitor.cancel() }
+
+        try await Task.sleep(for: .milliseconds(200))
+        #expect(store.statuses.status(for: repository.url) == nil)
+
+        gate.setActive(true)
+        for _ in 0..<80 {
+            if store.statuses.status(for: repository.url) != nil { break }
+            try await Task.sleep(for: .milliseconds(50))
+        }
+        #expect(store.statuses.status(for: repository.url)?.isClean == true)
+
+        gate.setActive(false)
+        await GitCommandLog.shared.clear(in: repository.url)
+        gate.setActive(true)
+        try await Task.sleep(for: .milliseconds(200))
+        #expect(await GitCommandLog.shared.records(in: repository.url).isEmpty)
+
+        gate.setActive(false)
+        try repository.write("gate-test.txt", "pending\n")
+        try await Task.sleep(for: .milliseconds(300))
+        #expect(store.statuses.status(for: repository.url)?.changes.untracked == 0)
+        gate.setActive(true)
+        for _ in 0..<80 {
+            if store.statuses.status(for: repository.url)?.changes.untracked == 1 { break }
+            try await Task.sleep(for: .milliseconds(50))
+        }
+        #expect(store.statuses.status(for: repository.url)?.changes.untracked == 1)
+    }
+
+    @Test func sidebarActivitySeedOnlyAddsRepositoriesWithoutRecordedDates() {
+        let existing = ["/repo-a": Date(timeIntervalSince1970: 100)]
+        let missing = SidebarActivitySeed.uninitializedModificationPaths(
+            for: ["/repo-a", "/repo-b", "/repo-c"],
+            existing: existing
+        )
+        #expect(missing == ["/repo-b", "/repo-c"])
     }
 }

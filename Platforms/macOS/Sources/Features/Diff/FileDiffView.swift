@@ -3,7 +3,6 @@ import SwiftUI
 
 struct FileDiffView: View {
     @Environment(\.diffFileContext) private var diffFileContext
-    @Environment(\.diffReviewScope) private var reviewScope
     @Binding var expandableFileDiff: ExpandableModel<FileDiff>
     var treeDepth: Int? = nil
     @State private var showsSVGPreview = false
@@ -13,19 +12,8 @@ struct FileDiffView: View {
             || DiffImage.isSVG(path: expandableFileDiff.model.toFilePath)
     }
 
-    private var viewedBinding: Binding<Bool>? {
-        guard let reviewScope else { return nil }
-        let path = expandableFileDiff.model.changeTreePath
-        return Binding(
-            get: { DiffReviewStore.shared.isViewed(path, scope: reviewScope) },
-            set: { viewed in
-                DiffReviewStore.shared.setViewed(viewed, path: path, scope: reviewScope)
-                expandableFileDiff.isExpanded = !viewed
-            }
-        )
-    }
-
     var body: some View {
+        let fileID = expandableFileDiff.model.id
         DiffFileSection {
             if expandableFileDiff.isExpanded {
                 if let diffFileContext,
@@ -40,6 +28,7 @@ struct FileDiffView: View {
                         VStack(alignment: .leading, spacing: 0) {
                             ForEach(expandableFileDiff.model.chunks) { chunk in
                                 ChunkView(chunk: chunk, syntaxColors: colors)
+                                    .id(DiffNavigationAnchor.chunk(fileID, chunk.id))
                                     .contextMenu {
                                         ChunkReferenceMenuItems(filePath: expandableFileDiff.model.changeTreePath, chunk: chunk)
                                     }
@@ -55,12 +44,12 @@ struct FileDiffView: View {
                 isExpanded: $expandableFileDiff.isExpanded,
                 fileDiff: expandableFileDiff.model,
                 treeDepth: treeDepth,
-                isViewed: viewedBinding,
                 showsPreview: (diffFileContext != nil && isSVG) ? $showsSVGPreview : nil
             )
         } footer: {
             if expandableFileDiff.isExpanded { FileDiffDivider() }
         }
+        .id(DiffNavigationAnchor.file(fileID))
     }
 }
 

@@ -21,6 +21,7 @@ struct ReflogSheet: View {
         return entries.filter {
             $0.selector.localizedCaseInsensitiveContains(trimmed)
                 || $0.shortHash.localizedCaseInsensitiveContains(trimmed)
+                || $0.hash.range(of: trimmed, options: [.caseInsensitive, .anchored]) != nil
                 || $0.action.localizedCaseInsensitiveContains(trimmed)
                 || $0.subject.localizedCaseInsensitiveContains(trimmed)
         }

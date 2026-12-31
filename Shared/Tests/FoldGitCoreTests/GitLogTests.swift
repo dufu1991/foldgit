@@ -131,4 +131,35 @@ struct GitLogTests {
         #expect(snapshot.outsideCurrentBranch.isEmpty)
     }
 
+    @Test func unchangedSnapshotReusesPreviousAndDerivesTracking() async throws {
+        let remote = try await TestRepository.create(commits: 2)
+        let local = try await TestRepository.create(commits: 0)
+        defer { remote.remove(); local.remove() }
+        try await local.git(["remote", "add", "team", remote.url.path])
+        try await local.git(["fetch", "team"])
+        try await local.git(["reset", "--hard", "team/main"])
+        try await local.git(["branch", "--set-upstream-to=team/main"])
+        try await remote.commit("feat: remote change")
+        try await local.git(["fetch", "team"])
+        try await local.commit("feat: local change")
+
+        let first = try await HistorySnapshot.read(in: local.url, scope: .allCommits, branch: .some("main"))
+        let tracking = try #require(first.tracking)
+        #expect(tracking.remote == "team")
+        #expect(tracking.remoteBranch == "main")
+        #expect(tracking.upstream == "refs/remotes/team/main")
+        #expect(tracking.ahead == 1)
+        #expect(tracking.behind == 1)
+
+        await GitCommandLog.shared.clear(in: local.url)
+        let reused = try await HistorySnapshot.read(in: local.url, scope: .allCommits, branch: .some("main"), previous: first)
+        let commands = await GitCommandLog.shared.records(in: local.url).map(\.command)
+        #expect(reused.headHash == first.headHash)
+        #expect(reused.references == first.references)
+        #expect(reused.tracking?.ahead == 1)
+        #expect(reused.tracking?.behind == 1)
+        #expect(!commands.contains { $0.contains("rev-list") })
+        #expect(!commands.contains { $0.contains("show-current") })
+    }
+
 }

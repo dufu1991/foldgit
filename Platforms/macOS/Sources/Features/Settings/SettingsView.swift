@@ -363,6 +363,7 @@ struct ComparisonSettingsPane: View {
     @AppStorage(PreferenceKey.commitTimeDisplayMode.rawValue) private var commitTimeMode = AppPreferences.defaultCommitTimeDisplayMode
     @AppStorage(PreferenceKey.diffLayout.rawValue) private var layout = DiffLayout.automatic
     @AppStorage(PreferenceKey.diffFileExpansion.rawValue) private var fileExpansion = AppPreferences.defaultDiffFileExpansion
+    @AppStorage(PreferenceKey.changeFileLayout.rawValue) private var changeFileLayout = AppPreferences.defaultChangeFileLayout
 
     var body: some View {
         Form {
@@ -392,6 +393,11 @@ struct ComparisonSettingsPane: View {
                 }
                 .pickerStyle(.segmented)
                 .accessibilityIdentifier("defaultDiffFileExpansionPicker")
+                Picker("Changed File Display", selection: $changeFileLayout) {
+                    ForEach(ChangeFileLayout.allCases, id: \.self) { Text($0.title).tag($0) }
+                }
+                .pickerStyle(.segmented)
+                .accessibilityIdentifier("settingsChangeFileLayoutPicker")
             }
         }
         .settingsForm()

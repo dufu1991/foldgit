@@ -126,4 +126,86 @@ struct WorkspaceGroupsTests {
         #expect(try await first.git(["status", "--porcelain"]).isEmpty)
         #expect(try await second.git(["status", "--porcelain"]).isEmpty)
     }
+
+    @Test func availabilityDetectsMissingNonGitAndBrokenWorktrees() async throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent("FoldGit-availability-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+
+        let missing = root.appendingPathComponent("missing")
+        #expect(RepositoryLocation.availability(at: missing) == .directoryMissing)
+
+        let plainFile = root.appendingPathComponent("file.txt")
+        try "hello".write(to: plainFile, atomically: true, encoding: .utf8)
+        #expect(RepositoryLocation.availability(at: plainFile) == .directoryMissing)
+
+        let plainDirectory = root.appendingPathComponent("plain-dir")
+        try FileManager.default.createDirectory(at: plainDirectory, withIntermediateDirectories: true)
+        #expect(RepositoryLocation.availability(at: plainDirectory) == .notAGitRepository)
+
+        let repository = try await TestRepository.create()
+        defer { repository.remove() }
+        #expect(RepositoryLocation.availability(at: repository.url) == .available)
+
+        let linked = root.appendingPathComponent("linked-worktree")
+        try await GitRuntime.run(GitWorktreeCommand(
+            directory: repository.url,
+            operation: .add(destination: linked, branch: .new(name: "feature", startPoint: "HEAD"))
+        ))
+        #expect(RepositoryLocation.availability(at: linked) == .available)
+
+        let movedMain = root.appendingPathComponent("moved-main")
+        try FileManager.default.moveItem(at: repository.url, to: movedMain)
+        defer { try? FileManager.default.removeItem(at: movedMain) }
+        #expect(RepositoryLocation.availability(at: repository.url) == .directoryMissing)
+        #expect(RepositoryLocation.availability(at: movedMain) == .available)
+        #expect(RepositoryLocation.availability(at: linked) == .notAGitRepository)
+    }
+
+    @Test func unavailableReasonClassifiesGitAndDirectoryErrors() async throws {
+        let repository = try await TestRepository.create()
+        defer { repository.remove() }
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent("FoldGit-reason-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+
+        let missing = root.appendingPathComponent("missing")
+        #expect(RepositoryLocation.unavailableReason(at: missing, after: GenericError(errorDescription: "anything")) == .directoryMissing)
+
+        let notRepoError = GitExecutionError(description: "fatal: not a git repository (or any of the parent directories): .git")
+        #expect(RepositoryLocation.unavailableReason(at: repository.url, after: notRepoError) == .notAGitRepository)
+
+        let cwdError = GitExecutionError(description: "Failed to set working directory to \"/gone\".")
+        #expect(RepositoryLocation.unavailableReason(at: repository.url, after: cwdError) == .directoryMissing)
+
+        let otherError = GitExecutionError(description: "Permission denied (publickey).")
+        #expect(RepositoryLocation.unavailableReason(at: repository.url, after: otherError) == nil)
+    }
+
+    @Test func relocatingRepositoryUpdatesGroupsDeduplicatesAndPreservesInactiveFlag() {
+        let moved = WorkspaceEntry(url: URL(fileURLWithPath: "/work/api-moved"))
+        var group = WorkspaceEntry.group(name: "工作", repositories: [api, web])
+        group.setInfrequent(true, repository: api)
+
+        let relocated = WorkspaceGroups.relocatingRepository(api.url, to: moved.url, in: [group, docs])
+        #expect(relocated[0].repositories == [moved, web])
+        #expect(relocated[0].infrequentRepositories == [moved])
+        #expect(relocated[1] == docs)
+
+        // Relocating to a path already present in the sidebar removes the stale entry without duplicating it.
+        let deduped = WorkspaceGroups.relocatingRepository(api.url, to: docs.url, in: [group, docs])
+        #expect(deduped[0].repositories == [web])
+        #expect(deduped[0].infrequentRepositoryURLs == nil)
+        #expect(deduped[1] == docs)
+
+        // Relocating to the same path leaves membership intact.
+        let unchanged = WorkspaceGroups.relocatingRepository(api.url, to: api.url, in: [group, docs])
+        #expect(unchanged == [group, docs])
+
+        // Removing via nil cleans up infrequentRepositoryURLs when it becomes empty.
+        let removed = WorkspaceGroups.relocatingRepository(api.url, to: nil, in: [group, docs])
+        #expect(removed[0].repositories == [web])
+        #expect(removed[0].infrequentRepositoryURLs == nil)
+        #expect(removed[1] == docs)
+    }
 }

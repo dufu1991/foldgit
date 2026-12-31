@@ -34,14 +34,18 @@ public struct TrackingBranch: Sendable {
         }
         let output = try await GitRuntime.run(arguments: ["git", "remote"], currentDirectoryURL: directory, readOnly: true)
         let remotes = output.standardOutput.split(separator: "\n").map(String.init)
-        let branchRemote = try? await GitRuntime.run(arguments: ["git", "config", "--get", "branch.\(branch).pushRemote"], currentDirectoryURL: directory, readOnly: true)
-        let pushDefault = try? await GitRuntime.run(arguments: ["git", "config", "--get", "remote.pushDefault"], currentDirectoryURL: directory, readOnly: true)
-        let configuredRemote = (branchRemote ?? pushDefault)?.standardOutput.trimmingCharacters(in: .newlines)
+        guard !remotes.isEmpty else { return nil }
         let remote: String?
-        if let configuredRemote, remotes.contains(configuredRemote) { remote = configuredRemote }
-        else if remotes.contains("origin") { remote = "origin" }
-        else if remotes.count == 1 { remote = remotes[0] }
-        else { remote = nil }
+        if remotes.count == 1 {
+            remote = remotes[0]
+        } else {
+            let branchRemote = try? await GitRuntime.run(arguments: ["git", "config", "--get", "branch.\(branch).pushRemote"], currentDirectoryURL: directory, readOnly: true)
+            let pushDefault = try? await GitRuntime.run(arguments: ["git", "config", "--get", "remote.pushDefault"], currentDirectoryURL: directory, readOnly: true)
+            let configuredRemote = (branchRemote ?? pushDefault)?.standardOutput.trimmingCharacters(in: .newlines)
+            if let configuredRemote, remotes.contains(configuredRemote) { remote = configuredRemote }
+            else if remotes.contains("origin") { remote = "origin" }
+            else { remote = nil }
+        }
         guard let remote else { return nil }
         let unpublished = try await GitRuntime.run(arguments: [
             "git", "rev-list", "--count", "HEAD", "--not", "--remotes=\(remote)",
